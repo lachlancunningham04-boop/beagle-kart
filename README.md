@@ -6,7 +6,7 @@ A browser racer where up to eight people race live through real streets, and eve
 beagle can smell a faster way round. The full plan is in
 [docs/planning/edition-3.md](docs/planning/edition-3.md) (illustrated:
 [edition-3.pdf](docs/planning/edition-3.pdf)). Who builds what is in
-[WORKSPLIT.md](WORKSPLIT.md).
+[WORKSPLIT.md](WORKSPLIT.md), the build order in [ROADMAP.md](ROADMAP.md). New here? [docs/START-HERE.md](docs/START-HERE.md).
 
 ## Where things go
 
