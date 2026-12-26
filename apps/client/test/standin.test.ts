@@ -85,6 +85,14 @@ test("a drift round the bend charges up and pays out a boost", () => {
   expect(time).toBeLessThan(race(centre).time);
 });
 
+test("a beginner holding right and drift makes the bend without hitting the fence", () => {
+  const simple: Driver = (kart) =>
+    kart.s > 120 && kart.heading > -1.3 ? { steer: 1, brake: false, drift: true, item: false } : centre(kart);
+  const { mostBoost, minSpeedInBend } = race(simple);
+  expect(minSpeedInBend).toBeGreaterThan(17);
+  expect(mostBoost).toBeGreaterThan(1);
+});
+
 test("the same inputs give exactly the same race", () => {
   expect(race(nose).run.state).toEqual(race(nose).run.state);
 });

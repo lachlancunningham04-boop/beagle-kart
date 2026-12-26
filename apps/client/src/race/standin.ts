@@ -19,7 +19,7 @@ export const FEEL = {
   gripTurn: 0.82, // most yaw at speed, rad/s
   tightest: 1 / 7, // most curvature at a crawl, 1/m
   driftMinSpeed: 10,
-  driftTurn: [0.5, 1.45] as const, // yaw range while sliding: steering out .. steering in
+  driftTurn: [0.3, 0.95] as const, // yaw range while sliding: steering out .. steering in
   driftSlip: 0.42,
   driftDrag: 0.93, // share of top speed kept while sliding
   chargeTime: 0.95, // seconds of sliding to a full charge
