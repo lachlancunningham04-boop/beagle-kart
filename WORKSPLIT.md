@@ -7,7 +7,7 @@ Each track owns its folders, so you rarely edit the same files. The two meet in
 
 - **Track A, the race:** kart handling, live netcode, server, bots, items, results and
   ghosts. Suits whoever likes logic, maths and backend.
-- **Track B, the world:** the 3D game, controls, HUD, The Yard, courses from real
+- **Track B, the world (Lachlan):** the 3D game, controls, HUD, The Yard, courses from real
   streets, art and sound. Suits whoever likes visuals, maps and 3D.
 
 Sizes: **S** = 1, **M** = 2, **L** = 3, **XL** = 5 (relative effort, not hours). Both
