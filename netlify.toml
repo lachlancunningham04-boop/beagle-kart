@@ -1,0 +1,7 @@
+# The game site. Connect the repo in Netlify and every pull request gets a preview link.
+[build]
+  command = "npm run build -w @beagle/client"
+  publish = "apps/client/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
