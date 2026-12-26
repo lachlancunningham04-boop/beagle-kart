@@ -1,0 +1,70 @@
+import type { KartState } from "@beagle/protocol";
+import * as THREE from "three";
+import { wrapAngle } from "../road";
+import { toWorld } from "./kit";
+
+/** Rides behind the kart, a beat late into corners, and stretches out on a boost. */
+export class ChaseCamera {
+  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.3, 900);
+  private heading: number | null = null;
+  private stretch = 0;
+  private shake = 0;
+  private lastSpeed = 0;
+  private readonly calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /** Jump straight to the kart next frame, for a restart. */
+  cut(): void {
+    this.heading = null;
+    this.stretch = this.shake = 0;
+  }
+
+  resize(aspect: number): void {
+    this.camera.aspect = aspect;
+  }
+
+  update(kart: KartState, time: number, dt: number): void {
+    if (this.heading === null) this.heading = kart.heading;
+    this.heading += wrapAngle(kart.heading - this.heading) * (1 - Math.exp(-dt * 5.5));
+    const boosting = kart.boostLeft > 0 ? 1 : 0;
+    this.stretch += (boosting - this.stretch) * (1 - Math.exp(-dt * 4));
+    if (this.lastSpeed - kart.speed > 1.1) this.shake = 1; // clipped a barrier
+    this.lastSpeed = kart.speed;
+    this.shake *= Math.exp(-dt * 7);
+
+    const tall = this.camera.aspect < 1;
+    const back = (tall ? 7.4 : 6.1) + (this.calm ? 0 : this.stretch * 0.7);
+    const up = tall ? 4 : 3.35;
+    const eye = toWorld(kart.x - Math.cos(this.heading) * back, kart.y - Math.sin(this.heading) * back, up);
+    const aim = toWorld(kart.x + Math.cos(this.heading) * 5, kart.y + Math.sin(this.heading) * 5, tall ? 1.5 : 1.35);
+    if (!this.calm) {
+      eye.y += Math.sin(time * 61) * this.shake * 0.11;
+      eye.x += Math.sin(time * 47) * this.shake * 0.09;
+    }
+    this.camera.position.copy(eye);
+    this.camera.lookAt(aim);
+    this.lens(this.calm ? 0 : this.stretch * 7);
+  }
+
+  /** The title view: a slow look around the front of the van. */
+  showOff(kart: KartState, time: number): void {
+    const angle = kart.heading + 0.32 + Math.sin(time * 0.22) * 0.2;
+    const tall = this.camera.aspect < 1;
+    const away = tall ? 7.8 : 6;
+    const centre = toWorld(kart.x, kart.y, tall ? 1.2 : 1.3);
+    this.camera.position.copy(
+      toWorld(kart.x + Math.cos(angle) * away, kart.y + Math.sin(angle) * away, 2.1),
+    );
+    this.camera.lookAt(centre);
+    if (!tall) this.camera.rotateY(0.3); // leave room for the title on the left
+    this.lens(-8);
+  }
+
+  private lens(extra: number): void {
+    // Keep enough of the road in view sideways when the phone is upright.
+    const wide = 58 + extra;
+    const { aspect } = this.camera;
+    const upright = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(50 + extra * 0.7) / 2) / aspect));
+    this.camera.fov = Math.min(78, aspect < 1 ? Math.max(wide, upright) : wide);
+    this.camera.updateProjectionMatrix();
+  }
+}

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3dfc0" />
+    <title>Beagle Kart</title>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="The race"></canvas>
+
+    <div id="pad" hidden>
+      <div data-steer aria-label="Steer: slide your thumb left and right">
+        <span class="knob"><i></i></span>
+        <span class="hint">Slide to steer</span>
+      </div>
+      <div class="buttons">
+        <button type="button" data-brake>Brake</button>
+        <button type="button" data-drift>Drift</button>
+      </div>
+    </div>
+
+    <div id="hud" hidden>
+      <button type="button" class="panel clock" data-clock aria-label="Race time">
+        <b data-time>0.00</b>
+        <span data-left></span>
+      </button>
+      <div class="tools">
+        <button type="button" class="panel round" data-again aria-label="Start again">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.4-5.3" /><path d="M8 2.8 7.2 7l4.2.8" /></svg>
+        </button>
+        <button type="button" class="panel round" data-mute aria-label="Sound" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /><path class="off" d="m16 9.5 5 5m0-5-5 5" /></svg>
+        </button>
+      </div>
+      <div class="lights panel" data-lights><i></i><i></i><i></i></div>
+      <p class="shout" data-shout role="status"></p>
+      <div class="meters">
+        <svg class="bone" viewBox="0 0 220 56" role="img" aria-label="Drift charge">
+          <defs>
+            <path id="bone" d="M34 18C36 4 18 0 13 11 2 13 2 26 10 28 2 30 2 43 13 45 18 56 36 52 34 38H186C184 52 202 56 207 45 218 43 218 30 210 28 218 26 218 13 207 11 202 0 184 4 186 18Z" />
+            <clipPath id="bone-clip"><use href="#bone" /></clipPath>
+          </defs>
+          <use href="#bone" class="shell" />
+          <g clip-path="url(#bone-clip)"><rect data-charge class="fill" width="220" height="56" /></g>
+          <path d="M110 18v20" class="mark" />
+          <use href="#bone" class="edge" />
+        </svg>
+        <div class="boost" role="img" aria-label="Boost left"><i data-boost></i></div>
+      </div>
+      <pre class="panel perf" data-perf hidden></pre>
+    </div>
+
+    <main id="title">
+      <h1>Beagle<br />Kart</h1>
+      <p class="where">Chip Van Bend</p>
+      <p>One corner by the water. Follow the golden scent all the way round and Otto gives you a boost.</p>
+      <button type="button" class="go" data-drive>Drive</button>
+      <dl class="keys">
+        <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>Hold to drift, let go to boost</dd></div>
+        <div><dt><kbd>↓</kbd></dt><dd>Brake</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Start again</dd></div>
+      </dl>
+      <dl class="thumbs">
+        <div><dt>Left thumb</dt><dd>Slide to steer</dd></div>
+        <div><dt>Right thumb</dt><dd>Hold to drift, let go to boost</dd></div>
+      </dl>
+    </main>
+
+    <section id="result" class="panel" hidden aria-live="polite">
+      <p data-verdict></p>
+      <b data-final></b>
+      <p data-best></p>
+      <button type="button" class="go" data-rematch>Go again</button>
+    </section>
+  </body>
+</html>

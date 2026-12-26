@@ -1,0 +1,221 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { Road } from "../road";
+
+/** Sun-faded coastal colours, matched to the concept art in docs/planning/edition-3.pdf. */
+export const PAINT = {
+  skyTop: "#b9d6da",
+  haze: "#f3dfc0",
+  sun: "#ffe9c4",
+  asphalt: "#8f8781",
+  line: "#f6efdf",
+  sand: "#e8d2a6",
+  wetSand: "#cdb084",
+  grass: "#a9ab68",
+  grassDark: "#7d8a50",
+  scrub: "#6f7f4d",
+  pine: "#55704f",
+  bark: "#8d6e52",
+  timber: "#a98360",
+  timberDark: "#7d6049",
+  tin: "#b3aea2",
+  rust: "#b5714c",
+  cream: "#f2e4c2",
+  teal: "#46a093",
+  red: "#c04a39",
+  blue: "#5f93b5",
+  navy: "#2f4a6b",
+  mustard: "#dba033",
+  white: "#fbf5e8",
+  rubber: "#3a3634",
+  chrome: "#a9a6a0",
+  glass: "#4d6a74",
+} as const;
+
+/** Race coordinates (x east, y north) to Three.js (y up). */
+export function toWorld(x: number, y: number, up = 0): THREE.Vector3 {
+  return new THREE.Vector3(x, up, -y);
+}
+
+/** Repeatable random numbers for scenery, so every phone draws the same town. */
+export function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface Place {
+  at?: [number, number, number];
+  turn?: [number, number, number];
+  scale?: [number, number, number] | number;
+}
+
+function placeMatrix({ at = [0, 0, 0], turn = [0, 0, 0], scale = 1 }: Place): THREE.Matrix4 {
+  const s = typeof scale === "number" ? [scale, scale, scale] : scale;
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(...at),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)),
+    new THREE.Vector3(s[0], s[1], s[2]),
+  );
+}
+
+/** Collects painted shapes and merges them into one mesh, so a whole street is one draw. */
+export class Batch {
+  private readonly parts: THREE.BufferGeometry[] = [];
+  private frame = new THREE.Matrix4();
+  private readonly random: () => number;
+
+  constructor(
+    private readonly smooth = false,
+    seed = 7,
+  ) {
+    this.random = seeded(seed);
+  }
+
+  /** Everything added inside `build` is placed relative to `matrix`. */
+  within(matrix: THREE.Matrix4 | Place, build: () => void): void {
+    const outer = this.frame;
+    this.frame = outer.clone().multiply(matrix instanceof THREE.Matrix4 ? matrix : placeMatrix(matrix));
+    build();
+    this.frame = outer;
+  }
+
+  add(shape: THREE.BufferGeometry, paint: string, place: Place = {}): this {
+    const geo = shape.index ? shape.toNonIndexed() : shape.clone();
+    for (const name of Object.keys(geo.attributes)) {
+      if (name !== "position" && name !== "normal") geo.deleteAttribute(name);
+    }
+    geo.applyMatrix4(placeMatrix(place));
+    geo.applyMatrix4(this.frame);
+    if (!this.smooth) geo.computeVertexNormals();
+    // Hand-painted look: each piece a slightly different shade, darker towards the bottom.
+    geo.computeBoundingBox();
+    const { min, max } = geo.boundingBox!;
+    const position = geo.getAttribute("position");
+    const colour = new THREE.Color(paint);
+    const shade = 1 + (this.random() - 0.5) * 0.1;
+    const colours = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+      const up = (position.getY(i) - min.y) / Math.max(0.001, max.y - min.y);
+      const k = shade * (this.smooth ? 0.9 + 0.1 * up : 0.8 + 0.2 * up);
+      colours.set([colour.r * k, colour.g * k, colour.b * k], i * 3);
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+    this.parts.push(geo);
+    return this;
+  }
+
+  box(w: number, h: number, d: number, paint: string, place?: Place): this {
+    return this.add(new THREE.BoxGeometry(w, h, d), paint, place);
+  }
+
+  geometry(): THREE.BufferGeometry {
+    const merged = mergeGeometries(this.parts);
+    if (!merged) throw new Error("nothing to merge");
+    for (const part of this.parts) part.dispose();
+    this.parts.length = 0;
+    return merged;
+  }
+
+  mesh(shadows = true): THREE.Mesh {
+    const mesh = new THREE.Mesh(this.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = shadows;
+    return mesh;
+  }
+}
+
+/** Frame for something beside the road: +z faces the road, +x runs along it. */
+export function besideRoad(road: Road, s: number, lateral: number, up = 0): THREE.Matrix4 {
+  const p = road.beside(s, lateral);
+  const facing = p.heading + (lateral < 0 ? Math.PI : 0);
+  return new THREE.Matrix4().makeRotationY(facing).setPosition(toWorld(p.x, p.y, up));
+}
+
+export interface RibbonEdge {
+  lateral: number;
+  up: number;
+}
+
+/** A strip that follows the road: tarmac, kerbs, painted lines. */
+export function ribbon(
+  road: Road,
+  from: number,
+  to: number,
+  left: (s: number) => RibbonEdge,
+  right: (s: number) => RibbonEdge,
+  repeat = 1,
+  step = 1.5,
+): THREE.BufferGeometry {
+  const count = Math.max(1, Math.ceil((to - from) / step));
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i <= count; i++) {
+    const s = from + ((to - from) * i) / count;
+    [left(s), right(s)].forEach((edge, u) => {
+      const p = road.beside(s, edge.lateral);
+      positions.push(p.x, edge.up, -p.y);
+      uvs.push(u, s / repeat);
+    });
+    if (i < count) {
+      const a = i * 2;
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function paintedTexture(
+  width: number,
+  height: number,
+  draw: (g: CanvasRenderingContext2D) => void,
+): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext("2d")!);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** Soft overlapping strokes, tiled, for tarmac and ground. */
+export function brush(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  strokes: number,
+  colours: string[],
+  alpha: number,
+  seed: number,
+): void {
+  const random = seeded(seed);
+  g.globalAlpha = alpha;
+  for (let i = 0; i < strokes; i++) {
+    g.fillStyle = colours[Math.floor(random() * colours.length)]!;
+    const x = random() * w;
+    const y = random() * h;
+    const rx = 4 + random() * 26;
+    const ry = 6 + random() * 50;
+    for (const ox of [-w, 0, w]) {
+      for (const oy of [-h, 0, h]) {
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, rx, ry, 0, 0, 7);
+        g.fill();
+      }
+    }
+  }
+  g.globalAlpha = 1;
+}

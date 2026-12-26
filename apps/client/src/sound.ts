@@ -1,0 +1,173 @@
+// Every sound is made here from tones and noise, so there is nothing to download.
+
+import type { KartState } from "@beagle/protocol";
+
+export class Sound {
+  private ctx: AudioContext | null = null;
+  private out!: GainNode;
+  private hiss!: AudioBuffer;
+  private engine!: { low: OscillatorNode; high: OscillatorNode; tone: BiquadFilterNode; gain: GainNode };
+  private tyres!: { tone: BiquadFilterNode; gain: GainNode };
+  private wind!: GainNode;
+  private muted = false;
+
+  /** Browsers only allow sound after a tap, so call this from one. */
+  wake(): void {
+    if (this.ctx) {
+      void this.ctx.resume();
+      return;
+    }
+    let ctx: AudioContext;
+    try {
+      ctx = new AudioContext();
+    } catch {
+      return; // no sound on this device; the race carries on
+    }
+    this.ctx = ctx;
+    this.out = ctx.createGain();
+    this.out.gain.value = this.muted ? 0 : 0.7;
+    this.out.connect(ctx.destination);
+
+    this.hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = this.hiss.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+    const low = ctx.createOscillator();
+    const high = ctx.createOscillator();
+    low.type = "sawtooth";
+    high.type = "square";
+    const tone = ctx.createBiquadFilter();
+    tone.type = "lowpass";
+    tone.Q.value = 2;
+    const blend = ctx.createGain();
+    blend.gain.value = 0.3;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    low.connect(tone);
+    high.connect(blend).connect(tone);
+    tone.connect(gain).connect(this.out);
+    low.start();
+    high.start();
+    this.engine = { low, high, tone, gain };
+
+    this.tyres = this.noise("bandpass", 900, 2.5);
+    this.wind = this.noise("lowpass", 520, 0.4).gain;
+  }
+
+  mute(muted: boolean): void {
+    this.muted = muted;
+    if (this.ctx) this.out.gain.setTargetAtTime(muted ? 0 : 0.7, this.ctx.currentTime, 0.02);
+  }
+
+  /** Silence while the tab is hidden or the title is up. */
+  rest(): void {
+    if (!this.ctx) return;
+    for (const gain of [this.engine.gain, this.tyres.gain, this.wind]) {
+      gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  /** Engine, tyres and wind, once a frame. */
+  drive(kart: KartState, time: number): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const boost = kart.boostLeft > 0 ? 1 : 0;
+    const pace = kart.speed / 20;
+    // Three soft gears, so it climbs instead of droning.
+    const gear = Math.min(2, Math.floor(pace * 2.6));
+    const revs = 46 + (pace * 2.6 - gear) * 26 + gear * 15 + boost * 16 + Math.sin(time * 40) * 1.5;
+    this.engine.low.frequency.setTargetAtTime(revs, now, 0.05);
+    this.engine.high.frequency.setTargetAtTime(revs * 2.01, now, 0.05);
+    this.engine.tone.frequency.setTargetAtTime(260 + pace * 480 + boost * 500, now, 0.06);
+    this.engine.gain.gain.setTargetAtTime(0.13 + pace * 0.07, now, 0.08);
+    const sliding = kart.driftDir !== 0 ? 1 : 0;
+    this.tyres.tone.frequency.setTargetAtTime(760 + kart.driftCharge * 520 + Math.sin(time * 23) * 60, now, 0.03);
+    this.tyres.gain.gain.setTargetAtTime(sliding * 0.2, now, 0.05);
+    this.wind.gain.setTargetAtTime(pace * pace * 0.09 + boost * 0.1, now, 0.12);
+  }
+
+  light(go: boolean): void {
+    this.tone(go ? 880 : 440, go ? 0.55 : 0.2, 0.22, "square");
+  }
+
+  whoosh(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const { tone, gain } = this.noise("bandpass", 300, 0.9, 0.8);
+    tone.frequency.setValueAtTime(300, now);
+    tone.frequency.exponentialRampToValueAtTime(2600, now + 0.35);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.5, now + 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+  }
+
+  thud(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const { gain } = this.noise("lowpass", 340, 0.8, 0.3);
+    gain.gain.setValueAtTime(0.7, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+  }
+
+  /** Two happy yips from Otto. */
+  yip(): void {
+    if (!this.ctx) return;
+    for (const [delay, pitch] of [[0, 1], [0.17, 1.15]] as const) {
+      const at = this.ctx.currentTime + delay;
+      const voice = this.ctx.createOscillator();
+      const mouth = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      voice.type = "sawtooth";
+      voice.frequency.setValueAtTime(430 * pitch, at);
+      voice.frequency.exponentialRampToValueAtTime(900 * pitch, at + 0.05);
+      voice.frequency.exponentialRampToValueAtTime(380 * pitch, at + 0.13);
+      mouth.type = "bandpass";
+      mouth.Q.value = 1.6;
+      mouth.frequency.setValueAtTime(900, at);
+      mouth.frequency.linearRampToValueAtTime(1700, at + 0.05);
+      mouth.frequency.linearRampToValueAtTime(700, at + 0.13);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.42, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
+      voice.connect(mouth).connect(gain).connect(this.out);
+      voice.start(at);
+      voice.stop(at + 0.16);
+    }
+  }
+
+  fanfare(): void {
+    [523, 659, 784, 1047].forEach((pitch, i) => this.tone(pitch, 0.32, 0.16, "triangle", i * 0.1));
+  }
+
+  private tone(pitch: number, length: number, volume: number, type: OscillatorType, delay = 0): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = pitch;
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(gain).connect(this.out);
+    osc.start(at);
+    osc.stop(at + length);
+  }
+
+  /** Filtered noise. Runs forever unless given a length. */
+  private noise(type: BiquadFilterType, pitch: number, q: number, length?: number) {
+    const ctx = this.ctx!;
+    const source = ctx.createBufferSource();
+    source.buffer = this.hiss;
+    source.loop = true;
+    const tone = ctx.createBiquadFilter();
+    tone.type = type;
+    tone.frequency.value = pitch;
+    tone.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(tone).connect(gain).connect(this.out);
+    source.start();
+    if (length) source.stop(ctx.currentTime + length);
+    return { tone, gain };
+  }
+}
