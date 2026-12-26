@@ -1,5 +1,5 @@
-// Otto and his cream van. Built facing +x. Grey-box in spirit: the Blender kit replaces
-// the shapes in stage 2, the movement stays.
+// Otto and his cream van, bath-toy round. Built facing +x. The Blender kit replaces the
+// shapes in stage 2, the movement stays.
 
 import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
@@ -7,11 +7,17 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { wrapAngle } from "../road";
 import { Ear } from "./ears";
 import { Batch, PAINT, paintedTexture, toWorld } from "./kit";
+import { glossy } from "./skins";
 
-const COAT = { tan: "#bd7a40", dark: "#4c3a33", ear: "#9a5b30", white: "#fbf3e4", pink: "#e58a85" };
-const WHEEL = 0.33;
+const COAT = { tan: "#ec9440", dark: "#5a4142", ear: "#c26a2c", white: "#ffffff", pink: "#ff8f9c", ink: "#2a2433" };
+const TRIM = "#17b7ab";
+const WHEEL = 0.38;
+const FUR = glossy(0.3);
+const ENAMEL = glossy(1);
 
-const ball = (r = 1) => new THREE.SphereGeometry(r, 18, 14);
+/** Small details get fewer sides; nobody can tell. */
+const ball = (r = 1) => (r < 0.1 ? new THREE.SphereGeometry(r, 8, 6) : new THREE.SphereGeometry(r, 18, 13));
+const dot = () => new THREE.SphereGeometry(1, 11, 8);
 const slab = (w: number, h: number, d: number, r = 0.08) => new RoundedBoxGeometry(w, h, d, 3, r);
 
 export class KartModel {
@@ -46,17 +52,19 @@ export class KartModel {
   }
 
   private addWheels(): void {
-    const batch = new Batch(true);
-    const tyre = new THREE.CylinderGeometry(WHEEL, WHEEL, 0.24, 18);
-    batch.add(tyre, PAINT.rubber, { turn: [Math.PI / 2, 0, 0] });
-    batch.add(new THREE.CylinderGeometry(0.19, 0.19, 0.26, 12), PAINT.chrome, { turn: [Math.PI / 2, 0, 0] });
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      batch.add(ball(0.035), PAINT.rubber, { at: [Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0.13] });
-      batch.add(ball(0.035), PAINT.rubber, { at: [Math.cos(a) * 0.12, Math.sin(a) * 0.12, -0.13] });
+    const batch = new Batch();
+    // Fat balloon tyres: a torus with its middle filled in.
+    batch.add(new THREE.TorusGeometry(WHEEL - 0.14, 0.14, 9, 20), PAINT.rubber, { scale: [1, 1, 1.45] });
+    batch.add(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 20), PAINT.white, { turn: [Math.PI / 2, 0, 0] });
+    for (const z of [-0.15, 0.15]) {
+      batch.add(dot(), TRIM, { at: [0, 0, z], scale: [0.12, 0.12, 0.05] });
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        batch.add(ball(0.03), PAINT.chrome, { at: [Math.cos(a) * 0.165, Math.sin(a) * 0.165, z] });
+      }
     }
-    const wheel = batch.mesh(false);
-    for (const [x, z] of [[0.82, 0.7], [0.82, -0.7], [-0.82, 0.7], [-0.82, -0.7]] as const) {
+    const wheel = batch.mesh(false, ENAMEL);
+    for (const [x, z] of [[0.82, 0.74], [0.82, -0.74], [-0.82, 0.74], [-0.82, -0.74]] as const) {
       const pivot = new THREE.Group();
       const spin = wheel.clone();
       pivot.position.set(x, WHEEL, z);
@@ -72,64 +80,70 @@ export class KartModel {
     seat.position.set(-0.52, 0.85, 0);
     this.body.add(seat);
 
-    const torso = new Batch(true, 3);
-    torso.add(ball(), COAT.tan, { at: [0, 0.32, 0], scale: [0.4, 0.55, 0.42] });
-    torso.add(ball(), COAT.dark, { at: [-0.08, 0.36, 0], scale: [0.38, 0.5, 0.4] });
-    torso.add(ball(), COAT.white, { at: [0.1, 0.3, 0], scale: [0.36, 0.5, 0.36] });
+    const torso = new Batch(3);
+    torso.add(ball(), COAT.tan, { at: [0, 0.32, 0], scale: [0.46, 0.55, 0.48] });
+    torso.add(ball(), COAT.dark, { at: [-0.08, 0.36, 0], scale: [0.44, 0.5, 0.46] });
+    torso.add(ball(), COAT.white, { at: [0.1, 0.3, 0], scale: [0.42, 0.5, 0.42] });
     for (const z of [-0.34, 0.34]) {
-      torso.add(new THREE.CapsuleGeometry(0.1, 0.42, 4, 10), COAT.white, { at: [0.45, 0.42, z], turn: [0, 0, -1.15] });
-      torso.add(ball(0.14), COAT.white, { at: [0.73, 0.53, z], scale: [1.2, 0.8, 1] }); // paws on the cab
+      torso.add(new THREE.CapsuleGeometry(0.13, 0.4, 6, 12), COAT.white, { at: [0.45, 0.42, z], turn: [0, 0, -1.15] });
+      torso.add(ball(0.19), COAT.white, { at: [0.73, 0.53, z], scale: [1.2, 0.8, 1] }); // paws on the cab
     }
-    torso.add(new THREE.TorusGeometry(0.3, 0.12, 10, 20), PAINT.mustard, { at: [0.02, 0.83, 0], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 1.15] });
-    seat.add(torso.mesh(false));
+    torso.add(new THREE.TorusGeometry(0.31, 0.15, 12, 24), PAINT.red, { at: [0.02, 0.83, 0], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 1.15] });
+    seat.add(torso.mesh(false, FUR));
 
     // Scarf tail streams behind in three joints.
     let parent: THREE.Object3D = seat;
     for (let i = 0; i < 3; i++) {
       const joint = new THREE.Group();
       joint.position.set(i ? -0.27 : -0.27, i ? 0 : 0.84, i ? 0 : 0.18);
-      const strip = new Batch(true, i);
-      strip.add(slab(0.3, 0.06, 0.2 - i * 0.01, 0.03), i % 2 ? "#c88c26" : PAINT.mustard, { at: [-0.14, 0, 0] });
-      joint.add(strip.mesh(false));
+      const strip = new Batch(i);
+      strip.add(slab(0.32, 0.09, 0.26 - i * 0.01, 0.045), i % 2 ? PAINT.white : PAINT.red, { at: [-0.14, 0, 0] });
+      joint.add(strip.mesh(false, FUR));
       parent.add(joint);
       parent = joint;
       this.scarf.push(joint);
     }
 
     this.tail.position.set(-0.34, 0.22, 0);
-    const tail = new Batch(true, 4);
-    tail.add(new THREE.CapsuleGeometry(0.065, 0.4, 4, 8), COAT.dark, { at: [-0.08, 0.24, 0], turn: [0, 0, 0.35] });
-    tail.add(ball(0.09), COAT.white, { at: [-0.17, 0.5, 0], scale: [0.9, 1.5, 0.9] });
-    this.tail.add(tail.mesh(false));
+    const tail = new Batch(4);
+    tail.add(new THREE.CapsuleGeometry(0.085, 0.38, 6, 12), COAT.dark, { at: [-0.08, 0.24, 0], turn: [0, 0, 0.35] });
+    tail.add(ball(0.13), COAT.white, { at: [-0.17, 0.5, 0], scale: [0.9, 1.5, 0.9] });
+    this.tail.add(tail.mesh(false, FUR));
     seat.add(this.tail);
 
-    this.head.position.set(0.05, 0.95, 0);
+    this.head.position.set(0.05, 0.92, 0);
+    this.head.scale.setScalar(1.26); // big head, small van
     seat.add(this.head);
-    const skull = new Batch(true, 6);
-    skull.add(ball(), COAT.tan, { at: [0.02, 0.36, 0], scale: [0.45, 0.42, 0.42] });
-    skull.add(ball(), COAT.white, { at: [0.12, 0.4, 0], scale: [0.375, 0.41, 0.12] }); // blaze
-    skull.add(ball(), COAT.white, { at: [0.42, 0.24, 0], scale: [0.34, 0.2, 0.25] }); // muzzle
-    skull.add(ball(), COAT.white, { at: [0.36, 0.1, 0], scale: [0.26, 0.11, 0.18] }); // jaw
-    skull.add(ball(), COAT.pink, { at: [0.5, 0.06, 0.03], scale: [0.18, 0.035, 0.1] }); // tongue
-    skull.add(ball(), "#2b2422", { at: [0.74, 0.32, 0], scale: [0.1, 0.085, 0.12] });
-    for (const z of [-0.17, 0.17]) {
-      skull.add(ball(), "#fffaf0", { at: [0.36, 0.47, z], scale: [0.09, 0.125, 0.105] });
-      skull.add(ball(0.058), "#2b2422", { at: [0.435, 0.47, z * 0.94] });
-      skull.add(ball(), COAT.dark, { at: [0.33, 0.67, z], scale: [0.04, 0.03, 0.08], turn: [z > 0 ? 0.35 : -0.35, 0, 0] });
+    const skull = new Batch(6);
+    skull.add(ball(), COAT.tan, { at: [0.02, 0.36, 0], scale: [0.46, 0.43, 0.46] });
+    skull.add(ball(), COAT.white, { at: [0.12, 0.4, 0], scale: [0.375, 0.415, 0.13] }); // blaze
+    skull.add(ball(), COAT.white, { at: [0.4, 0.22, 0], scale: [0.3, 0.2, 0.28] }); // muzzle
+    skull.add(ball(), COAT.white, { at: [0.34, 0.09, 0], scale: [0.24, 0.12, 0.19] }); // jaw
+    skull.add(dot(), COAT.pink, { at: [0.48, 0.05, 0.03], scale: [0.18, 0.045, 0.11] }); // tongue
+    skull.add(dot(), COAT.ink, { at: [0.67, 0.31, 0], scale: [0.1, 0.09, 0.13] });
+    skull.add(ball(0.025), "#ffffff", { at: [0.74, 0.355, -0.035] });
+    for (const z of [-0.2, 0.2]) {
+      const out = Math.sign(z);
+      skull.add(dot(), "#ffffff", { at: [0.345, 0.47, z], scale: [0.095, 0.15, 0.125] });
+      skull.add(dot(), COAT.ink, { at: [0.395, 0.465, z * 0.97], scale: [0.066, 0.115, 0.09] });
+      skull.add(ball(0.034), "#ffffff", { at: [0.448, 0.515, z * 0.97 - 0.03] }); // the spark that makes him alive
+      skull.add(ball(0.017), "#ffffff", { at: [0.452, 0.425, z * 0.97 + 0.035] });
+      skull.add(dot(), COAT.dark, { at: [0.29, 0.69, z], scale: [0.045, 0.034, 0.09], turn: [out * 0.35, 0, 0] });
+      skull.add(dot(), "#ffb3a6", { at: [0.33, 0.29, out * 0.31], scale: [0.05, 0.05, 0.07] }); // cheeks
     }
-    this.head.add(skull.mesh(false));
+    this.head.add(skull.mesh(false, FUR));
 
     for (const side of [1, -1] as const) {
       const root = new THREE.Group();
-      root.position.set(-0.02, 0.56, -side * 0.33); // left is -z
-      const upper = new Batch(true, 8);
-      upper.add(ball(), COAT.ear, { at: [0, -0.2, 0], scale: [0.2, 0.28, 0.075] });
+      root.position.set(-0.02, 0.56, -side * 0.37); // left is -z
+      const upper = new Batch(8);
+      upper.add(ball(), COAT.ear, { at: [0, -0.2, 0], scale: [0.21, 0.28, 0.1] });
       const tip = new THREE.Group();
       tip.position.set(0, -0.36, 0);
-      const lower = new Batch(true, 9);
-      lower.add(ball(), COAT.ear, { at: [0, -0.17, 0], scale: [0.235, 0.29, 0.07] });
-      root.add(upper.mesh(false), tip);
-      tip.add(lower.mesh(false));
+      const lower = new Batch(9);
+      lower.add(ball(), COAT.ear, { at: [0, -0.17, 0], scale: [0.25, 0.29, 0.1] });
+      root.add(upper.mesh(false, FUR), tip);
+      tip.add(lower.mesh(false, FUR));
       this.head.add(root);
       this.ears.push({ sim: new Ear(side), root, tip });
     }
@@ -197,49 +211,53 @@ export class KartModel {
   }
 }
 
+/** A cream ute with a teal belly, everything rounded off like a bath toy. */
 function van(): THREE.Mesh {
-  const b = new Batch(true, 2);
-  b.add(slab(2.55, 0.5, 1.46, 0.16), PAINT.cream, { at: [0, 0.62, 0] });
-  b.add(slab(1.02, 1.02, 1.4, 0.18), PAINT.cream, { at: [0.72, 1.14, 0] });
-  b.add(slab(1.06, 0.09, 1.44, 0.04), "#d9c79d", { at: [0.72, 0.9, 0] });
-  b.add(slab(0.08, 0.46, 1.12, 0.04), PAINT.glass, { at: [1.21, 1.3, 0] });
-  b.add(slab(0.06, 0.36, 0.95, 0.03), PAINT.glass, { at: [0.215, 1.36, 0] });
+  const b = new Batch(2);
+  const cream = "#fffaea";
+  b.add(slab(2.6, 0.52, 1.5, 0.24), TRIM, { at: [0, 0.6, 0] });
+  b.add(slab(2.64, 0.26, 1.54, 0.12), cream, { at: [0, 0.8, 0] });
+  b.add(slab(1.08, 1.06, 1.44, 0.34), cream, { at: [0.7, 1.16, 0] });
+  b.add(slab(0.5, 0.42, 1.36, 0.2), cream, { at: [1.12, 0.86, 0] }); // bonnet
+  b.add(slab(0.12, 0.46, 1.08, 0.06), "#ffffff", { at: [1.185, 1.32, 0], skin: "glass" });
+  b.add(slab(0.1, 0.36, 0.92, 0.05), "#ffffff", { at: [0.195, 1.38, 0], skin: "glass" });
   for (const z of [-1, 1]) {
-    b.add(slab(0.55, 0.42, 0.06, 0.03), PAINT.glass, { at: [0.76, 1.3, z * 0.69] });
-    b.add(slab(1.5, 0.36, 0.09, 0.04), PAINT.cream, { at: [-0.52, 1.0, z * 0.68] });
-    b.add(slab(1.56, 0.07, 0.13, 0.03), "#d9c79d", { at: [-0.52, 1.18, z * 0.68] });
-    b.add(ball(), PAINT.chrome, { at: [1.27, 0.72, z * 0.5], scale: [0.07, 0.16, 0.16] });
-    b.add(ball(), "#fff4d2", { at: [1.3, 0.72, z * 0.5], scale: [0.06, 0.125, 0.125] });
-    b.add(slab(0.07, 0.24, 0.15, 0.03), PAINT.red, { at: [-1.28, 0.7, z * 0.58] });
-    b.add(slab(0.07, 0.09, 0.15, 0.03), PAINT.mustard, { at: [-1.285, 0.88, z * 0.58] });
+    b.add(slab(0.58, 0.42, 0.1, 0.05), "#ffffff", { at: [0.74, 1.32, z * 0.69], skin: "glass" });
+    b.add(slab(1.5, 0.4, 0.16, 0.08), cream, { at: [-0.54, 1.0, z * 0.67] });
+    b.add(new THREE.CapsuleGeometry(0.075, 1.4, 6, 12), "#ffffff", { at: [-0.54, 1.22, z * 0.67], turn: [0, 0, Math.PI / 2] });
+    b.add(dot(), PAINT.chrome, { at: [1.3, 0.76, z * 0.48], scale: [0.1, 0.2, 0.2] });
+    b.add(dot(), "#fff7cf", { at: [1.345, 0.76, z * 0.48], scale: [0.09, 0.155, 0.155] });
+    b.add(dot(), "#ffffff", { at: [-1.29, 0.78, z * 0.56], scale: [0.06, 0.15, 0.15] });
+    b.add(dot(), PAINT.red, { at: [-1.32, 0.78, z * 0.56], scale: [0.07, 0.12, 0.12] });
     for (const x of [-0.82, 0.82]) {
-      b.add(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 18), "#d9c79d", { at: [x, 0.42, z * 0.69], turn: [Math.PI / 2, 0, 0] });
+      b.add(new THREE.TorusGeometry(0.43, 0.085, 10, 20, Math.PI), cream, { at: [x, 0.42, z * 0.72], scale: [1, 1, 1.5] });
     }
   }
-  b.add(slab(0.09, 0.4, 1.42, 0.04), PAINT.cream, { at: [-1.24, 0.98, 0] }); // tailgate
-  b.add(slab(0.14, 0.07, 1.48, 0.03), "#d9c79d", { at: [-1.24, 1.18, 0] });
-  b.add(slab(1.45, 0.05, 1.3, 0.02), PAINT.timberDark, { at: [-0.5, 0.86, 0] });
-  b.add(slab(0.16, 0.15, 1.6, 0.06), PAINT.chrome, { at: [1.32, 0.45, 0] });
-  b.add(slab(0.16, 0.15, 1.6, 0.06), PAINT.chrome, { at: [-1.32, 0.45, 0] });
-  b.add(slab(0.05, 0.22, 0.6, 0.02), "#77726c", { at: [1.28, 0.7, 0] }); // grille
-  b.add(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 8), "#6d6863", { at: [-1.35, 0.3, 0.42], turn: [0, 0, Math.PI / 2] });
-  return b.mesh(false);
+  b.add(slab(0.16, 0.44, 1.44, 0.08), cream, { at: [-1.24, 1.0, 0] }); // tailgate
+  b.add(new THREE.CapsuleGeometry(0.075, 1.3, 6, 12), "#ffffff", { at: [-1.24, 1.22, 0], turn: [Math.PI / 2, 0, 0] });
+  b.add(slab(1.45, 0.05, 1.3, 0.02), PAINT.timber, { at: [-0.5, 0.88, 0], skin: "plank" });
+  for (const x of [-1.33, 1.35]) {
+    b.add(new THREE.CapsuleGeometry(0.1, 1.42, 6, 12), PAINT.chrome, { at: [x, 0.46, 0], turn: [Math.PI / 2, 0, 0] });
+  }
+  b.add(new THREE.CapsuleGeometry(0.075, 0.3, 6, 12), "#ffffff", { at: [1.33, 0.7, 0], turn: [Math.PI / 2, 0, 0] }); // a grin
+  b.add(new THREE.CylinderGeometry(0.085, 0.07, 0.34, 14), PAINT.chrome, { at: [-1.38, 0.33, 0.42], turn: [0, 0, Math.PI / 2] });
+  return b.mesh(false, ENAMEL);
 }
 
 function plate(): THREE.Mesh {
   const map = paintedTexture(256, 96, (g) => {
-    g.fillStyle = "#f3cd62";
+    g.fillStyle = "#ffe15a";
     g.fillRect(0, 0, 256, 96);
     g.strokeStyle = g.fillStyle = PAINT.navy;
     g.lineWidth = 6;
     g.strokeRect(6, 6, 244, 84);
-    g.font = "60px 'Bowlby One', 'Arial Black', sans-serif";
+    g.font = "60px 'Titan One', 'Arial Black', sans-serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText("OTTO", 128, 52, 220);
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.21), new THREE.MeshLambertMaterial({ map }));
-  mesh.position.set(-1.325, 0.7, 0);
+  mesh.position.set(-1.345, 0.79, 0);
   mesh.rotation.y = -Math.PI / 2;
   return mesh;
 }
@@ -247,9 +265,9 @@ function plate(): THREE.Mesh {
 function shadow(): THREE.Mesh {
   const map = paintedTexture(128, 128, (g) => {
     const fade = g.createRadialGradient(64, 64, 12, 64, 64, 64);
-    fade.addColorStop(0, "rgba(52,40,36,.62)");
-    fade.addColorStop(0.6, "rgba(52,40,36,.4)");
-    fade.addColorStop(1, "rgba(52,40,36,0)");
+    fade.addColorStop(0, "rgba(30,40,80,.6)");
+    fade.addColorStop(0.6, "rgba(30,40,80,.38)");
+    fade.addColorStop(1, "rgba(30,40,80,0)");
     g.fillStyle = fade;
     g.fillRect(0, 0, 128, 128);
   });

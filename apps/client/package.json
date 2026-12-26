@@ -12,8 +12,8 @@
   },
   "dependencies": {
     "@beagle/protocol": "*",
-    "@fontsource/bowlby-one": "^5.0.0",
-    "@fontsource/karla": "^5.0.0",
+    "@fontsource/dotgothic16": "^6.0.0",
+    "@fontsource/titan-one": "^6.0.0",
     "three": "0.188.0"
   },
   "devDependencies": {

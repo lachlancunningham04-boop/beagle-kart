@@ -25,6 +25,12 @@ export class Hud {
   private readonly bone = find<SVGElement>(".bone");
   private readonly charge = find<SVGElement>("[data-charge]");
   private readonly boost = find("[data-boost]");
+  private dot: SVGElement | null = null;
+
+  drawMap(svg: string): void {
+    find("[data-map]").innerHTML = svg;
+    this.dot = find<SVGElement>("[data-map] .me");
+  }
 
   update(race: RaceState, kart: KartState, toGo: number): void {
     const end = kart.finishTick >= 0 ? kart.finishTick : race.tick;
@@ -39,6 +45,8 @@ export class Hud {
     this.charge.style.transform = `scaleX(${kart.driftCharge})`;
     this.bone.classList.toggle("ready", kart.driftCharge >= 0.5);
     this.bone.classList.toggle("full", kart.driftCharge >= 1);
+    this.dot?.setAttribute("cx", kart.x.toFixed(1));
+    this.dot?.setAttribute("cy", (-kart.y).toFixed(1));
     this.boost.style.transform = `scaleX(${Math.min(1, kart.boostLeft / FULL_BOOST)})`;
   }
 

@@ -40,22 +40,24 @@ export class ChaseCamera {
       eye.y += Math.sin(time * 61) * this.shake * 0.11;
       eye.x += Math.sin(time * 47) * this.shake * 0.09;
     }
+    this.camera.clearViewOffset();
     this.camera.position.copy(eye);
     this.camera.lookAt(aim);
     this.lens(this.calm ? 0 : this.stretch * 7);
   }
 
-  /** The title view: a slow look around the front of the van. */
-  showOff(kart: KartState, time: number): void {
-    const angle = kart.heading + 0.32 + Math.sin(time * 0.22) * 0.2;
+  /** The title view: a slow look around the front of the van, in the part the menu leaves clear. */
+  showOff(kart: KartState, time: number, menu: { left: number; bottom: number }): void {
+    const angle = kart.heading + 0.5 + Math.sin(time * 0.22) * 0.2;
     const tall = this.camera.aspect < 1;
-    const away = tall ? 7.8 : 6;
-    const centre = toWorld(kart.x, kart.y, tall ? 1.2 : 1.3);
+    const away = tall ? 7.6 : 7;
+    const centre = toWorld(kart.x, kart.y, tall ? 2.35 : 2.15);
     this.camera.position.copy(
-      toWorld(kart.x + Math.cos(angle) * away, kart.y + Math.sin(angle) * away, 2.1),
+      toWorld(kart.x + Math.cos(angle) * away, kart.y + Math.sin(angle) * away, 3),
     );
     this.camera.lookAt(centre);
-    if (!tall) this.camera.rotateY(0.3); // leave room for the title on the left
+    const { innerWidth: w, innerHeight: h } = window;
+    this.camera.setViewOffset(w, h, -menu.left / 2, menu.bottom / 2, w, h);
     this.lens(-8);
   }
 

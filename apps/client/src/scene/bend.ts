@@ -3,9 +3,11 @@
 import * as THREE from "three";
 import type { Road } from "../road";
 import { Batch, PAINT, besideRoad, brush, paintedTexture, ribbon, seeded, toWorld } from "./kit";
+import { SEA_LEVEL, buildSea } from "./sea";
+import { glossy, lawnAndSand, type Skin } from "./skins";
+import { sky } from "./sky";
 import * as town from "./town";
 
-const SEA_LEVEL = -0.75;
 const PAST = 170; // metres of road drawn beyond each end, out into the haze
 
 export interface Scenery {
@@ -23,7 +25,7 @@ export function buildBend(road: Road): Scenery {
 
   root.add(sky(), ground(road), ...tarmac(road, from, to, half));
   const sea = buildSea(road);
-  root.add(sea.mesh);
+  root.add(sea.root);
 
   // Road paint sits just above the tarmac.
   const paint = (geo: THREE.BufferGeometry, map: THREE.Texture | null = null) => {
@@ -46,7 +48,7 @@ export function buildBend(road: Road): Scenery {
   const checks = paintedTexture(256, 64, (g) => {
     for (let i = 0; i < 12; i++) {
       for (let j = 0; j < 3; j++) {
-        g.fillStyle = (i + j) % 2 ? "#4a4441" : PAINT.line;
+        g.fillStyle = (i + j) % 2 ? "#3b4668" : PAINT.line;
         g.fillRect((i * 256) / 12, (j * 64) / 3, 22, 22);
       }
     }
@@ -64,7 +66,7 @@ export function buildBend(road: Road): Scenery {
     line(spot.s + 0.5, spot.s + 1.6, -1.02, -1.2);
   }
 
-  const street = new Batch(false, 11);
+  const street = new Batch(11);
   fences(street, road, from, to, half);
   buildings(street, road, random);
   planting(street, road, random);
@@ -73,11 +75,12 @@ export function buildBend(road: Road): Scenery {
     street.within({ at: [-6.5, 0, 0.6], turn: [0, 0.5, 0] }, () => town.picnicTable(street));
     street.within({ at: [7.5, -0.1, -1], turn: [0, -0.4, 0] }, () => town.picnicTable(street));
   });
-  gateway(street, road, startLine + 1, half, PAINT.timberDark);
-  gateway(street, road, finish + 1, half, PAINT.timberDark);
-  root.add(street.mesh());
+  beach(street, road, apex, random);
+  gateway(street, road, startLine + 1, half, PAINT.blue);
+  gateway(street, road, finish + 1, half, PAINT.red);
+  root.add(street.blocks(75));
 
-  const distance = new Batch(false, 5);
+  const distance = new Batch(5);
   faraway(distance, road);
   root.add(distance.mesh(false));
 
@@ -89,6 +92,8 @@ export function buildBend(road: Road): Scenery {
   root.add(dogs.mesh);
   const birds = gulls(road, apex);
   root.add(birds.mesh);
+  const bone = blimp(road);
+  root.add(bone.mesh);
 
   return {
     root,
@@ -96,48 +101,9 @@ export function buildBend(road: Road): Scenery {
       sea.update(time);
       dogs.update(time);
       birds.update(time);
+      bone.update(time);
     },
   };
-}
-
-function sky(): THREE.Mesh {
-  const map = paintedTexture(1024, 512, (g) => {
-    const fade = g.createLinearGradient(0, 0, 0, 512);
-    fade.addColorStop(0, PAINT.skyTop);
-    fade.addColorStop(0.2, PAINT.skyTop);
-    fade.addColorStop(0.38, "#e9e4cf");
-    fade.addColorStop(0.49, PAINT.haze);
-    fade.addColorStop(1, PAINT.haze);
-    g.fillStyle = fade;
-    g.fillRect(0, 0, 1024, 512);
-    const random = seeded(31);
-    for (let c = 0; c < 15; c++) {
-      const x = random() * 1024;
-      const y = 120 + random() * 95;
-      const size = 14 + random() * 22;
-      for (let i = 0; i < 16; i++) {
-        const px = x + (random() - 0.5) * size * 5;
-        const py = y - random() * size * 0.7;
-        const r = size * (0.35 + random() * 0.5);
-        const puff = g.createRadialGradient(px, py - r * 0.2, 0, px, py, r);
-        puff.addColorStop(0, "rgba(255,250,238,.62)");
-        puff.addColorStop(1, "rgba(250,222,190,0)");
-        g.fillStyle = puff;
-        for (const wrap of [-1024, 0, 1024]) {
-          g.setTransform(1, 0, 0, 1, wrap, 0);
-          g.fillRect(px - r, py - r, r * 2, r * 2);
-        }
-        g.setTransform(1, 0, 0, 1, 0, 0);
-      }
-    }
-  });
-  const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(800, 32, 20),
-    new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, depthWrite: false }),
-  );
-  mesh.position.set(120, 0, 100);
-  mesh.renderOrder = -1;
-  return mesh;
 }
 
 /** How far a point is outside the road, positive towards the sea. */
@@ -159,13 +125,10 @@ function ground(road: Road): THREE.Mesh {
   const ny = Math.ceil((north - south) / cell);
   const positions: number[] = [];
   const colours: number[] = [];
-  const uvs: number[] = [];
+  const grassy: number[] = [];
   const index: number[] = [];
-  const random = seeded(4);
   const sand = new THREE.Color(PAINT.sand);
   const wet = new THREE.Color(PAINT.wetSand);
-  const grass = new THREE.Color(PAINT.grass);
-  const dark = new THREE.Color(PAINT.grassDark);
   const mix = new THREE.Color();
   for (let j = 0; j <= ny; j++) {
     for (let i = 0; i <= nx; i++) {
@@ -173,9 +136,8 @@ function ground(road: Road): THREE.Mesh {
       const y = south + j * cell;
       const d = seaward(road, x, y);
       positions.push(x, groundHeight(d, x, y), -y);
-      uvs.push(x / 14, y / 14);
-      if (d > 5) mix.copy(sand).lerp(wet, THREE.MathUtils.smoothstep(d, 17, 24));
-      else mix.copy(sand).lerp(grass, THREE.MathUtils.smoothstep(-d, 6, 13)).lerp(dark, random() * 0.3 * THREE.MathUtils.smoothstep(-d, 9, 20));
+      mix.copy(sand).lerp(wet, THREE.MathUtils.smoothstep(d, 16, 21));
+      grassy.push(THREE.MathUtils.clamp((-d - 3) / 11, 0, 1));
       colours.push(mix.r, mix.g, mix.b);
       if (i < nx && j < ny) {
         const a = j * (nx + 1) + i;
@@ -187,35 +149,33 @@ function ground(road: Road): THREE.Mesh {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute("grassy", new THREE.Float32BufferAttribute(grassy, 1));
   geo.setIndex(index);
   geo.computeVertexNormals();
-  const map = paintedTexture(512, 512, (g) => {
-    g.fillStyle = "#f4f1ea";
-    g.fillRect(0, 0, 512, 512);
-    brush(g, 512, 512, 260, ["#ffffff", "#d9d2c2", "#e9e2d2", "#cfc9b4"], 0.22, 8);
-  });
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, map }));
+  const mesh = new THREE.Mesh(geo, lawnAndSand(PAINT.grass));
   mesh.receiveShadow = true;
   return mesh;
 }
 
 function tarmac(road: Road, from: number, to: number, half: (s: number) => number): THREE.Mesh[] {
   // One tile is 12 m of road: a 3 m dash and a 9 m gap.
-  const map = paintedTexture(512, 1024, (g) => {
+  const map = paintedTexture(256, 512, (g) => {
     g.fillStyle = PAINT.asphalt;
-    g.fillRect(0, 0, 512, 1024);
-    brush(g, 512, 1024, 420, ["#9b938b", "#847c77", "#a39a90", "#7d7672"], 0.16, 3);
-    g.globalAlpha = 0.1;
-    g.fillStyle = "#5e5854";
-    for (const x of [118, 196, 300, 378]) g.fillRect(x, 0, 22, 1024); // tyre wear
-    g.globalAlpha = 0.92;
+    g.fillRect(0, 0, 256, 512);
+    brush(g, 256, 512, 240, ["#99a3b8", "#838da4", "#a3acc0", "#7f89a0"], 0.2, 3);
+    const random = seeded(19);
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = i % 2 ? "rgba(255,255,255,.22)" : "rgba(60,70,100,.2)";
+      g.fillRect(random() * 256, random() * 512, 1.6, 1.6);
+    }
+    g.fillStyle = "rgba(80,90,120,.1)";
+    for (const x of [59, 98, 150, 189]) g.fillRect(x, 0, 11, 512); // tyre wear
     g.fillStyle = PAINT.line;
-    g.fillRect(250, 0, 12, 256);
-    g.fillRect(17, 0, 8, 1024);
-    g.fillRect(487, 0, 8, 1024);
-    g.globalAlpha = 1;
-    brush(g, 512, 1024, 120, [PAINT.asphalt], 0.13, 12); // worn paint
+    g.beginPath();
+    g.roundRect(124, 2, 8, 124, 4);
+    g.fill();
+    g.fillRect(8, 0, 5, 512);
+    g.fillRect(243, 0, 5, 512);
   });
   const receive = (geo: THREE.BufferGeometry, material: THREE.Material) => {
     const mesh = new THREE.Mesh(geo, material);
@@ -228,9 +188,37 @@ function tarmac(road: Road, from: number, to: number, half: (s: number) => numbe
       new THREE.MeshLambertMaterial({ map }),
     ),
   ];
-  // Verge between kerb and barrier, then kerbs: plain concrete, painted at the corner.
-  const verge = new THREE.MeshLambertMaterial({ color: "#dcc79e" });
-  const concrete = new THREE.MeshLambertMaterial({ color: "#cfc5b2" });
+  // Verge between kerb and barrier: pavers on the town side, boardwalk on the beach side.
+  const pavers = new THREE.MeshLambertMaterial({
+    map: paintedTexture(64, 128, (g) => {
+      for (let j = 0; j < 4; j++) {
+        for (let i = 0; i < 2; i++) {
+          g.fillStyle = "#f7e6e4";
+          g.fillRect(i * 32, j * 32, 32, 32);
+          g.fillStyle = (i + j) % 2 ? "#ffb3b9" : "#b9f0da";
+          g.beginPath();
+          g.roundRect(i * 32 + 1.5, j * 32 + 1.5, 29, 29, 5);
+          g.fill();
+          g.fillStyle = "rgba(255,255,255,.4)";
+          g.fillRect(i * 32 + 6, j * 32 + 5, 19, 3);
+        }
+      }
+    }),
+  });
+  const boards = new THREE.MeshLambertMaterial({
+    map: paintedTexture(64, 128, (g) => {
+      const random = seeded(23);
+      for (let j = 0; j < 8; j++) {
+        g.fillStyle = ["#f3c48c", "#e8b57b", "#f7cd99", "#e2ac72"][j % 4]!;
+        g.fillRect(0, j * 16, 64, 16);
+        g.fillStyle = "rgba(150,95,50,.25)";
+        for (let i = 0; i < 4; i++) g.fillRect(random() * 40, j * 16 + 3 + random() * 10, 10 + random() * 20, 1);
+        g.fillStyle = "#a9754a";
+        g.fillRect(0, j * 16, 64, 2);
+      }
+    }),
+  });
+  const plain = new THREE.MeshLambertMaterial({ color: "#eef1f8" });
   const stripes = new THREE.MeshLambertMaterial({
     map: paintedTexture(8, 64, (g) => {
       g.fillStyle = PAINT.red;
@@ -242,17 +230,17 @@ function tarmac(road: Road, from: number, to: number, half: (s: number) => numbe
   const apex = road.course.gates[1]!;
   const kerb = (side: 1 | -1, a: number, b: number, material: THREE.Material) => {
     const inner = (s: number) => ({ lateral: side * half(s), up: 0.01 });
-    const outer = (s: number) => ({ lateral: side * (half(s) + 0.55), up: 0.11 });
+    const outer = (s: number) => ({ lateral: side * (half(s) + 0.55), up: 0.16 });
     out.push(receive(ribbon(road, a, b, side > 0 ? outer : inner, side > 0 ? inner : outer, 2.4, 0.6), material));
   };
   for (const side of [1, -1] as const) {
     const near = (s: number) => ({ lateral: side * (half(s) + 0.5), up: 0.02 });
     const far = (s: number) => ({ lateral: side * (half(s) + 2.6), up: 0.02 });
-    out.push(receive(ribbon(road, from, to, side > 0 ? far : near, side > 0 ? near : far), verge));
+    out.push(receive(ribbon(road, from, to, side > 0 ? far : near, side > 0 ? near : far, 3.2), side > 0 ? boards : pavers));
     const [a, b] = side < 0 ? [apex - 26, apex + 26] : [apex + 20, apex + 52];
-    kerb(side, from, a, concrete);
+    kerb(side, from, a, plain);
     kerb(side, a, b, stripes);
-    kerb(side, b, to, concrete);
+    kerb(side, b, to, plain);
   }
   return out;
 }
@@ -272,12 +260,17 @@ function fences(batch: Batch, road: Road, from: number, to: number, half: (s: nu
       const turn = Math.atan2(-(b.z - a.z), b.x - a.x);
       const length = a.distanceTo(b);
       const middle = a.clone().add(b).multiplyScalar(0.5);
-      batch.box(0.22, side > 0 ? 0.95 : 1.05, 0.22, PAINT.timberDark, { at: [a.x, 0.45, a.z], turn: [0, turn, 0] });
-      const rails: Array<[number, number]> = side > 0 ? [[0.72, 0.36]] : [[0.42, 0.15], [0.82, 0.15]];
-      for (const [y, h] of rails) {
-        batch.box(length + 0.05, h, 0.1, PAINT.timber, {
+      const beachSide = side > 0;
+      const along = { turn: [0, turn, 0] as [number, number, number] };
+      const paint = beachSide ? PAINT.white : PAINT.timberDark;
+      batch.add(new THREE.CylinderGeometry(0.15, 0.17, 1, 7, 1, true), paint, { at: [a.x, 0.45, a.z] });
+      batch.add(new THREE.SphereGeometry(0.22, 8, 5), beachSide ? PAINT.blue : PAINT.mustard, { at: [a.x, 1.02, a.z] });
+      for (const y of beachSide ? [0.36, 0.76] : [0.4, 0.78]) {
+        const log = new THREE.CylinderGeometry(beachSide ? 0.09 : 0.14, beachSide ? 0.09 : 0.14, length + 0.05, 6, 1, true);
+        batch.add(log.rotateZ(Math.PI / 2), beachSide ? PAINT.white : PAINT.timber, {
           at: [middle.x, y, middle.z],
-          turn: [0, turn, 0],
+          ...along,
+          skin: beachSide ? "plain" : "plank",
         });
       }
     }
@@ -286,16 +279,16 @@ function fences(batch: Batch, road: Road, from: number, to: number, half: (s: nu
 
 function buildings(batch: Batch, road: Road, random: () => number): void {
   const shops: Array<[number, number, number, string, string]> = [
-    [8, 8, 3.6, PAINT.cream, PAINT.red],
-    [18, 9, 3.9, "#d9b58d", PAINT.teal],
-    [28.5, 8, 3.5, "#c9d2c0", PAINT.blue],
-    [39, 9, 4, PAINT.cream, PAINT.mustard],
+    [8, 8, 3.6, PAINT.pink, PAINT.red],
+    [18, 9, 3.9, PAINT.lemon, PAINT.teal],
+    [28.5, 8, 3.5, PAINT.mint, PAINT.blue],
+    [39, 9, 4, PAINT.cream, PAINT.orange],
   ];
   for (const [s, w, h, wall, trim] of shops) {
     batch.within(besideRoad(road, s, -12.5), () => town.shop(batch, w, h, wall, trim));
   }
-  const walls = [PAINT.cream, "#c8d6cf", "#e6c9a4", "#d7dcd0", "#e9d3b9"];
-  const roofs = [PAINT.rust, PAINT.tin, "#8f6f62", "#7f9490"];
+  const walls = [PAINT.cream, PAINT.mint, PAINT.pink, "#b9dcff", PAINT.lemon];
+  const roofs = [PAINT.terracotta, "#4f8df0", PAINT.terracotta, "#25b7a6"];
   const homes: Array<[number, number]> = [
     [-14, -17], [-32, -16], [-52, -18], [54, -17], [70, -16], [86, -18],
     [184, -17], [201, -16], [219, -18], [262, -17], [280, -16], [300, -18],
@@ -317,62 +310,112 @@ function planting(batch: Batch, road: Road, random: () => number): void {
       batch.within({ turn: [0, random() * 6, 0] }, build),
     );
   };
-  for (const s of [-70, -44, -22, 47, 78, 96, 176, 192, 230, 246, 270, 291, 320]) {
-    plant(s, -10.2, () => town.norfolkPine(batch, 8 + random() * 4));
+  for (const s of [-70, -22, 78, 176, 230, 270, 320]) {
+    plant(s, -10.6, () => town.norfolkPine(batch, 8 + random() * 4));
+  }
+  for (const s of [-58, -44, -33, 2, 13, 23, 34, 47, 60, 96, 192, 212, 246, 258, 291]) {
+    plant(s, s > 0 && s < 40 ? -8.4 : -9.6, () => town.palm(batch, 5.4 + random() * 1.6, 0.5 + random() * 0.8));
   }
   for (const s of [-60, 62, 77, 94, 104, 190, 211, 236, 256, 310]) {
     plant(s, -24 - random() * 8, () => town.gumTree(batch, 7 + random() * 4));
   }
-  plant(104, -14, () => town.gumTree(batch, 6.5, "#9a83b8")); // jacaranda
-  plant(174, -15, () => town.gumTree(batch, 6, "#9a83b8"));
+  plant(104, -14, () => town.gumTree(batch, 6.5, PAINT.lilac)); // jacaranda
+  plant(174, -15, () => town.gumTree(batch, 6, PAINT.lilac));
   for (let i = 0; i < 70; i++) {
     const s = -80 + random() * 440;
     const nearShops = s > 0 && s < 46;
     plant(s, nearShops ? -22 - random() * 6 : -8.9 - random() * 26, () => town.bush(batch, 0.5 + random() * 0.8));
   }
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 40; i++) {
     plant(-80 + random() * 440, 8.8 + random() * 7, () => town.tuft(batch, 0.5 + random() * 0.6));
   }
   for (let i = 0; i < 26; i++) {
     plant(-60 + random() * 400, 9.5 + random() * 3, () => town.bush(batch, 0.35 + random() * 0.4, PAINT.scrub));
   }
+  const petals = [PAINT.white, PAINT.pink, PAINT.white, PAINT.red, PAINT.lilac];
+  for (let i = 0; i < 90; i++) {
+    const s = -60 + random() * 400;
+    if (s > -2 && s < 50) continue; // the shops have pavers
+    const spread = random() ** 2 * 14;
+    plant(s, -8.6 - spread, () => town.flowers(batch, petals[i % petals.length]!, random));
+  }
+}
+
+/** Umbrellas, chairs, boards and palms down on the sand. */
+function beach(batch: Batch, road: Road, apex: number, random: () => number): void {
+  const put = (s: number, lateral: number, turn: number, build: () => void) => {
+    const p = road.beside(s, lateral);
+    batch.within(besideRoad(road, s, lateral, groundHeight(lateral, p.x, p.y)), () => batch.within({ turn: [0, turn, 0] }, build));
+  };
+  const paints = [PAINT.red, PAINT.blue, PAINT.mustard, PAINT.pink, PAINT.teal, PAINT.orange];
+  const camps = [-34, -14, 6, 24, 42, 60, 78, 96, apex + 22, apex + 38, apex + 60, apex + 78, apex + 98, apex + 120];
+  camps.forEach((s, i) => {
+    const paint = paints[i % paints.length]!;
+    const lateral = 12 + random() * 2.5;
+    put(s, lateral, random(), () => town.umbrella(batch, paint, i % 3 === 1 ? PAINT.lemon : PAINT.white));
+    put(s - 1.5, lateral + 0.9, Math.PI + 0.3, () => town.deckChair(batch, paint));
+    if (i % 2) put(s + 1.7, lateral + 0.7, Math.PI - 0.2, () => town.deckChair(batch, paint));
+    else put(s + 2.1, lateral + 0.6, 0.2, () => town.towel(batch, paints[(i + 2) % paints.length]!));
+    if (i % 3 === 0) put(s + 4.4, lateral + 2, 0, () => town.beachBall(batch));
+  });
+  for (const s of [-48, -24, 15, 33, 69, 87, 105, apex + 30, apex + 50, apex + 69, apex + 110]) {
+    put(s, 10 + random() * 1.5, random() * 6, () => town.palm(batch, 5 + random() * 2, 0.8 + random() * 0.9));
+  }
+  // Boards for hire: outside the shop, and stuck in the sand by the van.
+  const boards = [[PAINT.mustard, PAINT.red], [PAINT.white, PAINT.blue], [PAINT.pink, PAINT.white], [PAINT.teal, PAINT.lemon]] as const;
+  boards.forEach(([paint, stripe], i) => {
+    batch.within(besideRoad(road, 28.5, -12.5), () =>
+      batch.within({ at: [1.9 + i * 0.75, 0.1, 0.75] }, () => town.surfboard(batch, paint, stripe)),
+    );
+    put(apex - 15 + i * 1.1, 12.5, 0.2, () => town.surfboard(batch, stripe, paint));
+  });
 }
 
 function gateway(batch: Batch, road: Road, s: number, half: (s: number) => number, paint: string): void {
   for (const side of [1, -1]) {
     const p = road.beside(s, side * (half(s) + 1.8));
     const at = toWorld(p.x, p.y, 3.2);
-    batch.add(new THREE.CylinderGeometry(0.16, 0.22, 6.6, 7), paint, { at: [at.x, at.y, at.z] });
+    batch.add(new THREE.CylinderGeometry(0.24, 0.3, 6.8, 12), PAINT.white, { at: [at.x, at.y, at.z] });
+    batch.add(new THREE.SphereGeometry(0.5, 14, 10), paint, { at: [at.x, 6.8, at.z] });
   }
 }
 
 function faraway(batch: Batch, road: Road): void {
   const bend = road.at(road.length / 2);
-  const rock = (x: number, y: number, sx: number, h: number, sy: number, paint: string) =>
-    batch.add(new THREE.IcosahedronGeometry(1, 2), paint, {
+  const mound = (x: number, y: number, sx: number, h: number, sy: number, paint: string, skin: Skin) =>
+    batch.add(new THREE.IcosahedronGeometry(1, 3), paint, {
       at: [bend.x + x, SEA_LEVEL - 1, -(bend.y + y)],
       scale: [sx, h, sy],
+      skin,
     });
+  /** A green top on pale cliffs. */
+  const island = (x: number, y: number, sx: number, h: number, sy: number, top: string = PAINT.grass) => {
+    mound(x, y, sx, h * 0.72, sy, "#f2cfa0", "rock");
+    mound(x, y, sx * 0.94, h, sy * 0.92, top, "meadow");
+  };
   // Headland with the lighthouse, straight ahead on the way into the bend.
-  rock(215, 62, 52, 15, 30, "#b98f63");
-  rock(218, 64, 46, 17, 25, PAINT.grassDark);
-  rock(172, 48, 18, 6, 12, "#b98f63");
+  island(215, 62, 52, 16, 30);
+  island(168, 46, 15, 6, 11);
+  for (const [x, y] of [[190, 50], [197, 74], [226, 48], [236, 60], [181, 60], [214, 78]] as const) {
+    batch.within({ at: [bend.x + x, 8, -(bend.y + y)], scale: 1.3 }, () => town.norfolkPine(batch, 8));
+  }
   batch.within({ at: [bend.x + 205, 14.4, -(bend.y + 62)] }, () => town.lighthouse(batch));
-  // Hills across the bay and behind the town.
-  rock(330, -150, 90, 24, 50, PAINT.scrub);
-  rock(300, -290, 120, 30, 60, PAINT.scrub);
-  rock(20, 330, 150, 26, 50, PAINT.scrub);
-  rock(-190, 300, 120, 34, 50, PAINT.grassDark);
-  rock(-190, -190, 90, 34, 80, PAINT.grassDark);
-  rock(-120, -330, 110, 40, 90, PAINT.scrub);
-  rock(-300, -60, 80, 30, 90, PAINT.scrub);
+  // Islands across the bay, blue with distance, and hills behind the town.
+  island(330, -150, 80, 30, 50, "#58c777");
+  island(300, -290, 120, 44, 60, "#5abf96");
+  island(120, 300, 60, 22, 36, "#58c777");
+  island(20, 340, 150, 34, 50, "#5abf96");
+  island(-190, 300, 120, 40, 50, "#58c777");
+  mound(-190, -190, 90, 36, 80, PAINT.scrub, "meadow");
+  mound(-120, -330, 110, 44, 90, "#4fba6d", "meadow");
+  mound(-300, -60, 80, 34, 90, "#4fba6d", "meadow");
   const boats: Array<[number, number, number, string]> = [
-    [52, 40, 0.4, PAINT.white], [70, 24, 1.1, PAINT.navy], [84, 52, -0.3, PAINT.teal],
-    [66, -30, 0.8, PAINT.white], [92, -8, 0.2, PAINT.red], [58, -74, 1.4, PAINT.navy],
-    [-10, 62, 0.1, PAINT.white], [-48, 70, 0.6, PAINT.teal],
+    [52, 40, 0.4, PAINT.red], [70, 24, 1.1, PAINT.blue], [84, 52, -0.3, PAINT.mustard],
+    [66, -30, 0.8, PAINT.teal], [92, -8, 0.2, PAINT.red], [58, -74, 1.4, PAINT.blue],
+    [-10, 62, 0.1, PAINT.pink], [-48, 70, 0.6, PAINT.teal],
   ];
   for (const [x, y, turn, hull] of boats) {
-    batch.within({ at: [bend.x + x, SEA_LEVEL, -(bend.y + y)], turn: [0, turn, 0] }, () => town.sailboat(batch, hull));
+    batch.within({ at: [bend.x + x, SEA_LEVEL, -(bend.y + y)], turn: [0, turn, 0] }, () => town.sailboat(batch, hull, hull));
   }
   // The jetty runs out from the beach, away from the road.
   const foot = road.beside(road.course.gates[1]! + 46, 20);
@@ -380,10 +423,10 @@ function faraway(batch: Batch, road: Road): void {
 }
 
 const SIGNS = [
-  { text: "MILK BAR", ink: PAINT.cream, board: PAINT.red },
-  { text: "BAIT & TACKLE", ink: PAINT.cream, board: "#2f7f75" },
-  { text: "SURF HIRE", ink: PAINT.white, board: "#47789a" },
-  { text: "PIES", ink: "#6b3d1f", board: "#e8b750" },
+  { text: "MILK BAR", ink: PAINT.white, board: PAINT.red },
+  { text: "BAIT & TACKLE", ink: PAINT.white, board: PAINT.teal },
+  { text: "SURF HIRE", ink: PAINT.white, board: PAINT.blue },
+  { text: "PIES", ink: PAINT.white, board: PAINT.orange },
   { text: "HOT CHIPS", ink: PAINT.red, board: PAINT.white },
 ];
 
@@ -392,11 +435,17 @@ function signs(road: Road, apex: number): THREE.Mesh {
     SIGNS.forEach((sign, i) => {
       g.fillStyle = sign.board;
       g.fillRect(0, i * 100, 512, 100);
+      g.fillStyle = "rgba(255,255,255,.28)"; // a shiny top half
+      g.fillRect(0, i * 100, 512, 44);
       g.fillStyle = sign.ink;
-      g.font = "64px 'Bowlby One', 'Arial Black', sans-serif";
+      g.strokeStyle = sign.ink === PAINT.white ? "rgba(30,40,90,.35)" : "rgba(0,0,0,0)";
+      g.lineWidth = 10;
+      g.lineJoin = "round";
+      g.font = "64px 'Titan One', 'Arial Black', sans-serif";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText(sign.text, 256, i * 100 + 54, 470);
+      g.strokeText(sign.text, 256, i * 100 + 54, 460);
+      g.fillText(sign.text, 256, i * 100 + 52, 460);
     });
   });
   const positions: number[] = [];
@@ -412,13 +461,13 @@ function signs(road: Road, apex: number): THREE.Mesh {
       uvs.push((cx + 1) / 2, 1 - ((row + (1 - cy) / 2) * 100) / 512);
     }
   };
-  hang(0, besideRoad(road, 8, -12.5), 6.4, 0.95, 4.1, 0.2);
-  hang(1, besideRoad(road, 18, -12.5), 7, 0.95, 4.4, 0.2);
-  hang(2, besideRoad(road, 28.5, -12.5), 6.4, 0.95, 4, 0.2);
-  hang(3, besideRoad(road, 39, -12.5), 5, 0.95, 4.5, 0.2);
+  hang(0, besideRoad(road, 8, -12.5), 6.6, 1.05, 4.1, 0.27);
+  hang(1, besideRoad(road, 18, -12.5), 7.4, 1.05, 4.4, 0.27);
+  hang(2, besideRoad(road, 28.5, -12.5), 6.6, 1.05, 4, 0.27);
+  hang(3, besideRoad(road, 39, -12.5), 5.4, 1.05, 4.5, 0.27);
   const van = besideRoad(road, apex - 4, 13.5).multiply(new THREE.Matrix4().makeRotationY(0.35));
-  hang(4, van, 3.6, 0.75, 1.06, 1.23);
-  hang(4, van.clone().multiply(new THREE.Matrix4().makeTranslation(1, 0, 0)), 3.4, 0.72, 3.55, 0.75);
+  hang(4, van, 3.6, 0.75, 1.06, 1.27);
+  hang(4, van.clone().multiply(new THREE.Matrix4().makeTranslation(1.1, 0, 0)), 3.2, 0.72, 3.66, 0.75);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
@@ -428,7 +477,7 @@ function signs(road: Road, apex: number): THREE.Mesh {
 
 function wires(road: Road): THREE.Group {
   const group = new THREE.Group();
-  const poles = new Batch(false, 21);
+  const poles = new Batch(21);
   const points: THREE.Vector3[] = [];
   const spots = [-70, -40, -10, 22, 50, 76, 102];
   const later = [182, 210, 238, 266, 296, 326];
@@ -437,7 +486,7 @@ function wires(road: Road): THREE.Group {
     for (const s of run) {
       const frame = besideRoad(road, s, -8.7);
       poles.within(frame, () => {
-        poles.add(new THREE.CylinderGeometry(0.13, 0.19, 8, 6), PAINT.timberDark, { at: [0, 4, 0] });
+        poles.add(new THREE.CylinderGeometry(0.15, 0.2, 8, 8), PAINT.timberDark, { at: [0, 4, 0], skin: "bark" });
         poles.box(0.14, 0.14, 2.2, PAINT.timberDark, { at: [0, 7.4, 0] });
       });
       const ends = [-0.95, 0.95].map((z) => new THREE.Vector3(0, 7.5, z).applyMatrix4(frame));
@@ -457,7 +506,7 @@ function wires(road: Road): THREE.Group {
   }
   const lines = new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints(points),
-    new THREE.LineBasicMaterial({ color: "#7a6a5c" }),
+    new THREE.LineBasicMaterial({ color: "#4a5a86" }),
   );
   group.add(poles.mesh(), lines);
   return group;
@@ -507,7 +556,7 @@ function finishBanner(road: Road, s: number, half: (s: number) => number): THREE
     g.fillStyle = PAINT.white;
     g.fillRect(352, 0, 320, 128);
     g.fillStyle = PAINT.navy;
-    g.font = "72px 'Bowlby One', 'Arial Black', sans-serif";
+    g.font = "72px 'Titan One', 'Arial Black', sans-serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText("FINISH", 512, 68, 290);
@@ -524,14 +573,14 @@ function onlookers(road: Road, start: number, apex: number, finish: number, half
   for (const s of [12, 14.4, 17, 23, 25.2, 33, 35.5]) spots.push([start - 10 + s - 12, -1]);
   for (const s of [-12, -9.5, 8, 10.5, 13]) spots.push([apex + s, 1]);
   for (const s of [-9, -6.8, -4, 2, 4.5, 7]) spots.push([finish + s, s % 2 ? -1 : 1]);
-  const batch = new Batch(true, 17);
+  const batch = new Batch(17);
   town.onlooker(batch);
   const mesh = new THREE.InstancedMesh(
     batch.geometry(),
-    new THREE.MeshLambertMaterial({ vertexColors: true }),
+    glossy(0.35),
     spots.length,
   );
-  const coats = ["#d9a25c", "#f2e6cf", "#8a5b3c", "#c98a4e", "#6d5a50", "#e9c48f"];
+  const coats = ["#f2ab55", "#fff1d6", "#a5673c", "#e8924a", "#8b7468", "#ffd391"];
   const frames = spots.map(([s, side], i) => {
     mesh.setColorAt(i, new THREE.Color(coats[i % coats.length]!));
     return besideRoad(road, s, side * (half(s) + 2.1)).multiply(new THREE.Matrix4().makeScale(1.15, 1.15, 1.15));
@@ -553,12 +602,12 @@ function onlookers(road: Road, start: number, apex: number, finish: number, half
 
 function gulls(road: Road, apex: number) {
   const count = 6;
-  const batch = new Batch(false, 9);
+  const batch = new Batch(9);
   batch.add(new THREE.IcosahedronGeometry(0.22, 1), PAINT.white, { scale: [2.1, 0.8, 0.8] });
   batch.add(new THREE.ConeGeometry(0.07, 0.24, 4), PAINT.mustard, { at: [0.52, 0, 0], turn: [0, 0, -Math.PI / 2] });
   for (const side of [-1, 1]) {
     batch.box(0.34, 0.04, 0.8, PAINT.white, { at: [0, 0.05, side * 0.5] });
-    batch.box(0.24, 0.04, 0.7, "#8b8a88", { at: [-0.05, 0.05, side * 1.2] });
+    batch.box(0.24, 0.04, 0.7, "#93a2bd", { at: [-0.05, 0.05, side * 1.2] });
   }
   const geo = batch.geometry();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -592,83 +641,16 @@ function gulls(road: Road, apex: number) {
   };
 }
 
-function buildSea(road: Road) {
-  const west = -420;
-  const east = 760;
-  const south = -720;
-  const north = 640;
-  const cell = 14;
-  const nx = Math.ceil((east - west) / cell);
-  const ny = Math.ceil((north - south) / cell);
-  const positions: number[] = [];
-  const shore: number[] = [];
-  const index: number[] = [];
-  for (let j = 0; j <= ny; j++) {
-    for (let i = 0; i <= nx; i++) {
-      const x = west + i * cell;
-      const y = south + j * cell;
-      positions.push(x, SEA_LEVEL, -y);
-      shore.push(seaward(road, x, y));
-      if (i < nx && j < ny) {
-        const a = j * (nx + 1) + i;
-        const b = a + nx + 1;
-        index.push(a, a + 1, b, a + 1, b + 1, b);
-      }
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("shore", new THREE.Float32BufferAttribute(shore, 1));
-  geo.setIndex(index);
-  const material = new THREE.ShaderMaterial({
-    uniforms: {
-      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      time: { value: 0 },
-      shallow: { value: new THREE.Color("#9fd3c6") },
-      deep: { value: new THREE.Color("#4f97a8") },
-      foam: { value: new THREE.Color("#fdf8ea") },
-    },
-    fog: true,
-    vertexShader: /* glsl */ `
-      attribute float shore;
-      varying float vShore;
-      varying vec2 vAt;
-      #include <fog_pars_vertex>
-      void main() {
-        vShore = shore;
-        vAt = position.xz;
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float time;
-      uniform vec3 shallow, deep, foam;
-      varying float vShore;
-      varying vec2 vAt;
-      #include <common>
-      #include <fog_pars_fragment>
-      void main() {
-        float wobble = sin(vAt.x * 0.21 + time * 0.5) + sin(vAt.y * 0.17 - time * 0.4) + sin((vAt.x + vAt.y) * 0.09);
-        float d = vShore + wobble * 0.8;
-        vec3 colour = mix(shallow, deep, smoothstep(24.0, 85.0, d));
-        // Swell lines rolling in, breaking near the sand.
-        float swell = sin(d * 0.42 + time * 0.9);
-        colour = mix(colour, foam, smoothstep(0.86, 0.98, swell) * (1.0 - smoothstep(30.0, 62.0, d)) * 0.85);
-        colour = mix(colour, foam, (1.0 - smoothstep(20.5, 25.0, d + sin(time * 0.9) * 1.2)) * 0.9);
-        float glint = sin(vAt.x * 0.9 + time * 1.3) * sin(vAt.y * 1.3 - time) * sin((vAt.x - vAt.y) * 0.37);
-        colour += smoothstep(0.62, 0.8, glint) * 0.16 * smoothstep(34.0, 60.0, d);
-        gl_FragColor = vec4(colour, 1.0);
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`,
-  });
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.frustumCulled = false;
+function blimp(road: Road) {
+  const batch = new Batch(33);
+  town.boneBlimp(batch);
+  const mesh = batch.mesh(false, glossy(0.9));
+  const bend = road.at(road.length / 2);
   return {
     mesh,
     update(time: number) {
-      material.uniforms.time!.value = time;
+      mesh.position.set(bend.x + 95 + Math.sin(time * 0.05) * 22, 33 + Math.sin(time * 0.5) * 1.2, -(bend.y + 30));
+      mesh.rotation.set(0, 0.9 + Math.sin(time * 0.11) * 0.3, Math.sin(time * 0.6) * 0.04);
     },
   };
 }

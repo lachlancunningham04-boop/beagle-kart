@@ -90,6 +90,12 @@ export class Sound {
     this.tone(go ? 880 : 440, go ? 0.55 : 0.2, 0.22, "square");
   }
 
+  /** Menu buttons: a small tick to move, a rising pair to choose. */
+  blip(chosen: boolean): void {
+    this.tone(chosen ? 988 : 740, 0.07, 0.1, "square");
+    if (chosen) this.tone(1319, 0.14, 0.1, "square", 0.07);
+  }
+
   whoosh(): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;

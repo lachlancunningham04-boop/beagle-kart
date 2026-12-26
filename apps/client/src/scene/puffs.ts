@@ -47,9 +47,11 @@ export class Puffs {
           #include <common>
           void main() {
             float d = length(gl_PointCoord - 0.5) * 2.0;
-            float alpha = vLook.a * (1.0 - smoothstep(0.45, 1.0, d));
+            // Little round clouds: a crisp edge, lit from the top left.
+            float alpha = min(1.0, vLook.a * 1.5) * (1.0 - smoothstep(0.86, 1.0, d));
             if (alpha < 0.01) discard;
-            gl_FragColor = vec4(vLook.rgb, alpha);
+            float lit = 1.0 - smoothstep(0.35, 1.15, length(gl_PointCoord - vec2(0.36, 0.32)) * 1.7);
+            gl_FragColor = vec4(vLook.rgb * mix(0.8, 1.0, lit), alpha);
             #include <colorspace_fragment>
           }`,
       }),

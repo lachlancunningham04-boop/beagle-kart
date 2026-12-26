@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f3dfc0" />
+    <meta name="theme-color" content="#58789c" />
     <title>Beagle Kart</title>
     <script type="module" src="/src/main.ts"></script>
   </head>
@@ -34,7 +34,9 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /><path class="off" d="m16 9.5 5 5m0-5-5 5" /></svg>
         </button>
       </div>
+      <div class="map" data-map></div>
       <div class="lights panel" data-lights><i></i><i></i><i></i></div>
+      <p class="caption panel"><kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> hold to drift</p>
       <p class="shout" data-shout role="status"></p>
       <div class="meters">
         <svg class="bone" viewBox="0 0 220 56" role="img" aria-label="Drift charge">
@@ -45,6 +47,7 @@
           <use href="#bone" class="shell" />
           <g clip-path="url(#bone-clip)"><rect data-charge class="fill" width="220" height="56" /></g>
           <path d="M110 18v20" class="mark" />
+          <path d="M36 23H184" class="shine" />
           <use href="#bone" class="edge" />
         </svg>
         <div class="boost" role="img" aria-label="Boost left"><i data-boost></i></div>
@@ -53,24 +56,51 @@
     </div>
 
     <main id="title">
-      <h1>Beagle<br />Kart</h1>
-      <p class="where">Chip Van Bend</p>
-      <p>One corner by the water. Follow the golden scent all the way round and Otto gives you a boost.</p>
-      <button type="button" class="go" data-drive>Drive</button>
-      <dl class="keys">
-        <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
-        <div><dt><kbd>Space</kbd></dt><dd>Hold to drift, let go to boost</dd></div>
-        <div><dt><kbd>↓</kbd></dt><dd>Brake</dd></div>
-        <div><dt><kbd>R</kbd></dt><dd>Start again</dd></div>
-      </dl>
-      <dl class="thumbs">
-        <div><dt>Left thumb</dt><dd>Slide to steer</dd></div>
-        <div><dt>Right thumb</dt><dd>Hold to drift, let go to boost</dd></div>
-      </dl>
+      <header class="bar">
+        <b>OTTO</b>
+        <span data-date></span>
+        <span data-now></span>
+      </header>
+      <h1 aria-label="Beagle Kart">
+        <span data-t="Beagle"><i>Beagle</i></span>
+        <span data-t="Kart"><i>Kart</i></span>
+      </h1>
+      <div class="deck">
+        <section class="card panel" data-course>
+          <div class="view" data-view></div>
+          <div class="about">
+            <h2>Chip Van Bend</h2>
+            <p data-length></p>
+            <p class="best"><span>Best</span> <b data-record>--.--</b></p>
+          </div>
+        </section>
+        <section class="card panel" data-keys hidden>
+          <dl class="keys">
+            <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>Hold to drift, let go to boost</dd></div>
+            <div><dt><kbd>↓</kbd></dt><dd>Brake</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>Start again</dd></div>
+          </dl>
+          <dl class="thumbs">
+            <div><dt>Left thumb</dt><dd>Slide to steer</dd></div>
+            <div><dt>Right thumb</dt><dd>Hold to drift, let go to boost</dd></div>
+          </dl>
+          <p class="tip">Follow the golden scent all the way round and Otto gives you a boost.</p>
+        </section>
+        <div class="row">
+          <button type="button" class="tile" data-pick data-controls aria-pressed="false" aria-label="Controls">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M10 9h12c5 0 8 5 8 10 0 4-2 6-4 6-3 0-4-4-7-4h-6c-3 0-4 4-7 4-2 0-4-2-4-6C2 14 5 9 10 9Z" /><path class="b" d="M10 12.5v5M7.5 15h5" /><circle class="c" cx="20" cy="16.5" r="1.7" /><circle class="c" cx="24" cy="13.5" r="1.7" /></svg>
+          </button>
+          <button type="button" class="tile" data-pick data-mute aria-pressed="true" aria-label="Sound">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M4 12.5h5L16 7v18l-7-5.5H4Z" /><path class="b on" d="M20.5 12a6 6 0 0 1 0 8M24 8.5a11 11 0 0 1 0 15" /><path class="b off" d="m21 12.5 7 7m0-7-7 7" /></svg>
+          </button>
+          <button type="button" class="go" data-pick data-drive>Drive</button>
+        </div>
+      </div>
     </main>
 
     <section id="result" class="panel" hidden aria-live="polite">
-      <p data-verdict></p>
+      <header class="bar"><b data-verdict></b></header>
       <b data-final></b>
       <p data-best></p>
       <button type="button" class="go" data-rematch>Go again</button>

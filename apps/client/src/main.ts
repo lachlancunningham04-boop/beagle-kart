@@ -3,7 +3,9 @@ import * as THREE from "three";
 import "./style.css";
 import { Input, type Controls } from "./controls";
 import { chipVanBend } from "./courses";
-import { Hud } from "./hud";
+import { Hud, showTime } from "./hud";
+import { roadMap } from "./map";
+import { Menu } from "./menu";
 import { TICK_HZ, type RaceSource } from "./race/source";
 import { StandinRace, followRoad } from "./race/standin";
 import { Road, wrapAngle } from "./road";
@@ -24,6 +26,8 @@ const finishLine = course.gates[course.gates.length - 1]!;
 const hud = new Hud();
 const input = new Input(hud.pad);
 const sound = new Sound();
+const menu = new Menu(hud.title, () => sound.blip(false));
+let cover = menu.cover();
 
 // The one line to change when the real kart, and later a live room, are ready.
 const newRace = (): RaceSource => new StandinRace(course);
@@ -36,9 +40,9 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(PAINT.haze, 70, 430);
-const light = new THREE.HemisphereLight("#fff3dc", "#b39a7c", 2.1);
-const sun = new THREE.DirectionalLight(PAINT.sun, 2.5);
+scene.fog = new THREE.Fog(PAINT.haze, 120, 760);
+const light = new THREE.HemisphereLight("#eef6ff", "#f2e4cf", 2.35);
+const sun = new THREE.DirectionalLight(PAINT.sun, 2.4);
 sun.position.set(10, 90, 150);
 sun.target.position.set(80, 0, 60);
 sun.castShadow = true;
@@ -69,6 +73,7 @@ function me(): KartState {
 
 function start(): void {
   sound.wake();
+  sound.blip(true);
   race = newRace();
   before = { ...me() };
   owed = 0;
@@ -144,9 +149,9 @@ function blend(a: KartState, b: KartState, t: number): KartState {
   };
 }
 
-const SMOKE = new THREE.Color("#f3eadb");
-const DUST = new THREE.Color("#dcc79e");
-const FLAME = new THREE.Color("#ff9a3c");
+const SMOKE = new THREE.Color("#ffffff");
+const DUST = new THREE.Color("#ffe3a6");
+const FLAME = new THREE.Color("#ff9d2e");
 const at = new THREE.Vector3();
 const push = new THREE.Vector3();
 
@@ -188,6 +193,7 @@ function resize(): void {
   renderer.setPixelRatio(sharpness);
   renderer.setSize(w, h, false);
   chase.resize(w / h);
+  cover = menu.cover();
 }
 
 function pace(dt: number): void {
@@ -224,7 +230,7 @@ function frame(now: number): void {
   const kart = mode === "title" ? me() : blend(before, me(), owed / DT);
   otto.update(kart, controls.steer, clock, dt);
   if (mode === "title") {
-    chase.showOff(kart, clock);
+    chase.showOff(kart, clock, cover);
     sound.rest();
   } else {
     chase.update(kart, clock, dt);
@@ -249,12 +255,21 @@ function listen(): void {
   click("[data-drive]", start);
   click("[data-rematch]", start);
   click("[data-again]", start);
-  const mute = document.querySelector<HTMLElement>("[data-mute]")!;
-  mute.addEventListener("click", () => {
-    const on = mute.getAttribute("aria-pressed") !== "true";
-    mute.setAttribute("aria-pressed", String(on));
-    sound.mute(!on);
+  click("[data-controls]", () => {
+    sound.wake();
+    sound.blip(true);
+    cover = menu.cover();
   });
+  const mutes = document.querySelectorAll<HTMLElement>("[data-mute]");
+  for (const mute of mutes) {
+    mute.addEventListener("click", () => {
+      const on = mute.getAttribute("aria-pressed") !== "true";
+      for (const each of mutes) each.setAttribute("aria-pressed", String(on));
+      sound.wake();
+      sound.mute(!on);
+      if (on) sound.blip(true);
+    });
+  }
   // Buttons keep focus after a click, and then Space would press them instead of drifting.
   document.addEventListener("click", (e) => (e.target as HTMLElement).closest<HTMLElement>("#hud button")?.blur());
   let taps: number[] = [];
@@ -277,10 +292,25 @@ function listen(): void {
   document.addEventListener("visibilitychange", () => document.hidden && sound.rest());
 }
 
+/** The course card and the race map, both from the course file. */
+function describe(): void {
+  const startLine = me().s;
+  document.querySelector("[data-view]")!.innerHTML = roadMap(road, startLine, finishLine, true);
+  document.querySelector("[data-length]")!.textContent = `${Math.round(finishLine - startLine)} m by the water`;
+  hud.drawMap(roadMap(road, startLine, finishLine, false));
+  try {
+    const best = Number(localStorage.getItem(BEST_KEY));
+    if (best) document.querySelector("[data-record]")!.textContent = showTime(best);
+  } catch {
+    // Private window: no best time kept.
+  }
+}
+
 async function open(): Promise<void> {
+  describe();
   // Signs are painted onto textures, so the lettering has to be here first.
   await Promise.race([
-    Promise.all([document.fonts.load("64px 'Bowlby One'"), document.fonts.load("500 17px Karla")]),
+    Promise.all([document.fonts.load("64px 'Titan One'"), document.fonts.load("16px DotGothic16")]),
     new Promise((done) => setTimeout(done, 2500)),
   ]).catch(() => undefined);
   scenery = buildBend(road);
@@ -303,6 +333,7 @@ Object.assign(window, {
     mode: () => mode,
     autopilot: (on: boolean) => (autopilot = on),
     freeze: (on: boolean) => (frozen = on),
+    scene,
     draws: () => ({ ...renderer.info.render }),
   },
 });

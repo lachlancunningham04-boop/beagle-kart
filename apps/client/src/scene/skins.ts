@@ -1,0 +1,289 @@
+// Small painted textures, the way a handheld would have done it: 64 pixels each, blurry up
+// close, all in one stack so a whole street still draws in one go.
+
+import * as THREE from "three";
+import { seeded } from "./kit";
+
+const SIZE = 64;
+
+type Draw = (g: CanvasRenderingContext2D, random: () => number) => void;
+
+const fill = (g: CanvasRenderingContext2D, paint: string) => {
+  g.fillStyle = paint;
+  g.fillRect(0, 0, SIZE, SIZE);
+};
+
+/** Dots that wrap round the edges, so the tile repeats without a seam. */
+function dabs(g: CanvasRenderingContext2D, random: () => number, count: number, paints: string[], rx: number, ry = rx): void {
+  for (let i = 0; i < count; i++) {
+    g.fillStyle = paints[Math.floor(random() * paints.length)]!;
+    const x = random() * SIZE;
+    const y = random() * SIZE;
+    const k = 0.6 + random() * 0.8;
+    for (const ox of [-SIZE, 0, SIZE]) {
+      for (const oy of [-SIZE, 0, SIZE]) {
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, rx * k, ry * k, 0, 0, 7);
+        g.fill();
+      }
+    }
+  }
+}
+
+/** `metres` is how much of the world one tile covers. */
+const SKINS = {
+  plain: { metres: 4, draw: (g) => fill(g, "#fff") },
+  plaster: {
+    metres: 2.4,
+    draw(g, random) {
+      fill(g, "#f8f6f4");
+      dabs(g, random, 70, ["#ffffff", "#eceaea", "#e9e4e4"], 5, 4);
+    },
+  },
+  board: {
+    metres: 1.6,
+    draw(g, random) {
+      for (let row = 0; row < 4; row++) {
+        g.fillStyle = ["#ffffff", "#f4f1f0", "#fbf8f6", "#efecec"][row]!;
+        g.fillRect(0, row * 16, SIZE, 16);
+        g.fillStyle = "#c9c6cf";
+        g.fillRect(0, row * 16, SIZE, 2);
+      }
+      dabs(g, random, 26, ["rgba(190,180,190,.35)"], 9, 0.8);
+    },
+  },
+  plank: {
+    metres: 1.7,
+    draw(g, random) {
+      for (let row = 0; row < 4; row++) {
+        g.fillStyle = ["#fff6ea", "#efdcc6", "#f9ead8", "#e6d0b8"][row]!;
+        g.fillRect(0, row * 16, SIZE, 16);
+      }
+      dabs(g, random, 46, ["rgba(140,90,50,.28)", "rgba(255,255,255,.4)"], 10, 0.9);
+      g.fillStyle = "#9a7354";
+      for (let row = 0; row < 4; row++) g.fillRect(0, row * 16, SIZE, 2);
+    },
+  },
+  roof: {
+    metres: 1.9,
+    draw(g) {
+      fill(g, "#b9a9ae");
+      for (let row = 0; row < 4; row++) {
+        for (let i = -1; i < 5; i++) {
+          const x = i * 16 + (row % 2) * 8;
+          const y = row * 16;
+          const shine = g.createLinearGradient(0, y, 0, y + 16);
+          shine.addColorStop(0, "#ffffff");
+          shine.addColorStop(1, "#dcd2d4");
+          g.fillStyle = shine;
+          g.beginPath();
+          g.roundRect(x + 0.8, y, 14.4, 14.6, [2, 2, 7, 7]);
+          g.fill();
+        }
+      }
+    },
+  },
+  leaf: {
+    metres: 2.1,
+    draw(g, random) {
+      fill(g, "#c3d6bd");
+      dabs(g, random, 60, ["#a3c4a6", "#b2cfae"], 5, 4);
+      dabs(g, random, 80, ["#ffffff", "#f3ffd6", "#e2f5c6"], 3.4, 2.4);
+    },
+  },
+  bark: {
+    metres: 0.9,
+    draw(g, random) {
+      for (let row = 0; row < 4; row++) {
+        g.fillStyle = row % 2 ? "#ead9c8" : "#fff4e6";
+        g.fillRect(0, row * 16, SIZE, 16);
+        g.fillStyle = "#b09177";
+        g.fillRect(0, row * 16, SIZE, 3);
+      }
+      dabs(g, random, 24, ["rgba(130,90,60,.25)"], 1.2, 6);
+    },
+  },
+  rock: {
+    metres: 13,
+    draw(g, random) {
+      fill(g, "#e9e2da");
+      dabs(g, random, 34, ["#c9bdb4", "#d8cdc4", "#ffffff"], 9, 3);
+      dabs(g, random, 26, ["#a99a93", "#f8f2ea"], 2, 8);
+    },
+  },
+  meadow: {
+    metres: 22,
+    draw(g, random) {
+      fill(g, "#f1fbdc");
+      g.fillStyle = "#cfe6b6";
+      g.fillRect(0, 0, SIZE, 16);
+      g.fillRect(0, 32, SIZE, 16);
+      dabs(g, random, 70, ["rgba(90,150,70,.28)", "rgba(255,255,220,.4)"], 3, 2);
+    },
+  },
+  grass: {
+    metres: 3.6,
+    draw(g, random) {
+      fill(g, "#dcebc4");
+      dabs(g, random, 190, ["#b4d79c", "#c6e2a8", "#a2cb90"], 1.1, 3.6);
+      dabs(g, random, 110, ["#ffffd8", "#f1ffc9"], 0.9, 3);
+    },
+  },
+  sand: {
+    metres: 4.6,
+    draw(g, random) {
+      fill(g, "#faf5ea");
+      dabs(g, random, 26, ["#fffdf4", "#f0e6d3"], 9, 4);
+      dabs(g, random, 90, ["#dfceb0", "#fffef8", "#e9dcc4"], 0.9);
+    },
+  },
+  paver: {
+    metres: 2.4,
+    draw(g, random) {
+      fill(g, "#e7d9da");
+      for (let j = 0; j < 4; j++) {
+        for (let i = 0; i < 4; i++) {
+          g.fillStyle = (i + j) % 2 ? "#ffc4c4" : "#d8f3e2";
+          g.beginPath();
+          g.roundRect(i * 16 + 1, j * 16 + 1, 14, 14, 3);
+          g.fill();
+          g.fillStyle = "rgba(255,255,255,.55)";
+          g.fillRect(i * 16 + 3, j * 16 + 11, 9, 2);
+        }
+      }
+      dabs(g, random, 40, ["rgba(150,110,120,.18)"], 1.4);
+    },
+  },
+  glass: {
+    metres: 1.7,
+    draw(g) {
+      const fade = g.createLinearGradient(0, 0, 0, SIZE);
+      fade.addColorStop(0, "#8fd0f2");
+      fade.addColorStop(1, "#e6f8ff");
+      fill(g, "#fff");
+      g.fillStyle = fade;
+      g.fillRect(0, 0, SIZE, SIZE);
+      g.fillStyle = "rgba(255,255,255,.75)";
+      for (const [x, w] of [[6, 14], [26, 5]] as const) {
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.lineTo(x + w, 0);
+        g.lineTo(x + w + 26, SIZE);
+        g.lineTo(x + 26, SIZE);
+        g.fill();
+      }
+    },
+  },
+  cloud: {
+    // Soft grey blotches: not a surface, used to roughen the edge of the lawn.
+    metres: 11,
+    draw(g, random) {
+      fill(g, "#808080");
+      dabs(g, random, 90, ["rgba(0,0,0,.3)", "rgba(255,255,255,.3)"], 7, 6);
+    },
+  },
+} satisfies Record<string, { metres: number; draw: Draw }>;
+
+export type Skin = keyof typeof SKINS;
+
+const names = Object.keys(SKINS) as Skin[];
+
+export const skinLayer = (skin: Skin) => names.indexOf(skin);
+export const skinMetres = (skin: Skin) => SKINS[skin].metres;
+
+let stack: THREE.DataArrayTexture | null = null;
+
+function skins(): THREE.DataArrayTexture {
+  if (stack) return stack;
+  const data = new Uint8Array(SIZE * SIZE * 4 * names.length);
+  names.forEach((name, layer) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = SIZE;
+    const g = canvas.getContext("2d")!;
+    g.translate(0, SIZE); // first row of a stack is the bottom, so paint it upside down
+    g.scale(1, -1);
+    SKINS[name].draw(g, seeded(layer + 40));
+    data.set(g.getImageData(0, 0, SIZE, SIZE).data, layer * SIZE * SIZE * 4);
+  });
+  stack = new THREE.DataArrayTexture(data, SIZE, SIZE, names.length);
+  stack.colorSpace = THREE.SRGBColorSpace;
+  stack.wrapS = stack.wrapT = THREE.RepeatWrapping;
+  stack.magFilter = THREE.LinearFilter;
+  stack.minFilter = THREE.LinearMipmapLinearFilter;
+  stack.generateMipmaps = true;
+  stack.anisotropy = 4;
+  stack.needsUpdate = true;
+  return stack;
+}
+
+type Shader = Parameters<THREE.Material["onBeforeCompile"]>[0];
+
+function wear(shader: Shader): void {
+  shader.uniforms.skins = { value: skins() };
+  shader.vertexShader = `attribute vec3 skin;\nvarying vec3 vSkin;\n${shader.vertexShader}`.replace(
+    "#include <begin_vertex>",
+    "#include <begin_vertex>\nvSkin = skin;",
+  );
+  shader.fragmentShader = `uniform sampler2DArray skins;\nvarying vec3 vSkin;\n${shader.fragmentShader}`.replace(
+    "#include <color_fragment>",
+    "#include <color_fragment>\ndiffuseColor.rgb *= texture(skins, vSkin).rgb;",
+  );
+}
+
+/** Painted and matt: buildings, trees, timber. */
+export function painted(): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  material.onBeforeCompile = wear;
+  return material;
+}
+
+/** Shiny toy finish: a hard band of sky across the top of every curve and a pale rim. */
+export function glossy(shine: number): THREE.MeshPhongMaterial {
+  const material = new THREE.MeshPhongMaterial({
+    vertexColors: true,
+    shininess: 60,
+    specular: new THREE.Color("#ffffff").multiplyScalar(shine * 0.45),
+  });
+  material.onBeforeCompile = (shader) => {
+    wear(shader);
+    shader.uniforms.shine = { value: shine };
+    shader.fragmentShader = `uniform float shine;\n${shader.fragmentShader}`.replace(
+      "#include <opaque_fragment>",
+      `vec3 up = viewMatrix[1].xyz;
+       vec3 eye = normalize(vViewPosition);
+       float rim = pow(1.0 - max(dot(normal, eye), 0.0), 3.0) * (0.55 + 0.45 * dot(normal, up));
+       float sky = dot(reflect(-eye, normal), up);
+       outgoingLight += vec3(0.75, 0.9, 1.0) * (rim * (0.16 + 0.3 * shine) + smoothstep(0.66, 0.74, sky) * 0.13 * shine);
+       #include <opaque_fragment>`,
+    );
+  };
+  return material;
+}
+
+/** Beach and lawn in one, with a crisp wandering edge and mown stripes. */
+export function lawnAndSand(lawn: string): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.skins = { value: skins() };
+    shader.uniforms.lawn = { value: new THREE.Color(lawn) };
+    shader.vertexShader = `attribute float grassy;\nvarying float vGrassy;\nvarying vec2 vGround;\n${shader.vertexShader}`.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nvGrassy = grassy;\nvGround = position.xz;",
+    );
+    const layer = (skin: Skin, metres = skinMetres(skin)) =>
+      `texture(skins, vec3(vGround / ${metres.toFixed(1)}, ${skinLayer(skin)}.0)).rgb`;
+    shader.fragmentShader =
+      `uniform sampler2DArray skins;\nuniform vec3 lawn;\nvarying float vGrassy;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+         float edge = vGrassy + (${layer("cloud")}.g - 0.22) * 0.9;
+         float turf = smoothstep(0.47, 0.53, edge);
+         float stripe = smoothstep(-0.06, 0.06, sin((vGround.x + vGround.y * 0.35) * 0.62));
+         vec3 green = lawn * ${layer("grass")} * mix(0.84, 1.08, stripe);
+         green *= 0.86 + ${layer("cloud", 31)}.g * 0.6;
+         vec3 beach = diffuseColor.rgb * ${layer("sand")};
+         diffuseColor.rgb = mix(beach, green, turf) * (1.0 - 0.3 * smoothstep(0.4, 0.5, edge) * (1.0 - turf));`,
+      );
+  };
+  return material;
+}

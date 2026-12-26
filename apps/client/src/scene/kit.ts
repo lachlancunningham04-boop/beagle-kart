@@ -1,35 +1,42 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Road } from "../road";
+import { painted, skinLayer, skinMetres, type Skin } from "./skins";
 
-/** Sun-faded coastal colours, matched to the concept art in docs/planning/edition-3.pdf. */
+/** Bright seaside toy-box colours. The look is recorded in docs/decisions.md (26 Dec 2026). */
 export const PAINT = {
-  skyTop: "#b9d6da",
-  haze: "#f3dfc0",
-  sun: "#ffe9c4",
-  asphalt: "#8f8781",
-  line: "#f6efdf",
-  sand: "#e8d2a6",
-  wetSand: "#cdb084",
-  grass: "#a9ab68",
-  grassDark: "#7d8a50",
-  scrub: "#6f7f4d",
-  pine: "#55704f",
-  bark: "#8d6e52",
-  timber: "#a98360",
-  timberDark: "#7d6049",
-  tin: "#b3aea2",
-  rust: "#b5714c",
-  cream: "#f2e4c2",
-  teal: "#46a093",
-  red: "#c04a39",
-  blue: "#5f93b5",
-  navy: "#2f4a6b",
-  mustard: "#dba033",
-  white: "#fbf5e8",
-  rubber: "#3a3634",
-  chrome: "#a9a6a0",
-  glass: "#4d6a74",
+  skyTop: "#1a56d6",
+  sky: "#3f93f4",
+  haze: "#c4ebff",
+  sun: "#fff4d8",
+  asphalt: "#8d97ad",
+  line: "#ffffff",
+  sand: "#ffe9b4",
+  wetSand: "#e3c58c",
+  grass: "#62cf45",
+  grassDark: "#35a63f",
+  scrub: "#4fbf4a",
+  pine: "#1f9a5b",
+  lilac: "#b795ff",
+  bark: "#b98154",
+  timber: "#e0a468",
+  timberDark: "#a86f45",
+  terracotta: "#ff8a4f",
+  cream: "#fff3cf",
+  pink: "#ffa6b8",
+  mint: "#a4efd2",
+  lemon: "#ffe682",
+  teal: "#19b8ac",
+  red: "#f4483f",
+  blue: "#3aa0f2",
+  navy: "#27408c",
+  mustard: "#ffbf2e",
+  orange: "#ff8b2b",
+  white: "#ffffff",
+  rubber: "#3a3d4d",
+  chrome: "#d3dae6",
+  glass: "#7cc4ee",
 } as const;
 
 /** Race coordinates (x east, y north) to Three.js (y up). */
@@ -52,6 +59,7 @@ export interface Place {
   at?: [number, number, number];
   turn?: [number, number, number];
   scale?: [number, number, number] | number;
+  skin?: Skin;
 }
 
 function placeMatrix({ at = [0, 0, 0], turn = [0, 0, 0], scale = 1 }: Place): THREE.Matrix4 {
@@ -63,16 +71,15 @@ function placeMatrix({ at = [0, 0, 0], turn = [0, 0, 0], scale = 1 }: Place): TH
   );
 }
 
+const town = painted();
+
 /** Collects painted shapes and merges them into one mesh, so a whole street is one draw. */
 export class Batch {
   private readonly parts: THREE.BufferGeometry[] = [];
   private frame = new THREE.Matrix4();
   private readonly random: () => number;
 
-  constructor(
-    private readonly smooth = false,
-    seed = 7,
-  ) {
+  constructor(seed = 7) {
     this.random = seeded(seed);
   }
 
@@ -89,19 +96,19 @@ export class Batch {
     for (const name of Object.keys(geo.attributes)) {
       if (name !== "position" && name !== "normal") geo.deleteAttribute(name);
     }
+    geo.setAttribute("skin", wrap(geo, place));
     geo.applyMatrix4(placeMatrix(place));
     geo.applyMatrix4(this.frame);
-    if (!this.smooth) geo.computeVertexNormals();
     // Hand-painted look: each piece a slightly different shade, darker towards the bottom.
     geo.computeBoundingBox();
     const { min, max } = geo.boundingBox!;
     const position = geo.getAttribute("position");
     const colour = new THREE.Color(paint);
-    const shade = 1 + (this.random() - 0.5) * 0.1;
+    const shade = 1 + (this.random() - 0.5) * 0.06;
     const colours = new Float32Array(position.count * 3);
     for (let i = 0; i < position.count; i++) {
       const up = (position.getY(i) - min.y) / Math.max(0.001, max.y - min.y);
-      const k = shade * (this.smooth ? 0.9 + 0.1 * up : 0.8 + 0.2 * up);
+      const k = shade * (0.84 + 0.16 * up);
       colours.set([colour.r * k, colour.g * k, colour.b * k], i * 3);
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colours, 3));
@@ -113,20 +120,67 @@ export class Batch {
     return this.add(new THREE.BoxGeometry(w, h, d), paint, place);
   }
 
-  geometry(): THREE.BufferGeometry {
-    const merged = mergeGeometries(this.parts);
-    if (!merged) throw new Error("nothing to merge");
-    for (const part of this.parts) part.dispose();
-    this.parts.length = 0;
-    return merged;
+  /** A box with its corners rounded off, which is most of the look. */
+  soft(w: number, h: number, d: number, paint: string, place?: Place, r = 0.14): this {
+    return this.add(new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2, h / 2, d / 2)), paint, place);
   }
 
-  mesh(shadows = true): THREE.Mesh {
-    const mesh = new THREE.Mesh(this.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  geometry(): THREE.BufferGeometry {
+    return merge(this.parts.splice(0));
+  }
+
+  /** One mesh for each block of town, so the camera can skip the blocks behind it. */
+  blocks(size: number): THREE.Group {
+    const sorted = new Map<string, THREE.BufferGeometry[]>();
+    for (const part of this.parts.splice(0)) {
+      const middle = part.boundingBox!.getCenter(new THREE.Vector3());
+      const key = `${Math.floor(middle.x / size)} ${Math.floor(middle.z / size)}`;
+      sorted.set(key, [...(sorted.get(key) ?? []), part]);
+    }
+    const group = new THREE.Group();
+    for (const parts of sorted.values()) {
+      const mesh = new THREE.Mesh(merge(parts), town);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    return group;
+  }
+
+  mesh(shadows = true, material: THREE.Material = town): THREE.Mesh {
+    const mesh = new THREE.Mesh(this.geometry(), material);
     mesh.castShadow = shadows;
     mesh.receiveShadow = shadows;
     return mesh;
   }
+}
+
+function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts);
+  if (!merged) throw new Error("nothing to merge");
+  for (const part of parts) part.dispose();
+  return merged;
+}
+
+/** Lays a skin over a shape at its real size, from whichever side each triangle faces. */
+function wrap(geo: THREE.BufferGeometry, { scale = 1, skin = "plain" }: Place): THREE.BufferAttribute {
+  const [sx, sy, sz] = typeof scale === "number" ? [scale, scale, scale] : scale;
+  const position = geo.getAttribute("position");
+  const out = new Float32Array(position.count * 3);
+  const layer = skinLayer(skin);
+  const metres = skinMetres(skin);
+  const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+  const normal = new THREE.Vector3();
+  const triangle = new THREE.Triangle(...corners);
+  for (let i = 0; i < position.count; i += 3) {
+    corners.forEach((c, k) => c.fromBufferAttribute(position, i + k).multiply(new THREE.Vector3(sx, sy, sz)));
+    triangle.set(...corners).getNormal(normal);
+    const [nx, ny, nz] = [Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)];
+    corners.forEach((c, k) => {
+      const [u, v] = ny > nx && ny > nz ? [c.x, c.z] : nx > nz ? [c.z, c.y] : [c.x, c.y];
+      out.set([u / metres, v / metres, layer], (i + k) * 3);
+    });
+  }
+  return new THREE.BufferAttribute(out, 3);
 }
 
 /** Frame for something beside the road: +z faces the road, +x runs along it. */
