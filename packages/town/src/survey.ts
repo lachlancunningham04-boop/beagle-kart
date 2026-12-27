@@ -56,6 +56,7 @@ export function survey(facts: Facts, id: string): Survey {
   for (const { at } of shops) busy.disc(...at, 28);
   const built = new Mask(WHOLE, 2);
   for (const { shape } of facts.outlines) built.fill([shape]);
+  const seaward = sea ? shoreline(salt) : () => -Infinity;
   const sights: Sights = {
     shops: shops.map((p) => p.at),
     busy: (x, y) => busy.at(x, y),
@@ -63,9 +64,9 @@ export function survey(facts: Facts, id: string): Survey {
     water: (x, y) => water.at(x, y),
     wet: sea,
     height: land,
-    landmarks: landmarks(facts, wet.filter((a) => !salt.at(...middle(a.rings[0]!)))),
+    landmarks: [...(sea ? [{ what: "sea", worth: 9, near: (x: number, y: number) => seaward(x, y) > -90 }] : []), ...landmarks(facts, wet.filter((a) => !salt.at(...middle(a.rings[0]!))))],
   };
-  return { facts, environment: environmentOf(facts, sea), shops, sea, water, seaward: sea ? shoreline(salt) : () => -Infinity, land, laps: bestLaps(everyLap(facts.ways, sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near)), sights, facts.name, id) };
+  return { facts, environment: environmentOf(facts, sea), shops, sea, water, seaward, land, laps: bestLaps(everyLap(facts.ways, sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near)), sights, facts.name, id) };
 }
 
 /** Things that make one lap more fun to look at than another, a little way off either side. */

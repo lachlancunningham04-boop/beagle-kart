@@ -296,7 +296,7 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
       levels,
       floor: round(floor, 2),
       low: round(feet[0]!, 2),
-      roof: flatRoof ? dice.pick(finish.tin.slice(0, 3)) : dice.pick(tin ? finish.tin : finish.tiles),
+      roof: flatRoof ? dice.pick(finish.tin.slice(0, 3)) : kind === "station" ? dice.pick(finish.tin.slice(-2)) : dice.pick(tin ? finish.tin : finish.tiles),
       wall: kind === "shop" || kind === "market" ? dice.pick(SHOP_WALLS) : kind === "pub" || (kind === "house" && dice.roll() < 0.35) ? dice.pick(finish.bricks) : dice.pick(finish.homes),
       trim: dice.pick(kind === "flats" || kind === "office" ? ACCENTS : AWNINGS),
       seed: Math.floor(dice.roll() * 65536),

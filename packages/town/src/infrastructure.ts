@@ -33,6 +33,8 @@ export interface Laid {
   busy: Mask; // the streets, the railway and whatever else has been put down so far
 }
 
+const DRY = 14; // metres of dry land that still count as one stretch of water
+
 /** Which way to turn something so its front looks along `heading`. */
 const facing = (heading: number) => heading + Math.PI / 2;
 const closed = ({ line }: Way) => line.length > 3;
@@ -238,17 +240,19 @@ export function lay(site: Site): Laid {
       }
     }
   }
-  // Where our own road goes over water there's a rail to lean on, not a fence.
+  // Where our own road goes over water, or right along the edge of it, there's a wall to lean on
+  // and not a fence. A few dry metres in between don't break it up.
   for (const side of [1, -1] as const) {
-    let from: number | null = null;
-    for (let s = 0; s <= site.road.length; s += 1.5) {
+    let [from, to] = [-1, -1];
+    for (let s = 0; s <= site.road.length + DRY; s += 1.5) {
       const p = site.beside(s, side, 2.4);
-      const damp = s < site.road.length && holds(box, p.x, p.y) && (wet.near(p.x, p.y, 0.8) || (water.at(p.x, p.y) && survey.seaward(p.x, p.y) < 0));
-      if (damp) from ??= s;
-      else if (from !== null) {
-        const reach = (s - from) / 2 + 1.5;
-        if (reach < 24) lines.gaps.push([round(from + reach - 1.5), side, round(reach), "creek"]);
-        from = null;
+      if (s < site.road.length && holds(box, p.x, p.y) && (wet.near(p.x, p.y, 0.8) || (water.at(p.x, p.y) && survey.seaward(p.x, p.y) < 0))) {
+        if (from < 0) from = s;
+        to = s + 1.5;
+      } else if (from >= 0 && s - to >= DRY) {
+        const reach = (to - from) / 2 + 1.5;
+        if (reach < 60) lines.gaps.push([round(from + reach - 1.5), side, round(reach), "creek"]);
+        from = -1;
       }
     }
   }

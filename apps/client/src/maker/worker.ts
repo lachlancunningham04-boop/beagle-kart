@@ -6,7 +6,7 @@ import { gather, planTown, survey, type Decode, type Found, type Survey, type To
 export type Ask = { job: number; found: Found } | { job: number; lap: number };
 export type Answer = { job: number } & (
   | { step: string }
-  | { laps: Array<{ course: CourseFile; marks: number }> }
+  | { laps: Array<{ course: CourseFile; marks: number; passes: string[] }> }
   | { town: TownFile; lap: number }
   | { sorry: string }
 );
@@ -23,7 +23,7 @@ port.onmessage = async ({ data }) => {
       const facts = await gather(data.found, decode, step);
       step("Trying every way round the block");
       known = { job, survey: survey(facts, idOf(data.found)) };
-      port.postMessage({ job, laps: known.survey.laps.map(({ course, marks }) => ({ course, marks })) });
+      port.postMessage({ job, laps: known.survey.laps.map(({ course, marks, passes }) => ({ course, marks, passes })) });
     } else if (known?.job === job) {
       const lap = known.survey.laps[data.lap];
       if (!lap) return;

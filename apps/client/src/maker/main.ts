@@ -11,6 +11,9 @@ const PLACES: Record<Environment, string> = {
   coast: "Coast", bush: "Bush", outback: "Outback", desert: "Desert", tropics: "Tropics", sunny: "Sunny south", green: "Green country", snow: "Snow",
 };
 
+/** What to call the things a lap goes past. */
+const SIGHTS: Record<string, string> = { sea: "the sea", railway: "the railway", station: "the station", silos: "the silos", river: "the water", park: "the park", factories: "the factories" };
+
 const pick = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
 const notice = pick("[data-notice]");
@@ -29,6 +32,7 @@ let wanted = 0; // which lap is picked
 let began = 0;
 let made: TownFile[] = []; // by lap, so going back to one is instant
 let showing: TownFile | null = null;
+let sights: string[] = []; // what each lap goes past, in words
 
 /** What is going on, over the map. Nothing to say puts it away. */
 function tell(text: string, busy = false): void {
@@ -46,6 +50,12 @@ function button(name: string, about: string, act: () => void): HTMLButtonElement
   el.append(title, about);
   el.addEventListener("click", act);
   return el;
+}
+
+/** "the railway, the station and the park", the best three. */
+function past(passes: string[]): string {
+  const names = passes.flatMap((p) => SIGHTS[p] ?? []).slice(0, 3);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }
 
 /** The country this device is in, going by its clock and then its language. */
@@ -104,7 +114,7 @@ function show(file: TownFile): void {
   go.disabled = false;
   const homes = file.buildings.length;
   const trees = Object.keys(TREES).reduce((n, kind) => n + (file.things[kind]?.length ?? 0), 0);
-  pick("[data-about]").textContent = `${PLACES[file.environment ?? "coast"]}: ${(new Road(file.course).length / 1000).toFixed(1)} km lap, ${homes} buildings, ${trees} trees`;
+  pick("[data-about]").textContent = `${PLACES[file.environment ?? "coast"]}: ${(new Road(file.course).length / 1000).toFixed(1)} km lap, ${homes} buildings, ${trees} trees.${sights[wanted] ? ` It goes past ${sights[wanted]}.` : ""}`;
 }
 
 worker.onmessage = ({ data }: MessageEvent<Answer>) => {
@@ -113,11 +123,12 @@ worker.onmessage = ({ data }: MessageEvent<Answer>) => {
   else if ("sorry" in data) tell(data.sorry);
   else if ("laps" in data) {
     if (!data.laps.length) return tell("There's no block here the karts can lap. Try a town with a few streets in a grid.");
+    sights = data.laps.map(({ passes }) => past(passes));
     laps.replaceChildren(
       ...data.laps.map(({ course, marks }, i) => {
         const el = button("", `${marks}`, () => choose(i));
         el.className = "tile";
-        el.setAttribute("aria-label", `Lap ${i + 1}, ${marks} out of 100`);
+        el.setAttribute("aria-label", `Lap ${i + 1}, ${marks} out of 100${sights[i] ? `, past ${sights[i]}` : ""}`);
         el.innerHTML = `${roadMap(new Road(course))}<span>${marks}</span>`;
         return el;
       }),

@@ -325,7 +325,6 @@ export function bestLaps(streets: Point[][], sights: Sights, name: string, id: s
       return loop ? [{ loop, ...judge(loop, sights) }] : [];
     })
     .sort((a, b) => b.marks - a.marks);
-  if ((globalThis as any).PEEK) (globalThis as any).PEEK(good);
   const out: Array<Lap & { dots: Point[] }> = [];
   const add = ({ loop, marks, why, passes }: (typeof good)[number]) => {
     if (out.length === most) return;

@@ -51,7 +51,10 @@ export function raceable(ways: Way[]): Way[] {
     const spots = [...walk(line, 5)];
     return spots.length < 5 || spots.filter(([x, y]) => beside.at(x, y)).length < spots.length * 0.4;
   });
-  return [...streets, ...walks];
+  // A zebra crossing only matters where it's how you get to one of those.
+  const ends = new Set(walks.flatMap((w) => (lengthOf(w.line) > 40 ? w.nodes : [])));
+  const zebras = ways.filter(({ tags, nodes }) => tags.footway === "crossing" && nodes.some((n) => ends.has(n)));
+  return [...streets, ...walks, ...zebras];
 }
 
 interface Edge {

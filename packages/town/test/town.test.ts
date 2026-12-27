@@ -129,6 +129,53 @@ describe("placement rules", () => {
   });
 });
 
+describe("infrastructure", () => {
+  const town = towns["temora"]!; // wheat silos beside a railway on the edge of town
+  const past = town.laps.find((l) => l.passes.includes("silos"))!;
+  const file = planTown(town, past);
+  const { things, lines } = file;
+
+  test("one of the laps goes past the silos, with the railway behind them", () => {
+    expect(past).toBeDefined();
+    expect(lines!.rails.length).toBeGreaterThan(0);
+    expect(things.silo?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  test("trains stand on the tracks", () => {
+    const track = new Mask(file.box, 0.5);
+    for (const { line } of lines!.rails) track.line(line, 1.5);
+    const train = ["engine", "carriage", "hopper", "flatcar"].flatMap((kind) => things[kind] ?? []);
+    expect(train.length).toBeGreaterThan(1);
+    for (const [x, y] of train) expect(track.at(x, y)).toBe(true);
+  });
+
+  test("nothing is built on the tracks", () => {
+    const solid = new Mask(file.box, 0.5);
+    for (const { turn, parts } of file.buildings) for (const p of parts) solid.fill([cornersOf(p, turn)]);
+    for (const [kind, spots] of Object.entries(things)) if (/^(car|silo|tank|bench|gum|gum2|oak)$/.test(kind)) for (const [x, y] of spots) solid.disc(x, y, 0.5);
+    const over = lines!.rails.filter((r) => r.sort === "rail").flatMap(({ line }) => line).filter(([x, y]) => geo.holds(file.box, x, y) && solid.at(x, y));
+    expect(over).toEqual([]);
+  });
+
+  test("a railway over the lap gets a level crossing and a hole in the fence", () => {
+    const facts = saved("temora");
+    const { road } = town.laps[0]!;
+    // Straight across wherever the lap runs straightest.
+    const bend = (s: number) => [-20, -10, 10, 20].reduce((t, d) => t + Math.abs(Math.sin(road.at(s + d).heading - road.at(s).heading)), 0);
+    const s = Array.from({ length: Math.floor(road.length / 5) }, (_, i) => i * 5).reduce((a, b) => (bend(b) < bend(a) ? b : a));
+    const { x, y, heading } = road.at(s);
+    const line = [-300, -40, 0, 40, 300].map((d): [number, number] => [x + Math.cos(heading + 1.4) * d, y + Math.sin(heading + 1.4) * d]);
+    const crossed = survey({ ...facts, ways: [...facts.ways.filter((w) => !w.tags.railway), { tags: { railway: "rail" }, line, nodes: [-1, -2, -3, -4, -5] }] }, "temora");
+    const over = crossed.laps.map((l) => planTown(crossed, l)).filter((f) => f.lines!.rails.some((r) => r.over === "lap"));
+    expect(over.length).toBeGreaterThan(0);
+    for (const f of over) {
+      const gaps = f.lines!.gaps.filter(([, , , what]) => what === "rail");
+      expect(new Set(gaps.map(([, side]) => side)).size).toBe(2);
+      expect(f.things.crossing!.length).toBeGreaterThan(1);
+    }
+  }, 30_000);
+});
+
 test("nobody's real shop name gets into the game", () => {
   const facts = saved("temora");
   for (const { tags } of [...facts.dots, ...facts.ways]) expect(Object.keys(tags).filter((k) => /name|brand|operator/.test(k))).toEqual([]);

@@ -541,7 +541,7 @@ class Builder {
     this.each((w, d, n) => {
       const h = 4 + (b.levels - 1) * 3.2 - n * 0.2;
       this.body(w, d, h, "brick");
-      this.pitched(w, d, h, 0.34, 0.5, true, "metal");
+      this.pitched(w, d, h, 0.24, 0.5, true, "metal");
       const long = max(w, d);
       for (const wall of this.walls(n)) {
         const front = this.front(wall);
@@ -563,7 +563,7 @@ class Builder {
           }
         }
         const name = front?.[3][0] ?? b.fronts[0]?.[3][0];
-        if (name !== undefined && !n) this.hang(wall, name, 0, 3.72, min(wall.length - 1, 5.4));
+        if (name !== undefined && !n) this.hang(wall, name, 0, reach > 0.9 ? 3.3 : 3.72, min(wall.length - 1, 5.4), max(0, reach > 0.9 ? reach : 0));
       }
     });
   }

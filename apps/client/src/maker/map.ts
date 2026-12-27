@@ -9,6 +9,14 @@ export const TREES: Record<string, [paint: string, reach: number]> = {
   cypress: ["#2f7d4b", 1.2], olive: ["#8aa565", 2.6], mulga: ["#8f9f56", 2.8], cactus: ["#4fa862", 1], coco: ["#35b155", 2.8],
 };
 
+/** The round things that stand up in a rail yard or a farm, the same way. */
+const ROUND: Record<string, [paint: string, reach: number]> = { silo: ["#eef1f4", 3.9], tank: ["#dfe5ec", 5], watertower: ["#8fc7e8", 3], rotunda: ["#e2604a", 3] };
+
+/** And the long ones: colour, metres along, metres across. */
+const LONG: Record<string, [paint: string, long: number, wide: number]> = {
+  engine: ["#f0503c", 14, 3], carriage: ["#fff3dc", 14, 3], hopper: ["#9aa5bd", 14, 3], flatcar: ["#ffb03a", 14, 3], container: ["#3f8fd8", 6, 2.4],
+};
+
 /** The whole town from above with its lap on top, filling the canvas. */
 export function drawTown(canvas: HTMLCanvasElement, file: TownFile): void {
   const [west, south, east, north] = file.box;
@@ -29,18 +37,47 @@ export function drawTown(canvas: HTMLCanvasElement, file: TownFile): void {
   g.drawImage(ground, west, -north, east - west, north - south);
   g.restore();
 
+  const trace = (line: Array<[number, number]>) => {
+    g.beginPath();
+    line.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.stroke();
+  };
+  const slab = (x: number, y: number, turn: number, w: number, d: number) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(turn);
+    g.fillRect(-w / 2, -d / 2, w, d);
+    g.restore();
+  };
+  for (const [x, y, turn, long, wide] of file.lines?.bridges ?? []) {
+    g.fillStyle = "#c98d5b";
+    slab(x, y, turn, long, wide);
+  }
+  for (const { line, sort } of file.lines?.rails ?? []) {
+    if (sort !== "tram") {
+      [g.lineWidth, g.strokeStyle] = [2.6, "#8a5a44"];
+      g.setLineDash([0.9, 1.5]);
+      trace(line);
+      g.setLineDash([]);
+    }
+    [g.lineWidth, g.strokeStyle] = [0.9, sort === "old" ? "#a8705a" : "#5d6785"];
+    trace(line);
+  }
+  for (const [x, y, w, d, turn] of file.lines?.platforms ?? []) {
+    g.fillStyle = "#f3ead8";
+    slab(x, y, turn, w, d);
+  }
+
   for (const [dx, dy, shade] of [[2.2, -2.2, true], [0, 0, false]] as const) {
     for (const { parts, turn, roof } of file.buildings) {
       g.fillStyle = shade ? "rgb(39 50 90 / 0.22)" : roof;
-      for (const [x, y, w, d] of parts) {
-        g.save();
-        g.translate(x + dx, y + dy);
-        g.rotate(turn);
-        g.fillRect(-w / 2, -d / 2, w, d);
-        g.restore();
-      }
+      for (const [x, y, w, d] of parts) slab(x + dx, y + dy, turn, w, d);
     }
-    for (const [kind, [paint, reach]] of Object.entries(TREES)) {
+    for (const [kind, [paint, long, wide]] of Object.entries(LONG)) {
+      g.fillStyle = shade ? "rgb(39 50 90 / 0.22)" : paint;
+      for (const [x, y, turn, size] of file.things[kind] ?? []) slab(x + dx * 0.5, y + dy * 0.5, turn, long * size, wide * size);
+    }
+    for (const [kind, [paint, reach]] of Object.entries({ ...ROUND, ...TREES })) {
       for (const [x, y, , size] of file.things[kind] ?? []) {
         g.fillStyle = shade ? "rgb(39 50 90 / 0.2)" : paint;
         g.beginPath();
