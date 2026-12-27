@@ -174,6 +174,77 @@ const SKINS = {
       }
     },
   },
+  metal: {
+    // Ribbed steel sheet, the ribs running down the slope.
+    metres: 2.4,
+    draw(g) {
+      fill(g, "#fbfcff");
+      for (let i = 0; i < 8; i++) {
+        g.fillStyle = "#cdd6e6";
+        g.fillRect(i * 8, 0, 2, SIZE);
+        g.fillStyle = "#ffffff";
+        g.fillRect(i * 8 + 2, 0, 2, SIZE);
+      }
+    },
+  },
+  brick: {
+    metres: 1.5,
+    draw(g, random) {
+      fill(g, "#d9cfcb");
+      for (let row = 0; row < 8; row++) {
+        for (let i = -1; i < 4; i++) {
+          g.fillStyle = ["#ffffff", "#f3e6e0", "#fbf1ec"][Math.floor(random() * 3)]!;
+          g.fillRect(i * 16 + (row % 2) * 8 + 0.8, row * 8 + 0.8, 14.4, 6.4);
+        }
+      }
+    },
+  },
+  window: {
+    // One whole window, frame and all.
+    metres: 1,
+    draw(g) {
+      fill(g, "#ffffff");
+      const fade = g.createLinearGradient(0, 7, 0, 57);
+      fade.addColorStop(0, "#4f9fe0");
+      fade.addColorStop(1, "#b5e6fb");
+      for (const x of [7, 34]) {
+        g.fillStyle = fade;
+        g.fillRect(x, 7, 23, 50);
+        g.fillStyle = "rgba(255,255,255,.6)";
+        g.beginPath();
+        g.moveTo(x + 3, 30);
+        g.lineTo(x + 17, 7);
+        g.lineTo(x + 23, 7);
+        g.lineTo(x + 3, 41);
+        g.fill();
+      }
+    },
+  },
+  shopfront: {
+    // Floor to ceiling glass with a door's worth of frame, and something bright inside.
+    metres: 1,
+    draw(g, random) {
+      fill(g, "#ffffff");
+      const fade = g.createLinearGradient(0, 4, 0, 60);
+      fade.addColorStop(0, "#3f86cc");
+      fade.addColorStop(1, "#9fdcf8");
+      g.fillStyle = fade;
+      g.fillRect(4, 5, 34, 54);
+      g.fillRect(42, 5, 18, 54);
+      const goods = ["#ffd45e", "#ff8fa3", "#7fe3c4", "#ffffff", "#ffb066"];
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = goods[Math.floor(random() * goods.length)]!;
+        g.fillRect(6 + i * 5, 44 - random() * 6, 4, 15);
+      }
+      g.fillStyle = "rgba(255,255,255,.45)";
+      g.beginPath();
+      g.moveTo(6, 40);
+      g.lineTo(26, 5);
+      g.lineTo(34, 5);
+      g.lineTo(6, 54);
+      g.fill();
+    },
+  },
   cloud: {
     // Soft grey blotches: not a surface, used to roughen the edge of the lawn.
     metres: 11,
