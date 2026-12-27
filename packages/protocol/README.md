@@ -3,7 +3,10 @@
 **Owner: both.** The contract between Track A and Track B. Change it in its own small
 pull request, reviewed by the other person, and bump `PROTOCOL_VERSION`.
 
-`src/index.ts` is at **version 2, waiting on Callum's review**. Version 2 adds what a live
+`src/index.ts` is at **version 3, waiting on Callum's review**, as is version 2. Version 3 lets
+mates race through a town one of them built: the maker's phone hands the server the finished
+file (`TOWNS`), the room is made with its key (`JoinRequest.town`), and a phone with only the
+race code can ask which road to load (`RACES`). Nothing sent during a race changed. Version 2 adds what a live
 room needs: joining by code, who is in the room, ready and rematch, and each kart's scent
 progress, so a phone can predict its own boosts. What version 1 added, and why:
 

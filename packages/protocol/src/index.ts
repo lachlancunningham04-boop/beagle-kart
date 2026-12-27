@@ -1,6 +1,7 @@
 // The contract between the race (Track A) and the world (Track B).
 // v2 adds what a live room needs: joining, who is here, and scent progress, so a phone can
-// predict its own boosts. Every change bumps PROTOCOL_VERSION.
+// predict its own boosts. v3 lets a room race through a town somebody built.
+// Every change bumps PROTOCOL_VERSION.
 //
 // Units everywhere: metres, seconds, radians.
 // Axes: x east, y north. Heading 0 points along +x and grows anticlockwise, so steering
@@ -8,7 +9,7 @@
 // "s" is distance along the centreline from its first point. "Lateral" is distance off
 // the centreline, positive to the driver's left.
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** What a phone sends, 60 times a second. Karts accelerate by themselves. */
 export interface InputPacket {
@@ -69,6 +70,24 @@ export interface JoinRequest {
   fingerprint: string;
   name: string;
   ready: boolean;
+  town?: string; // only when making a race: the key of the town to race through, or Nelson Bay
+}
+
+/**
+ * Where the server keeps built towns while they are being raced. POST a gzipped TownFile here to
+ * get a `TownKey`, and GET `towns/<key>` to have it back. The key comes from what is in the file,
+ * so the same town always has the same one and a town can never change under its key.
+ */
+export const TOWNS = "towns";
+export interface TownKey {
+  key: string;
+}
+
+/** GET `races/<code>`: which road a race is on, so a phone can load it before joining. */
+export const RACES = "races";
+export interface RaceNotice {
+  fingerprint: string;
+  town: string | null; // its key, or null for Nelson Bay
 }
 
 /** Someone in the room. `id` is also their kart's id. */
