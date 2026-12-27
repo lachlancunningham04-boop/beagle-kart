@@ -1,0 +1,197 @@
+// One room is one group of mates, racing again and again. The race itself is packages/kart;
+// this decides who is in it, whose hands are on the wheel and when it starts.
+
+import { randomInt } from "node:crypto";
+import { Room, ServerError, type Client } from "@colyseus/core";
+import { NO_INPUT, Road, STEP_HZ, dogDrives, lineUp, stepRace, type Controls } from "@beagle/kart";
+import {
+  CODE_LENGTH,
+  CODE_LETTERS,
+  NAME_LENGTH,
+  PROTOCOL_VERSION,
+  type CourseFile,
+  type InputPacket,
+  type JoinRequest,
+  type KartState,
+  type Player,
+  type RaceState,
+  type RoomInfo,
+} from "@beagle/protocol";
+
+const SEND_EVERY = 3; // ticks: 20 times a second
+const MAX_ROOMS = 40;
+const EARLIEST = STEP_HZ * 2; // inputs further ahead than this are nonsense
+const PATIENCE = STEP_HZ / 2; // silence from a phone before the dog takes the wheel
+const STRAGGLERS = 20 * STEP_HZ; // after the first across the line
+const COMING_BACK = 60; // seconds a seat is kept
+
+/** What one phone has pressed, for ticks the race has not reached yet. */
+class Hands {
+  newest = -1;
+  private held: Controls = NO_INPUT;
+  private heldAt = -Infinity;
+  private readonly waiting = new Map<number, Controls>();
+
+  take(input: InputPacket, now: number): void {
+    if (!Number.isSafeInteger(input?.tick) || !Number.isFinite(input.steer) || input.tick > now + EARLIEST) return;
+    this.newest = Math.max(this.newest, input.tick);
+    const controls = {
+      steer: Math.min(1, Math.max(-1, input.steer)),
+      brake: input.brake === true,
+      drift: input.drift === true,
+      item: input.item === true,
+    };
+    if (input.tick > now) this.waiting.set(input.tick, controls);
+    else if (input.tick === this.newest) [this.held, this.heldAt] = [controls, now]; // late, but still the latest word
+  }
+
+  /** The controls for this tick, or null once the phone has gone quiet. */
+  at(tick: number): Controls | null {
+    const due = this.waiting.get(tick);
+    if (due) [this.held, this.heldAt] = [due, tick];
+    this.waiting.delete(tick);
+    return tick - this.heldAt > PATIENCE ? null : this.held;
+  }
+}
+
+const cleanName = (name: unknown): string =>
+  String(name ?? "")
+    .replace(/[^\p{L}\p{N} '.-]/gu, "")
+    .trim()
+    .slice(0, NAME_LENGTH) || "Mate";
+
+export class RaceRoom extends Room {
+  private static readonly codes = new Set<string>();
+
+  override maxClients = 8;
+  override maxMessagesPerSecond = 240;
+
+  private road!: Road;
+  private race: RaceState = { tick: 0, phase: "waiting", greenTick: 0, ackTick: -1, karts: [], hotScents: [] };
+  private readonly players = new Map<string, Player>();
+  private readonly hands = new Map<string, Hands>();
+  private races = 0;
+
+  override onCreate({ course }: { course: CourseFile }): void {
+    if (RaceRoom.codes.size >= MAX_ROOMS) throw new ServerError(503, "Too many races on right now. Try again soon.");
+    let code: string;
+    do {
+      code = Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
+    } while (RaceRoom.codes.has(code));
+    RaceRoom.codes.add(code);
+    this.roomId = code;
+    this.road = new Road(course);
+    void this.setPrivate(true);
+
+    this.onMessage("input", (client: Client, input: InputPacket) =>
+      this.hands.get(client.sessionId)?.take(input, this.race.tick),
+    );
+    this.onMessage("ready", (client: Client, ready: boolean) => this.setReady(client.sessionId, ready === true));
+    this.onMessage("name", (client: Client, name: string) => {
+      const player = this.players.get(client.sessionId);
+      if (!player) return;
+      player.name = cleanName(name);
+      this.tellAll();
+    });
+    this.setFixedTimestep(() => this.tick(), STEP_HZ);
+  }
+
+  override onAuth(_client: Client, request: JoinRequest): boolean {
+    if (request?.version !== PROTOCOL_VERSION || request.fingerprint !== this.road.course.fingerprint) {
+      throw new ServerError(409, "That race is on a different version. Refresh the page.");
+    }
+    return true;
+  }
+
+  override onJoin(client: Client, request: JoinRequest): void {
+    const taken = new Set([...this.players.values()].map((p) => p.slot));
+    let slot = 0;
+    while (taken.has(slot)) slot++;
+    const id = client.sessionId;
+    this.players.set(id, { id, name: cleanName(request.name), slot, ready: request.ready === true, here: true });
+    this.hands.set(id, new Hands());
+    this.tellAll();
+  }
+
+  /** The connection went, but they may be back: the dog drives until then. */
+  override onDrop(client: Client): void {
+    const player = this.players.get(client.sessionId)!;
+    player.here = player.ready = false;
+    this.tellAll();
+    this.allowReconnection(client, COMING_BACK).catch(() => undefined); // onLeave tidies up
+  }
+
+  override onReconnect(client: Client): void {
+    this.players.get(client.sessionId)!.here = true;
+    this.hands.set(client.sessionId, new Hands());
+    this.tellAll();
+  }
+
+  override onLeave(client: Client): void {
+    this.players.delete(client.sessionId);
+    this.hands.delete(client.sessionId);
+    this.tellAll();
+  }
+
+  override onDispose(): void {
+    RaceRoom.codes.delete(this.roomId);
+  }
+
+  private setReady(id: string, ready: boolean): void {
+    const player = this.players.get(id);
+    const kart = this.race.karts.find((k) => k.id === id);
+    const driving = this.racing && kart && kart.finishTick < 0;
+    if (!player || driving) return;
+    player.ready = ready;
+    this.tellAll();
+  }
+
+  private get racing(): boolean {
+    return this.race.phase === "countdown" || this.race.phase === "racing";
+  }
+
+  private tick(): void {
+    this.startIfReady();
+    const { race } = this;
+    stepRace(this.road, race, (kart) => this.controlsFor(kart));
+    if (race.phase === "racing" && this.isOver()) {
+      race.phase = "finished";
+    }
+    if (race.tick % SEND_EVERY) return;
+    for (const client of this.clients) {
+      client.send("state", { ...race, ackTick: this.hands.get(client.sessionId)?.newest ?? -1 });
+    }
+  }
+
+  private controlsFor(kart: KartState): Controls {
+    const hands = this.players.get(kart.id)?.here ? this.hands.get(kart.id)!.at(this.race.tick) : null;
+    kart.bot = hands === null;
+    return hands ?? dogDrives(this.road, kart);
+  }
+
+  private isOver(): boolean {
+    const left = this.race.karts.filter((k) => k.finishTick < 0);
+    const first = Math.min(...this.race.karts.filter((k) => k.finishTick >= 0).map((k) => k.finishTick));
+    return left.every((k) => k.bot && !this.players.get(k.id)?.here) || this.race.tick > first + STRAGGLERS;
+  }
+
+  private startIfReady(): void {
+    if (this.racing) return;
+    const here = [...this.players.values()].filter((p) => p.here);
+    if (here.length < 2 || !here.every((p) => p.ready)) return;
+    // A different front row every race.
+    const grid = here.map((_, i) => here[(i + this.races) % here.length]!.id);
+    this.races++;
+    this.race = lineUp(this.road, grid, this.race.tick);
+    for (const player of here) {
+      player.ready = false;
+      this.hands.set(player.id, new Hands());
+    }
+    this.tellAll();
+  }
+
+  private tellAll(): void {
+    const info: RoomInfo = { code: this.roomId, players: [...this.players.values()] };
+    this.broadcast("room", info);
+  }
+}

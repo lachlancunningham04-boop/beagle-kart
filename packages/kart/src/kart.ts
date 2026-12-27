@@ -3,7 +3,7 @@ import { atan2, cos, length, sin, wrapAngle } from "./math";
 import type { Road } from "./road";
 
 export const STEP_HZ = 60;
-const DT = 1 / STEP_HZ;
+export const DT = 1 / STEP_HZ;
 
 /** Handling numbers. A first pass, tuned to the plan's 20 m/s and 24 m/s on a boost. */
 export const FEEL = {
@@ -28,20 +28,17 @@ export const FEEL = {
   scentShare: 0.75, // how much of a line must be followed to earn its boost
   vergeWidth: 1.2,
   kartHalfWidth: 0.8,
+  kartLength: 2.7,
+  bumpSlow: 0.08, // most speed a bump can take, as a share
+  bumpTurn: 0.05, // most a bump can turn you, rad
 };
 
 export type Controls = Omit<InputPacket, "tick">;
 
 export const NO_INPUT: Controls = { steer: 0, brake: false, drift: false, item: false };
 
-/**
- * Everything step() needs to remember about a kart. Copy it and you can rewind to it.
- * `scent` is not in the protocol's KartState: metres followed on each scent line this
- * lap, or -1 once that line has been used.
- */
-export interface SimKart extends KartState {
-  scent: number[];
-}
+/** Everything step() needs to remember about a kart. Copy it and you can rewind to it. */
+export type SimKart = KartState;
 
 export interface StepResult {
   kart: SimKart;
@@ -132,34 +129,64 @@ function drive(kart: SimKart, input: Controls, road: Road, done: boolean): void 
   kart.slip += (slip - kart.slip) * Math.min(1, DT * 9);
   kart.heading = wrapAngle(kart.heading - yaw * DT);
 
-  const boosting = kart.boostLeft > 0;
-  let target = boosting ? FEEL.boostSpeed : FEEL.topSpeed;
-  if (kart.driftDir !== 0) target *= FEEL.driftDrag;
-  if (onVerge && !boosting) target = Math.min(target, FEEL.vergeSpeed);
-  if (input.brake) target = 0;
-  const rate =
-    kart.speed < target
-      ? boosting
-        ? FEEL.boostAccel
-        : FEEL.accel
-      : input.brake
-        ? FEEL.brake
-        : FEEL.coast;
-  const gap = target - kart.speed;
-  kart.speed += Math.sign(gap) * Math.min(Math.abs(gap), rate * DT);
-  kart.boostLeft = Math.max(0, kart.boostLeft - DT);
-
+  engine(kart, input.brake, onVerge);
   kart.x += cos(kart.heading) * kart.speed * DT;
   kart.y += sin(kart.heading) * kart.speed * DT;
   scrape(kart, road);
   kart.s = road.locate(kart.x, kart.y, kart.s).s;
 }
 
-/** Barriers: slide along them and lose a little speed, never stop dead. */
-function scrape(kart: SimKart, road: Road): void {
+/** Karts accelerate by themselves, so speed only depends on what they are doing. */
+function engine(kart: SimKart, brake: boolean, onVerge: boolean): void {
+  const boosting = kart.boostLeft > 0;
+  let target = boosting ? FEEL.boostSpeed : FEEL.topSpeed;
+  if (kart.driftDir !== 0) target *= FEEL.driftDrag;
+  if (onVerge && !boosting) target = Math.min(target, FEEL.vergeSpeed);
+  if (brake) target = 0;
+  const rate =
+    kart.speed < target
+      ? boosting
+        ? FEEL.boostAccel
+        : FEEL.accel
+      : brake
+        ? FEEL.brake
+        : FEEL.coast;
+  const gap = target - kart.speed;
+  kart.speed += Math.sign(gap) * Math.min(Math.abs(gap), rate * DT);
+  kart.boostLeft = Math.max(0, kart.boostLeft - DT);
+}
+
+/**
+ * A rival's next step when all we know is where they were: they hold their line, straighten
+ * up to the road and keep going. A phone uses this for everyone else.
+ */
+export function coast(before: SimKart, road: Road): SimKart {
+  const kart: SimKart = { ...before, scent: [...before.scent] };
   const spot = road.locate(kart.x, kart.y, kart.s);
   const here = road.at(spot.s);
-  const limit = here.width / 2 + FEEL.vergeWidth - FEEL.kartHalfWidth;
+  const across = wrapAngle(kart.heading - here.heading);
+  engine(kart, false, Math.abs(spot.lateral) > here.width / 2);
+  const limit = reach(here.width);
+  const lateral = Math.min(limit, Math.max(-limit, spot.lateral + sin(across) * kart.speed * DT));
+  // The inside of a bend is shorter than the middle of the road.
+  const bend = wrapAngle(road.at(spot.s + 1).heading - road.at(spot.s - 1).heading) / 2;
+  const s = spot.s + (cos(across) * kart.speed * DT) / Math.max(0.3, 1 - bend * lateral);
+  const next = road.beside(s, lateral);
+  kart.x = next.x;
+  kart.y = next.y;
+  kart.s = s;
+  kart.heading = wrapAngle(next.heading + across * 0.96);
+  return kart;
+}
+
+/** How far off the centreline a kart can get before it touches the barrier. */
+const reach = (width: number) => width / 2 + FEEL.vergeWidth - FEEL.kartHalfWidth;
+
+/** Barriers: slide along them and lose a little speed, never stop dead. */
+export function scrape(kart: SimKart, road: Road): void {
+  const spot = road.locate(kart.x, kart.y, kart.s);
+  const here = road.at(spot.s);
+  const limit = reach(here.width);
   if (Math.abs(spot.lateral) <= limit) return;
   const side = Math.sign(spot.lateral);
   const held = road.beside(spot.s, side * limit);
@@ -180,7 +207,9 @@ function passGates(kart: SimKart, road: Road, tick: number): void {
   while (kart.nextGate < gates.length && kart.s >= gates[kart.nextGate]!) {
     kart.nextGate++;
     if (kart.nextGate === 1) kart.lap = 1;
-    if (kart.nextGate === gates.length) kart.finishTick = tick;
+    // Part of a tick matters: karts side by side often cross in the same one.
+    const past = (kart.s - gates[gates.length - 1]!) / Math.max(0.01, kart.speed * DT);
+    if (kart.nextGate === gates.length) kart.finishTick = tick - Math.min(1, past);
   }
 }
 
@@ -209,7 +238,8 @@ function sniff(kart: SimKart, road: Road, tick: number, hotScents: readonly HotS
   return lit;
 }
 
-/** After the flag the dog brings it to a stop in the run-off. */
+/** After the flag the dog brings it to a stop in the run-off, on the side it came in on. */
 function pullUp(road: Road, kart: SimKart): Controls {
-  return { ...followRoad(road, kart, 0), brake: road.length - kart.s < 30 };
+  const { lateral } = road.locate(kart.x, kart.y, kart.s);
+  return { ...followRoad(road, kart, Math.min(3, Math.max(-3, lateral))), brake: road.length - kart.s < 30 };
 }

@@ -34,7 +34,7 @@ export interface KartState {
   s: number;
   lap: number; // 0 until the kart first crosses the start line
   nextGate: number; // position in CourseFile.gates
-  finishTick: number; // -1 until finished
+  finishTick: number; // -1 until finished; has a fraction, for close finishes
   bot: boolean; // a bot, or the dog driving for a dropped player
 }
 
