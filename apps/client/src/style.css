@@ -1239,6 +1239,23 @@ input::placeholder {
     min-height: 96px;
   }
 
+  .made .card[data-course] {
+    row-gap: 6px;
+  }
+
+  .made .card .view {
+    min-height: 74px; /* leaves room for the longer credit underneath */
+  }
+
+  /* The controls need the whole column, so the other two buttons wait until they are shut. */
+  [data-home]:has([data-keys]:not([hidden])) > :is([data-mates], [data-maker]) {
+    display: none;
+  }
+
+  .card .tip {
+    display: none;
+  }
+
   .go.mates {
     padding-block: 12px;
     font-size: 24px;

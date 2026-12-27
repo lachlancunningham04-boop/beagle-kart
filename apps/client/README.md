@@ -31,6 +31,21 @@ npm run serve                      # with the race server, for "Race a mate"
 - `src/scene/`: Nelson Bay (`bay.ts` says what stands where, `town.ts` has the pieces), kart,
   ears, scent trail, smoke and camera.
 
+## The look, and keeping it light
+
+- `src/scene/picture.ts` draws the 3D small (256 rows for chunky, 420 for fine), does the summer
+  colours in one pass, and lets the browser enlarge it with hard edges. The HUD is ordinary HTML
+  on top, so it stays sharp. The Controls card has the switch.
+- `src/scene/skins.ts` has the swaying leaves, the leaf-gap shadows and the worn lawns.
+  `garden.ts` puts washing lines and sprinklers on open lawn by the road.
+- `src/scene/distant.ts` skips what is behind the camera or too small to see, and swaps far
+  blocks for plainer copies it makes on the device. `planted.ts` does the same for trees and cars.
+- `src/scene/unpack.ts` reads our models. `tools/map-builder/pack.py` writes them, and the two have
+  to agree on the numbers at the top.
+- `npm run build` leaves `.br` and `.gz` copies beside the scripts, and the race server sends those.
+  A first visit is about 1.2 MB. If a change adds much to that, say so in the pull request.
+- P shows the draws and triangles as well as the frame rate.
+
 `npm run build:single -w @beagle/client` makes `dist-single/index.html`, the whole game in
 one file, handy for sending a
 private test link. Racing mates needs the server, so that button does nothing useful there.

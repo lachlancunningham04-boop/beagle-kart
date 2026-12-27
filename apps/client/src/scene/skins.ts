@@ -2,7 +2,7 @@
 // close, all in one stack so a whole street still draws in one go.
 
 import * as THREE from "three";
-import { seeded } from "./kit";
+import { SUN, seeded } from "./kit";
 import type { Look } from "./looks";
 
 const SIZE = 64;
@@ -309,6 +309,52 @@ export function painted(): THREE.MeshLambertMaterial {
   return material;
 }
 
+/** The same for trees, with their tops moving in the breeze. `time` is shared with whoever keeps the clock. */
+export function leafy(time: { value: number }): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    wear(shader);
+    shader.uniforms.time = time;
+    shader.vertexShader = `uniform float time;\n${shader.vertexShader}`.replace(
+      "vSkin = skin;",
+      `vSkin = skin;
+       float gust = time * 1.7 + batchingMatrix[3].x * 0.13 + batchingMatrix[3].z * 0.09;
+       transformed.xz += smoothstep(2.2, 8.0, transformed.y) * 0.13 * vec2(sin(gust + position.y * 0.5), cos(gust * 0.8 + position.x));`,
+    );
+  };
+  return material;
+}
+
+/**
+ * For drawing trees into the shadow map: solid trunks, and leaves with gaps the sun comes through.
+ * The gaps line up all the way down a sunbeam, or one leaf would fill in the hole in another.
+ */
+export function dappled(): THREE.MeshDepthMaterial {
+  const material = new THREE.MeshDepthMaterial();
+  const [x, y, z] = SUN;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = `varying vec3 vBeam;\n${shader.vertexShader}`.replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+       vec3 stands = (modelMatrix * batchingMatrix * vec4(transformed, 1.0)).xyz;
+       vBeam = vec3(stands.xz - stands.y * vec2(${(x / y).toFixed(4)}, ${(z / y).toFixed(4)}), transformed.y);`,
+    );
+    shader.fragmentShader = `
+      varying vec3 vBeam;
+      vec3 chance(vec2 p) { return fract(sin(vec3(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)), dot(p, vec2(419.2, 371.9)))) * 43758.5453); }
+      bool gap(vec2 p) {
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+          vec2 cell = floor(p) + vec2(i, j);
+          vec3 luck = chance(cell);
+          if (distance(p, cell + luck.xy) < 0.16 + luck.z * 0.3) return true;
+        }
+        return false;
+      }
+      ${shader.fragmentShader}`.replace("#include <map_fragment>", "#include <map_fragment>\nif (vBeam.z > 2.2 && gap(vBeam.xy / 1.25)) discard;");
+  };
+  return material;
+}
+
 /** Shiny toy finish: a hard band of sky across the top of every curve and a pale rim. */
 export function glossy(shine: number): THREE.MeshPhongMaterial {
   const material = new THREE.MeshPhongMaterial({
@@ -369,8 +415,11 @@ export function painting(
          vec3 paint = texture2D(picture, spot).rgb;
          float turf = ${turf};
          float beach = ${beach};
-         float stripe = smoothstep(-0.06, 0.06, sin((vGround.x + vGround.y * 0.35) * 0.62));
-         vec3 lawn = ${layer("grass")} * mix(${(1 - mown * 0.1).toFixed(3)}, ${(1 + mown * 0.08).toFixed(3)}, stripe) * (0.86 + ${layer("cloud", 31)}.g * 0.6);
+         // Long and short, sun-bleached and green, with the odd bare patch.
+         float patchy = ${layer("cloud", 31)}.g + ${layer("cloud", 7.3)}.r * 0.6 - 0.8;
+         float bare = smoothstep(0.08, 0.2, patchy) * ${(mown * 0.5).toFixed(2)};
+         vec3 lawn = ${layer("grass")} * mix(vec3(0.74, 0.86, 0.8), vec3(1.22, 1.12, 0.92), smoothstep(-0.28, 0.24, patchy));
+         paint = mix(paint, vec3(0.78, 0.6, 0.3), bare * turf);
          paint *= mix(vec3(1.0), lawn, turf) * mix(vec3(1.0), ${layer("sand")}, beach);
          vec2 edge = min(spot, 1.0 - spot);
          diffuseColor.rgb = mix(bush * ${layer(look?.wilds ?? "meadow")}, paint, smoothstep(0.0, 0.004, min(edge.x, edge.y)));`,

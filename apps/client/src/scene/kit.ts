@@ -6,6 +6,9 @@ import { rise } from "./relief";
 import { painted, skinLayer, skinMetres, type Skin } from "./skins";
 
 /** Bright seaside toy-box colours. The look is recorded in docs/decisions.md (26 Dec 2026). */
+/** Where the sun is from anywhere in town: north-west, mid afternoon. */
+export const SUN = [-150, 200, -200] as const;
+
 export const PAINT = {
   skyTop: "#1a56d6",
   sky: "#3f93f4",

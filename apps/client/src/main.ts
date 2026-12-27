@@ -20,6 +20,7 @@ import { ChaseCamera } from "./scene/camera";
 import { Field, type Driver } from "./scene/field";
 import { PAINT, toWorld } from "./scene/kit";
 import { loadKit, loadModels } from "./scene/models";
+import { Picture, nextGrain, savedGrain } from "./scene/picture";
 import { Puffs } from "./scene/puffs";
 import { layOut, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
@@ -50,15 +51,18 @@ const mates = new Mates(course, made, {
 if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const look = lookOf(made ?? {});
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(look.haze, 120, 760);
-const light = new THREE.HemisphereLight("#eef6ff", look.bounce, 2.35);
-const sun = new THREE.DirectionalLight(PAINT.sun, 2.4);
+scene.fog = new THREE.Fog(look.haze, 70, 700);
+const picture = new Picture(renderer);
+let grain = savedGrain();
+let gold = 0; // how low the sun is, for the last lap
+const light = new THREE.HemisphereLight("#cfe4ff", look.bounce, 1.55);
+const sun = new THREE.DirectionalLight("#ffedc4", 3.7);
 sun.castShadow = true;
 sunlight(road, sun);
 sun.shadow.bias = -0.0008;
@@ -308,8 +312,7 @@ let slowSpells = 0;
 function resize(): void {
   const { innerWidth: w, innerHeight: h } = window;
   if (!w || !h) return;
-  renderer.setPixelRatio(sharpness);
-  renderer.setSize(w, h, false);
+  picture.resize(w, h, grain, sharpness);
   chase.resize(w / h);
   cover = menu.cover();
 }
@@ -321,14 +324,14 @@ function pace(dt: number): void {
   const fps = frames / measured;
   frames = measured = 0;
   slowSpells = fps < 50 ? slowSpells + 1 : 0;
-  if (slowSpells >= 2 && sharpness > 0.8) {
+  if (slowSpells >= 2 && grain === "smooth" && sharpness > 0.8) {
     sharpness = Math.max(0.8, sharpness * 0.82);
     slowSpells = 0;
     resize();
   }
   if (!hud.perf.hidden) {
     const { render } = renderer.info;
-    hud.perf.textContent = `${fps.toFixed(0)} fps\nsharpness ${sharpness.toFixed(2)}\n${render.calls} draws\n${Math.round(render.triangles / 1000)}k triangles${live && mates.link ? `\n${live.stats.lead} ahead, ${live.stats.spare} spare\n${live.stats.fix.toFixed(2)} m fix\n${mates.link.delay} ms added` : ""}`;
+    hud.perf.textContent = `${fps.toFixed(0)} fps\n${grain}, ${renderer.domElement.height} rows\n${render.calls} draws\n${Math.round(render.triangles / 1000)}k triangles${live && mates.link ? `\n${live.stats.lead} ahead, ${live.stats.spare} spare\n${live.stats.fix.toFixed(2)} m fix\n${mates.link.delay} ms added` : ""}`;
   }
 }
 
@@ -369,7 +372,9 @@ function frame(now: number): void {
     trail.update(Math.min(1, Math.max(0, (until - race.state.tick) / STEP_HZ)), clock, dt);
   });
   scenery.update(clock, chase.camera.position);
-  renderer.render(scene, chase.camera);
+  const late = mode !== "title" && course.laps > 1 && kart.lap >= course.laps;
+  gold += ((late ? 1 : 0) - gold) * Math.min(1, dt * (late ? 0.25 : 4));
+  picture.draw(scene, chase.camera, gold);
 }
 
 function listen(): void {
@@ -394,6 +399,15 @@ function listen(): void {
     sound.wake();
     sound.blip(true);
     cover = menu.cover();
+  });
+  const views = document.querySelector<HTMLElement>("[data-picture]")!;
+  views.textContent = `Picture: ${grain}`;
+  views.addEventListener("click", () => {
+    sound.wake();
+    sound.blip(true);
+    grain = nextGrain(grain);
+    views.textContent = `Picture: ${grain}`;
+    resize();
   });
   const mutes = document.querySelectorAll<HTMLElement>("[data-mute]");
   for (const mute of mutes) {
@@ -525,6 +539,7 @@ Object.assign(window, {
     scene,
     road,
     chase,
+    late: (on: number) => (gold = on),
     draws: () => ({ ...renderer.info.render }),
   },
 });

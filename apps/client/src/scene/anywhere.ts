@@ -5,9 +5,11 @@ import * as THREE from "three";
 import type { Road } from "@beagle/kart";
 import { geo, type Spot as Put, type TownFile } from "@beagle/town";
 import { blimp, crowd, gulls } from "./alive";
-import { BOATS, BUILDINGS, CARS, SMALL_THINGS, TOYS, instanced, type Scenery } from "./bay";
+import { BOATS, CARS, TOYS, instanced, type Scenery } from "./bay";
 import { putUp } from "./buildings";
 import { picture } from "./canvas";
+import { apartFrom, garden } from "./garden";
+import { BUILDINGS, SMALL_THINGS, inView } from "./distant";
 import { ground, gridLines } from "./ground";
 import { bridges, furniture, power, railways } from "./lines";
 import { Batch, PAINT, besideRoad, seeded } from "./kit";
@@ -82,7 +84,10 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   if (names.length) root.add(signs(names, file.names));
   await breathe();
 
-  const growing = planted({ kit }, [...[...kit.keys()].flatMap((kind) => things(kind).map((put) => (kind === "car" ? parked(put) : tree(kind, put))))]);
+  const stood = [...kit.keys()].flatMap((kind) => things(kind).map((put) => (kind === "car" ? parked(put) : tree(kind, put))));
+  const growing = planted({ kit }, stood);
+  const summer = garden(road, lawns(file, look), roomy(file, stood));
+  root.add(summer.root);
   const harbour = marina(file, things, look);
   root.add(growing.root, harbour, horizon(file, things, look));
   if (file.poles.length) root.add(wires(road, file.poles));
@@ -115,11 +120,10 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   root.add(lifted);
 
   const boats = [...things("yacht"), ...things("cruiser")];
-  const pieces = [
+  const blockwise = inView([
     ...(clutter.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: SMALL_THINGS })),
     ...(blocks.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
-  ];
-  for (const { mesh } of pieces) mesh.geometry.computeBoundingSphere();
+  ]);
   let drawn = false; // everything shows in the first frame, which is when shadows are drawn
   return {
     root,
@@ -128,15 +132,43 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
       dogs.update(time, eye);
       for (const flock of flying) flock.update(time);
       bone.update(time);
-      for (const { mesh, far } of pieces) {
-        const { center, radius } = mesh.geometry.boundingSphere!;
-        mesh.visible = !drawn || center.distanceTo(eye) < far + radius / 2;
-      }
-      growing.update(eye, !drawn);
+      blockwise(eye);
+      summer.update(time);
+      growing.update(time, eye, !drawn);
       harbour.visible = !drawn || boats.length === 0 || boats.some(([x, y]) => Math.hypot(eye.x - x, eye.z + y) < BOATS * 0.7);
       drawn = true;
     },
   };
+}
+
+/** Asks the picture of the ground whether a spot is grass. Nobody waters a desert. */
+function lawns(file: TownFile, look: Look): (x: number, y: number) => boolean {
+  if (look.mown === 0) return () => false;
+  const { width, height: high, data } = shrunk(file);
+  const paints = look.grassy.filter((p) => p !== "scrub").map((p) => new THREE.Color(look.paints[p]).getHex());
+  const [west, , , north] = file.box;
+  return (x, y) => {
+    const [i, j] = [Math.floor(x - west), Math.floor(north - y)];
+    if (i < 0 || j < 0 || i >= width || j >= high) return false;
+    const [r, g, b] = data.subarray((j * width + i) * 4) as unknown as [number, number, number];
+    return paints.includes((r << 16) | (g << 8) | b);
+  };
+}
+
+/** The ground at a pixel a metre. */
+function shrunk(file: TownFile): ImageData {
+  const canvas = picture(file, 1);
+  return canvas.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+/** Clear of buildings and of everything else that has been put down. */
+function roomy(file: TownFile, stood: Spot[]): (x: number, y: number, r: number) => boolean {
+  const apart = apartFrom(stood);
+  const things = Object.values(file.things).flat();
+  return (x, y, r) =>
+    apart(x, y, r) &&
+    !things.some(([a, b]) => Math.hypot(a - x, b - y) < r) &&
+    !file.buildings.some((b) => b.parts.some(([bx, by, w, d]) => Math.hypot(bx - x, by - y) < Math.hypot(w, d) / 2 + r));
 }
 
 /** Where there is water close behind the fence, with short gaps filled in. */

@@ -3,11 +3,11 @@
 
 import * as THREE from "three";
 import type { Models } from "./models";
-import { painted } from "./skins";
+import { dappled, leafy } from "./skins";
 
 // Metres away that the good model takes over. Figs are big, round and out on open grass.
-const CLOSE: Record<string, number> = { car: 45, fig: 170, pine: 110 };
-const USUALLY = 65;
+const CLOSE: Record<string, number> = { car: 40, fig: 95, pine: 70 };
+const USUALLY = 50;
 const GONE = 520;
 
 export interface Spot {
@@ -21,7 +21,9 @@ export function planted(models: Pick<Models, "kit">, spots: Spot[]) {
   const shapes = used.map(([, pair]) => pair).flatMap(({ near, far }) => [near, far]);
   const corners = shapes.reduce((n, geo) => n + geo.getAttribute("position").count, 0);
   const edges = shapes.reduce((n, geo) => n + geo.index!.count, 0);
-  const root = new THREE.BatchedMesh(spots.length, corners, edges, painted());
+  const time = { value: 0 };
+  const root = new THREE.BatchedMesh(spots.length, corners, edges, leafy(time));
+  root.customDepthMaterial = dappled();
   root.castShadow = root.receiveShadow = true;
   root.sortObjects = false;
   const ids = new Map(used.map(([kind, { near, far }]) => [kind, [root.addGeometry(near), root.addGeometry(far)] as const]));
@@ -35,7 +37,8 @@ export function planted(models: Pick<Models, "kit">, spots: Spot[]) {
   return {
     root,
     /** `everything` is for the one frame when the shadows are drawn. */
-    update(eye: THREE.Vector3, everything: boolean) {
+    update(clock: number, eye: THREE.Vector3, everything: boolean) {
+      time.value = clock;
       for (const one of all) {
         const away = one.at.distanceTo(eye);
         const shown = everything || away < GONE;

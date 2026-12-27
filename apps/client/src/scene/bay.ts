@@ -5,8 +5,10 @@ import * as THREE from "three";
 import type { Road } from "@beagle/kart";
 import { place, type Point, type Surroundings } from "../courses";
 import { blimp, crowd, gulls } from "./alive";
+import { apartFrom, garden } from "./garden";
 import { ground } from "./ground";
-import { Batch, PAINT, besideRoad, seeded, toWorld } from "./kit";
+import { BUILDINGS, SMALL_THINGS, inView } from "./distant";
+import { Batch, PAINT, SUN, besideRoad, seeded, toWorld } from "./kit";
 import { Land, TOWN, away } from "./land";
 import type { Models } from "./models";
 import { planted, type Spot } from "./planted";
@@ -23,9 +25,7 @@ export interface Scenery {
   update(time: number, eye: THREE.Vector3): void;
 }
 
-export const SMALL_THINGS = 150; // metres away that chairs, flowers and bushes stop being drawn
-export const BUILDINGS = 320; // the same for a block of town, which has other blocks in front of it by then
-export const BOATS = 290; // and for the marina, seen from its middle
+export const BOATS = 290; // metres away that the marina stops being drawn, seen from its middle
 
 export const TOYS = [PAINT.red, PAINT.blue, PAINT.mustard, PAINT.pink, PAINT.teal, PAINT.orange];
 export const CARS = [PAINT.red, "#6fc3ff", PAINT.mustard, PAINT.white, PAINT.teal, "#ff9cb0"];
@@ -69,7 +69,11 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
   const harbour = marina(land);
   root.add(blocks);
   const clutter = small.blocks(50);
-  const growing = planted(models, [...layout.trees(), ...layout.cars()]);
+  const stood = [...layout.trees(), ...layout.cars()];
+  const growing = planted(models, stood);
+  const apart = apartFrom(stood);
+  const summer = garden(road, (x, y) => land.green(x, y), (x, y, r) => land.free(x, y, r) && apart(x, y, r));
+  root.add(summer.root);
   root.add(clutter, signs(names), harbour, growing.root, ...models.blocks, ...models.detail);
 
   const distance = new Batch(5);
@@ -90,12 +94,11 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
   const bone = blimp(60, 55);
   root.add(dogs.root, bone.mesh, ...birds.map((b) => b.mesh));
 
-  const pieces = [
+  const blockwise = inView([
     ...clutter.children.map((mesh) => ({ mesh: mesh as THREE.Mesh, far: SMALL_THINGS })),
     ...models.detail.map((mesh) => ({ mesh, far: SMALL_THINGS })),
     ...[...models.blocks, ...(blocks.children as THREE.Mesh[])].map((mesh) => ({ mesh, far: BUILDINGS })),
-  ];
-  for (const { mesh } of pieces) mesh.geometry.computeBoundingSphere();
+  ]);
   let drawn = false; // everything shows in the first frame, which is when shadows are drawn
   return {
     root,
@@ -104,11 +107,9 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
       dogs.update(time, eye);
       for (const flock of birds) flock.update(time);
       bone.update(time);
-      for (const { mesh, far } of pieces) {
-        const { center, radius } = mesh.geometry.boundingSphere!;
-        mesh.visible = !drawn || center.distanceTo(eye) < far + radius / 2;
-      }
-      growing.update(eye, !drawn);
+      blockwise(eye);
+      summer.update(time);
+      growing.update(time, eye, !drawn);
       harbour.visible = !drawn || Math.hypot(eye.x - 20, eye.z + 120) < BOATS;
       drawn = true;
     },
@@ -128,7 +129,7 @@ export function sunlight(road: Road, sun: THREE.DirectionalLight): void {
   const middle = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
   const long = points.reduce((far, p) => (p.distanceTo(middle) > far.distanceTo(middle) ? p : far)).clone().sub(middle).normalize();
   sun.target.position.copy(middle);
-  sun.position.set(-120, 230, -190).add(middle); // over the bay, north-west, mid afternoon
+  sun.position.set(...SUN).add(middle);
   const { camera, mapSize } = sun.shadow;
   camera.up.crossVectors(sun.position.clone().sub(middle), long).normalize();
   camera.position.copy(sun.position);

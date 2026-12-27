@@ -8,7 +8,7 @@ export interface Look {
   paints: Record<Paint, string>;
   grassy: Paint[]; // the paints that get blades of grass in them
   gritty: Paint[]; // and the ones that get grains
-  mown: number; // how strong the stripes on the lawns are
+  mown: number; // how much the lawns are worn through to the dirt
   edge: string; // past the end of the map
   wilds: "meadow" | "rock" | "plain"; // the skin on that, and on the hills
   hills: { foot: string; low: string; high: string };
