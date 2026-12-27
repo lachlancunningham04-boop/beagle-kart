@@ -141,6 +141,14 @@ export class Sound {
     }
   }
 
+  /** Over the line with laps to go. The last one rings twice. */
+  bell(last: boolean): void {
+    for (const delay of last ? [0, 0.22] : [0]) {
+      this.tone(1319, 0.5, 0.14, "triangle", delay);
+      this.tone(2637, 0.3, 0.05, "sine", delay);
+    }
+  }
+
   fanfare(): void {
     [523, 659, 784, 1047].forEach((pitch, i) => this.tone(pitch, 0.32, 0.16, "triangle", i * 0.1));
   }

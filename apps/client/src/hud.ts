@@ -49,21 +49,22 @@ export class Hud {
   cast(drivers: Driver[], myId: string): void {
     for (const dot of this.dots.values()) dot.remove();
     this.dots.clear();
+    const map = find<SVGSVGElement>("[data-map] svg");
     for (const { id, slot } of [...drivers].sort((a, b) => Number(a.id === myId) - Number(b.id === myId))) {
       const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
       dot.setAttribute("class", id === myId ? "me" : "rival");
-      dot.setAttribute("r", id === myId ? "11" : "9");
+      dot.setAttribute("r", String(map.viewBox.baseVal.width * (id === myId ? 0.055 : 0.045)));
       if (drivers.length > 1) dot.style.fill = liveryOf(slot).trim;
-      find("[data-map] svg").append(dot);
+      map.append(dot);
       this.dots.set(id, dot);
     }
   }
 
   /** `place` is 0 when racing alone. */
-  update(race: RaceState, kart: KartState, toGo: number, place: number): void {
+  update(race: RaceState, kart: KartState, laps: number, place: number): void {
     const end = kart.finishTick >= 0 ? kart.finishTick : race.tick;
     this.set(this.time, showTime(Math.max(0, end - race.greenTick) / STEP_HZ));
-    this.set(this.left, kart.finishTick >= 0 ? "Finished" : `${Math.max(0, Math.ceil(toGo))} m to go`);
+    this.set(this.left, kart.finishTick >= 0 ? "Finished" : `Lap ${Math.max(1, kart.lap)}/${laps}`);
 
     const wait = (race.greenTick - race.tick) / STEP_HZ;
     [...this.lights.children].forEach((lamp, i) => lamp.classList.toggle("lit", wait <= 3 - i));

@@ -1,7 +1,7 @@
 # apps/client
 
-**Owner: Track B.** The game in the browser: Three.js 0.188 + Vite 8. Right now it is one
-corner, Chip Van Bend, driven alone or raced against mates.
+**Owner: Track B.** The game in the browser: Three.js 0.188 + Vite 8. Right now it is three
+laps of Nelson Bay, driven alone or raced against mates.
 
 ```
 npm install                        # once, from the repo root
@@ -27,7 +27,8 @@ npm run serve                      # with the race server, for "Race a mate"
 - `src/race/solo.ts` runs `packages/kart` on its own. `src/race/live.ts` is a race on the
   server: it predicts every kart, then eases towards what the server says.
 - `src/mates.ts`: the room screen: code, link, square code, names, ready.
-- `src/scene/`: the bend, town, kart, ears, scent trail, smoke and camera.
+- `src/scene/`: Nelson Bay (`bay.ts` says what stands where, `town.ts` has the pieces), kart,
+  ears, scent trail, smoke and camera.
 
 `npm run build:single -w @beagle/client` makes `dist-single/index.html`, the whole game in
 one file, handy for sending a

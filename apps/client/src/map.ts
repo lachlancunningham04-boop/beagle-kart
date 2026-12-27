@@ -1,41 +1,43 @@
 import type { Road } from "@beagle/kart";
+import type { Point } from "./courses";
 
 const STEP = 4;
 
 /**
  * A little map drawn from the real road, so it is right for every course. One unit is a
- * metre with y pointing down, so a kart at (x, y) sits at (x, -y).
+ * metre with y pointing down, so a kart at (x, y) sits at (x, -y). With a coastline (land
+ * on its left) the sea is drawn in as well.
  */
-export function roadMap(road: Road, from: number, to: number, scenery: boolean): string {
-  const trace = (a: number, b: number, lateral = 0) => {
-    const points: Array<[number, number]> = [];
-    const count = Math.ceil(Math.abs(b - a) / STEP);
-    for (let i = 0; i <= count; i++) {
-      const p = road.beside(a + ((b - a) * i) / count, lateral);
-      points.push([p.x, -p.y]);
-    }
-    return points;
-  };
-  const line = (points: Array<[number, number]>) => `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`;
-
-  const lap = trace(from, to);
-  const xs = lap.map((p) => p[0]);
-  const ys = lap.map((p) => p[1]);
-  const margin = scenery ? 34 : 22;
+export function roadMap(road: Road, coast?: Point[]): string {
+  const { closed, gates } = road.course;
+  const start = gates[0]!;
+  const lap = closed ? road.length : road.raceLength;
+  const count = Math.ceil(lap / STEP);
+  const points = Array.from({ length: count }, (_, i): Point => {
+    const p = road.at(start + (lap * i) / (closed ? count : count - 1));
+    return [p.x, -p.y];
+  });
+  const line = (each: Point[]) => `M${each.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`;
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const margin = coast ? 45 : 30;
   const left = Math.min(...xs) - margin;
   const top = Math.min(...ys) - margin;
   const width = Math.max(...xs) + margin - left;
   const height = Math.max(...ys) + margin - top;
 
-  const whole = line(trace(from - 400, to + 400));
-  const land = `${line(trace(from - 400, to + 400, 10))}L${line(trace(to + 400, from - 400, -260)).slice(1)}Z`;
-  const finish = road.at(to);
-  const [fx, fy] = [finish.x, -finish.y];
-  const flag = `<g transform="translate(${fx.toFixed(1)} ${fy.toFixed(1)}) rotate(${((-finish.heading * 180) / Math.PI).toFixed(1)})"><path class="flag" d="M0-11V11" /></g>`;
-  const back = scenery ? `<path class="shallows" d="${whole}" /><path class="land" d="${land}" /><path class="beach" d="${line(trace(from - 400, to + 400, 13))}" />` : "";
+  const track = line(points) + (closed ? "Z" : "");
+  const flagAt = road.at(closed ? start : start + lap);
+  const across = flagAt.width * 1.3;
+  const flag = `<g transform="translate(${flagAt.x.toFixed(1)} ${(-flagAt.y).toFixed(1)}) rotate(${((-flagAt.heading * 180) / Math.PI).toFixed(1)})"><path class="flag" d="M0-${across}V${across}" /></g>`;
+  let back = "";
+  if (coast) {
+    const shore = line(coast.map(([x, y]) => [x, -y]));
+    const [first, last] = [coast[0]!, coast[coast.length - 1]!];
+    back = `<path class="shallows" d="${shore}" /><path class="land" d="${shore}L${last[0]} 2000L${first[0]} 2000Z" /><path class="beach" d="${shore}" />`;
+  }
   return (
     `<svg viewBox="${[left, top, width, height].map((n) => n.toFixed(1)).join(" ")}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">` +
-    `${back}<path class="kerb" d="${scenery ? whole : line(lap)}" /><path class="road" d="${scenery ? whole : line(lap)}" />` +
-    `${scenery ? `<path class="lap" d="${line(lap)}" />` : ""}${flag}${scenery ? `<circle class="me" r="8" cx="${lap[0]![0].toFixed(1)}" cy="${lap[0]![1].toFixed(1)}" />` : ""}</svg>`
+    `${back}<path class="kerb" d="${track}" /><path class="road" d="${track}" />${coast ? `<path class="lap" d="${track}" />` : ""}${flag}</svg>`
   );
 }

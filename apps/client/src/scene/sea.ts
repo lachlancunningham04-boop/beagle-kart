@@ -2,8 +2,9 @@
 // little star glints. The nets are one small texture, so it stays cheap on a phone.
 
 import * as THREE from "three";
-import type { Road } from "@beagle/kart";
+import { gridIndex, gridLines } from "./ground";
 import { seeded } from "./kit";
+import type { Land } from "./land";
 
 export const SEA_LEVEL = -0.75;
 
@@ -38,34 +39,21 @@ function lightNet(): THREE.DataTexture {
   return map;
 }
 
-export function buildSea(road: Road) {
-  const west = -420;
-  const east = 760;
-  const south = -720;
-  const north = 640;
-  const cell = 14;
-  const nx = Math.ceil((east - west) / cell);
-  const ny = Math.ceil((north - south) / cell);
+export function buildSea(land: Land) {
+  const xs = gridLines(-900, -260, 520, 1200, 9, 40);
+  const ys = gridLines(-60, -20, 380, 1100, 9, 40);
   const positions: number[] = [];
   const shore: number[] = [];
-  const index: number[] = [];
-  for (let j = 0; j <= ny; j++) {
-    for (let i = 0; i <= nx; i++) {
-      const x = west + i * cell;
-      const y = south + j * cell;
+  for (const y of ys) {
+    for (const x of xs) {
       positions.push(x, SEA_LEVEL, -y);
-      shore.push(road.locate(x, y).lateral);
-      if (i < nx && j < ny) {
-        const a = j * (nx + 1) + i;
-        const b = a + nx + 1;
-        index.push(a, a + 1, b, a + 1, b + 1, b);
-      }
+      shore.push(land.seaward(x, y));
     }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute("shore", new THREE.Float32BufferAttribute(shore, 1));
-  geo.setIndex(index);
+  geo.setIndex(gridIndex(xs.length, ys.length, (corners) => corners.some((c) => shore[c]! > 14)));
   const material = new THREE.ShaderMaterial({
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
@@ -123,7 +111,7 @@ export function buildSea(road: Road) {
   const mesh = new THREE.Mesh(geo, material);
   mesh.frustumCulled = false;
 
-  const stars = glints(road);
+  const stars = glints(land);
   const root = new THREE.Group();
   root.add(mesh, stars.points);
   return {
@@ -136,14 +124,14 @@ export function buildSea(road: Road) {
 }
 
 /** Four-pointed twinkles on the water. */
-function glints(road: Road) {
+function glints(land: Land) {
   const random = seeded(12);
   const positions: number[] = [];
   const phase: number[] = [];
-  while (phase.length < 420) {
-    const x = -60 + random() * 330;
-    const y = -230 + random() * 330;
-    const out = road.locate(x, y).lateral;
+  while (phase.length < 520) {
+    const x = -120 + random() * 480;
+    const y = 45 + random() * 230;
+    const out = land.seaward(x, y);
     if (out < 27 || random() < (out - 60) / 200) continue;
     positions.push(x, SEA_LEVEL + 0.12, -y);
     phase.push(random() * 40);

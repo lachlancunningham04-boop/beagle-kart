@@ -46,7 +46,9 @@ export class Field {
       if (!entry.tag) continue;
       entry.tag.position.copy(toWorld(kart.x, kart.y, 3.5));
       // Grows a little with distance, so a name up the road can still be read.
-      const size = 0.62 + Math.min(80, eye.distanceTo(entry.tag.position)) * 0.028;
+      const away = eye.distanceTo(entry.tag.position);
+      entry.tag.visible = away > 4; // a kart right behind us would fill the screen with its name
+      const size = 0.62 + Math.min(80, away) * 0.028;
       entry.tag.scale.set(size * 4, size, 1);
     }
   }

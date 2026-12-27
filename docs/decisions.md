@@ -4,6 +4,10 @@ Anything that changes the plan, newest first, with the date and who decided.
 
 | Date | Decision | Why | Who |
 |---|---|---|---|
+| 2026-12-27 | The game races on Nelson Bay now: a 1.27 km lap, three laps, about three minutes. Chip Van Bend stays as a test course | A proper map, asked for by Lachlan. Ahead of the gate order: Gate 1 (the 150 ms phone playtest) hasn't been run yet | Lachlan |
+| 2026-12-27 | `packages/kart` handles loops: lap counting, places across laps, and `placings` takes the road. The course file format is unchanged | A lap needs it, and it had to match on phone and server | Lachlan's Claude Code; Callum to review |
+| 2026-12-27 | Nelson Bay comes from OpenStreetMap streets, coast, piers and big buildings, with a gentler hand-picked line through the corners. Shops and houses are made up, with invented names. The map credit shows on the title card | Real enough to recognise, safe to publish, and the data licence asks for the credit | Lachlan's Claude Code, to confirm |
+| 2026-12-27 | Course builder is plain Python so far, no OSMnx or NetworkX | One hand-picked loop didn't need them; choose again for "any town" in stage 3 | Lachlan's Claude Code, to confirm |
 | 2026-12-27 | One branch (`b/race-a-mate`) crosses both tracks: it builds the race server and the room screens, and adds kart bumps, `stepRace` and the dog autopilot to `packages/kart` | Get the two of us racing each other first; tidy who owns what afterwards | Lachlan; Callum to review |
 | 2026-12-27 | The stand-in kart is gone. Solo and live races both run `packages/kart` | Callum's module drives, so there is one kart to tune | Lachlan's Claude Code, to confirm |
 | 2026-12-27 | One Node server hands out the game and runs the rooms on the same port, instead of Netlify plus a separate server, for now | One address to share while it is only us | Lachlan's Claude Code, to confirm |

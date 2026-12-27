@@ -251,14 +251,38 @@ kbd {
   stroke-linejoin: round;
 }
 
+/* Roads are drawn in pixels, so a long lap is as easy to read as a short one. */
+.kerb,
+.road,
+.lap,
+.flag {
+  vector-effect: non-scaling-stroke;
+}
+
 .view .shallows {
   stroke: #8df0e2;
-  stroke-width: 74;
+  stroke-width: 50;
 }
 
 .view .beach {
   stroke: #ffe9b4;
-  stroke-width: 15;
+  stroke-width: 12;
+}
+
+.view > div {
+  display: contents;
+}
+
+.credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 2px 6px;
+  font-size: 10px;
+  line-height: 1.1;
+  text-align: right;
+  background: rgb(255 255 255 / 80%);
+  border-radius: 6px 0 0;
 }
 
 .view .land {
@@ -267,17 +291,17 @@ kbd {
 
 .view .kerb {
   stroke: #fff;
-  stroke-width: 15;
+  stroke-width: 11;
 }
 
 .view .road {
   stroke: #8d97ad;
-  stroke-width: 10;
+  stroke-width: 7;
 }
 
 .view .lap {
   stroke: var(--yellow);
-  stroke-width: 4;
+  stroke-width: 3;
   stroke-dasharray: 9 7;
   animation: along 1.2s steps(8) infinite;
 }
@@ -291,7 +315,7 @@ kbd {
 .view .flag,
 .map .flag {
   stroke: var(--red);
-  stroke-width: 6;
+  stroke-width: 4;
 }
 
 .map .rival {
@@ -728,13 +752,13 @@ input::placeholder {
 
 .map .kerb {
   stroke: var(--navy);
-  stroke-width: 19;
+  stroke-width: 8;
   stroke-linecap: round;
 }
 
 .map .road {
   stroke: #fff;
-  stroke-width: 11;
+  stroke-width: 4;
   stroke-linecap: round;
 }
 
@@ -1154,7 +1178,8 @@ input::placeholder {
   }
 
   .view {
-    height: clamp(150px, 32vh, 300px);
+    min-height: 0;
+    height: clamp(110px, 25vh, 300px);
   }
 
   .about {

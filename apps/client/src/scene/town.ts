@@ -31,7 +31,7 @@ function awning(batch: Batch, w: number, y: number, z: number, paint: string): v
       const x = ((i + 0.5) / stripes - 0.5) * w;
       const colour = i % 2 ? PAINT.white : paint;
       batch.box(wide, 0.12, 1.5, colour, { at: [x, 0, 0.7] });
-      batch.add(cylinder(wide / 2, wide / 2, 0.12, 12), colour, { at: [x, 0, 1.45] });
+      batch.add(cylinder(wide / 2, wide / 2, 0.12, 8), colour, { at: [x, 0, 1.45] });
     }
   });
 }
@@ -40,21 +40,25 @@ export function shop(batch: Batch, w: number, h: number, wall: string, trim: str
   const d = 6;
   batch.soft(w, h, d, wall, { at: [0, h / 2, -d / 2], skin: "plaster" }, 0.3);
   batch.soft(w + 0.35, 1.5, 0.5, trim, { at: [0, h + 0.5, 0] }, 0.25); // the sign hangs on this
-  batch.soft(w + 0.7, 0.3, 0.75, PAINT.white, { at: [0, h + 1.25, 0] });
-  batch.soft(w * 0.54, 1.75, 0.2, PAINT.white, { at: [-w * 0.16, 1.55, 0.03] });
-  batch.soft(w * 0.48, 1.45, 0.24, PAINT.white, { at: [-w * 0.16, 1.55, 0.06], skin: "glass" });
-  batch.soft(1.35, 2.45, 0.2, PAINT.white, { at: [w * 0.3, 1.2, 0.03] });
+  batch.box(w + 0.7, 0.3, 0.75, PAINT.white, { at: [0, h + 1.25, 0] });
+  batch.box(w * 0.54, 1.75, 0.2, PAINT.white, { at: [-w * 0.16, 1.55, 0.03] });
+  batch.box(w * 0.48, 1.45, 0.24, PAINT.white, { at: [-w * 0.16, 1.55, 0.06], skin: "glass" });
+  batch.box(1.35, 2.45, 0.2, PAINT.white, { at: [w * 0.3, 1.2, 0.03] });
   batch.soft(1.08, 2.2, 0.26, trim, { at: [w * 0.3, 1.1, 0.06] });
-  batch.soft(0.7, 0.9, 0.3, PAINT.white, { at: [w * 0.3, 1.55, 0.08], skin: "glass" });
-  batch.add(blob(0.08), PAINT.mustard, { at: [w * 0.3 - 0.38, 1, 0.24] });
+  batch.box(0.7, 0.9, 0.3, PAINT.white, { at: [w * 0.3, 1.55, 0.08], skin: "glass" });
+  batch.add(blob(0.08, 0), PAINT.mustard, { at: [w * 0.3 - 0.38, 1, 0.24] });
   awning(batch, w * 0.96, h - 0.3, 0, trim);
   batch.box(w + 1, 0.12, 3, PAINT.white, { at: [0, 0.06, 1.5], skin: "paver" });
+}
+
+/** The potted bushes either side of a shop. */
+export function pots(batch: Batch, w: number): void {
   for (const x of [-w * 0.42, w * 0.46]) {
     batch.add(cylinder(0.36, 0.26, 0.55, 12), PAINT.terracotta, { at: [x, 0.38, 0.85] });
     batch.add(blob(0.48, 2), PAINT.grassDark, { at: [x, 0.95, 0.85], skin: "leaf" });
     for (let i = 0; i < 5; i++) {
       const a = i * 1.9;
-      batch.add(blob(0.09), i % 2 ? PAINT.white : PAINT.pink, {
+      batch.add(blob(0.09, 0), i % 2 ? PAINT.white : PAINT.pink, {
         at: [x + Math.cos(a) * 0.34, 1.05 + 0.2 * Math.sin(i * 2.3), 0.85 + Math.abs(Math.sin(a)) * 0.38],
       });
     }
@@ -66,17 +70,17 @@ export function house(batch: Batch, w: number, wall: string, roof: string): void
   const d = 6.5;
   batch.soft(w, h, d, wall, { at: [0, h / 2 + 0.4, -d / 2], skin: "board" }, 0.25);
   batch.add(gable(w + 0.8, 2.3, d + 0.7), roof, { at: [0, h + 0.4, -d / 2], skin: "roof" });
-  batch.soft(w + 0.7, 0.22, 2.2, roof, { at: [0, h + 0.02, 0.95], turn: [0.16, 0, 0], skin: "roof" }); // verandah
-  batch.soft(w + 0.2, 0.42, 2, PAINT.timber, { at: [0, 0.2, 0.9], skin: "plank" });
+  batch.box(w + 0.7, 0.22, 2.2, roof, { at: [0, h + 0.02, 0.95], turn: [0.16, 0, 0], skin: "roof" }); // verandah
+  batch.box(w + 0.2, 0.42, 2, PAINT.timber, { at: [0, 0.2, 0.9], skin: "plank" });
   for (const x of [-0.48, -0.17, 0.17, 0.48]) {
-    batch.add(cylinder(0.1, 0.1, 2.5, 8), PAINT.white, { at: [x * w, 1.5, 1.7] });
+    batch.add(cylinder(0.1, 0.1, 2.5, 6), PAINT.white, { at: [x * w, 1.5, 1.7] });
   }
-  batch.soft(1.1, 2.1, 0.2, PAINT.red, { at: [0, 1.45, 0] });
+  batch.box(1.1, 2.1, 0.2, PAINT.red, { at: [0, 1.45, 0] });
   for (const x of [-0.31, 0.31]) {
-    batch.soft(1.65, 1.45, 0.16, PAINT.white, { at: [x * w, 1.85, 0.02] });
-    batch.soft(1.35, 1.15, 0.2, PAINT.white, { at: [x * w, 1.85, 0.05], skin: "glass" });
+    batch.box(1.65, 1.45, 0.16, PAINT.white, { at: [x * w, 1.85, 0.02] });
+    batch.box(1.35, 1.15, 0.2, PAINT.white, { at: [x * w, 1.85, 0.05], skin: "glass" });
   }
-  batch.soft(0.7, 1.5, 0.7, PAINT.white, { at: [w * 0.28, h + 2, -d * 0.62] });
+  batch.box(0.7, 1.5, 0.7, PAINT.white, { at: [w * 0.28, h + 2, -d * 0.62] });
 }
 
 /** Tiers of soft green pillows. */
@@ -86,7 +90,7 @@ export function norfolkPine(batch: Batch, h: number): void {
   for (let i = 0; i < tiers; i++) {
     const t = i / tiers;
     const r = (1 - t) * h * 0.2 + 0.4;
-    batch.add(new THREE.SphereGeometry(1, 12, 7), i % 2 ? PAINT.pine : "#2cb066", {
+    batch.add(new THREE.SphereGeometry(1, 10, 6), i % 2 ? PAINT.pine : "#2cb066", {
       at: [0, h * (0.22 + 0.8 * t) + 0.3, 0],
       turn: [0, i * 0.7, 0],
       scale: [r, 0.46 + r * 0.08, r],
@@ -100,7 +104,7 @@ export function gumTree(batch: Batch, h: number, leaf: string = PAINT.scrub): vo
   batch.add(cylinder(0.1, 0.18, h * 0.4, 7), PAINT.bark, { at: [0.5, h * 0.6, 0], turn: [0, 0, -0.75], skin: "bark" });
   const r = h * 0.25;
   const puff = (size: number, x: number, y: number, z: number) =>
-    batch.add(blob(r * size, 2), leaf, { at: [x, h * y, z], scale: [1.1, 0.86, 1.1], skin: "leaf" });
+    batch.add(blob(r * size, size > 0.82 ? 2 : 1), leaf, { at: [x, h * y, z], scale: [1.1, 0.86, 1.1], skin: "leaf" });
   puff(1.1, -0.3, 0.9, 0);
   puff(0.85, h * 0.23, 0.76, 0.4);
   puff(0.8, -h * 0.23, 0.72, -0.4);
@@ -140,7 +144,7 @@ export function palm(batch: Batch, h: number, bend = 0.9): void {
       });
     }
     for (let i = 0; i < 3; i++) {
-      batch.add(blob(0.2), "#8a5a36", { at: [Math.cos(i * 2.1) * 0.24, -0.16, Math.sin(i * 2.1) * 0.24] });
+      batch.add(blob(0.2, 0), "#8a5a36", { at: [Math.cos(i * 2.1) * 0.24, -0.16, Math.sin(i * 2.1) * 0.24] });
     }
   });
 }
@@ -325,4 +329,138 @@ export function onlooker(batch: Batch): void {
     ball(0.23, "#b48f78", x * 0.44, 1.14, 0, [0.42, 1.3, 0.85], x * 0.22);
     ball(0.13, "#ffffff", x * 0.2, 0.9, 0.42);
   }
+}
+
+/** A second storey for a shop, set back above its sign. */
+export function upstairs(batch: Batch, w: number, h: number, wall: string, trim: string): void {
+  batch.soft(w - 0.3, 3, 5.4, wall, { at: [0, h + 2.4, -3.1], skin: "board" }, 0.25);
+  batch.soft(w + 0.1, 0.3, 5.9, trim, { at: [0, h + 4, -3.1] });
+  for (let x = 1.4 - w / 2; x < w / 2 - 1; x += 2.2) {
+    batch.box(1.3, 1.5, 0.12, PAINT.white, { at: [x, h + 2.7, -0.38] });
+    batch.box(1.05, 1.25, 0.16, PAINT.white, { at: [x, h + 2.7, -0.36], skin: "glass" });
+  }
+}
+
+/** Holiday flats: a stack of balconies looking at the water. */
+export function flats(batch: Batch, w: number, floors: number, wall: string, trim: string): void {
+  const high = 2.9;
+  const d = 9;
+  batch.soft(w, floors * high + 0.6, d, wall, { at: [0, (floors * high) / 2 + 0.2, -d / 2], skin: "plaster" }, 0.35);
+  batch.soft(w + 0.7, 0.4, d + 1.6, PAINT.white, { at: [0, floors * high + 0.6, 0.4 - d / 2] });
+  batch.soft(w * 0.3, 1.5, 3, trim, { at: [w * 0.2, floors * high + 1.4, -d / 2] });
+  const bays = Math.max(2, Math.round(w / 5));
+  for (let floor = 0; floor < floors; floor++) {
+    const y = floor * high;
+    for (let i = 0; i < bays; i++) {
+      const x = ((i + 0.5) / bays - 0.5) * w;
+      const wide = w / bays - 0.7;
+      batch.box(wide, 2.1, 0.12, PAINT.white, { at: [x, y + 1.35, 0] });
+      batch.box(wide - 0.3, 1.85, 0.16, PAINT.white, { at: [x, y + 1.32, 0.02], skin: "glass" });
+      if (floor === 0) continue;
+      batch.box(wide + 0.3, 0.2, 1.5, PAINT.white, { at: [x, y + 0.2, 0.75] });
+      batch.box(wide + 0.3, 0.75, 0.1, trim, { at: [x, y + 0.75, 1.45] });
+      batch.box(wide + 0.4, 0.1, 0.2, PAINT.white, { at: [x, y + 1.15, 1.45] });
+    }
+  }
+}
+
+/** A house for the back streets, seen over the fence. */
+export function cottage(batch: Batch, w: number, wall: string, roof: string): void {
+  batch.box(w, 3, 7, wall, { at: [0, 1.4, -3.5], skin: "board" });
+  batch.add(new THREE.CylinderGeometry(0.01, 1, 2.2, 4, 1).rotateY(Math.PI / 4), roof, {
+    at: [0, 3.9, -3.5],
+    scale: [(w + 1) * 0.72, 1, 5.8],
+    skin: "roof",
+  });
+  batch.box(1.1, 2.1, 0.12, PAINT.red, { at: [0, 1.1, 0] });
+  for (const x of [-0.31, 0.31]) {
+    batch.box(1.7, 1.4, 0.1, PAINT.white, { at: [x * w, 1.6, 0] });
+    batch.box(1.4, 1.1, 0.14, PAINT.white, { at: [x * w, 1.6, 0.02], skin: "glass" });
+  }
+}
+
+/** A plain round tree for filling in behind. */
+export function tree(batch: Batch, h: number, leaf: string): void {
+  batch.add(cylinder(0.16, 0.34, h * 0.6, 5), PAINT.bark, { at: [0, h * 0.28, 0], skin: "bark" });
+  batch.add(blob(h * 0.3), leaf, { at: [0, h * 0.68, 0], scale: [1.1, 0.95, 1.1], skin: "leaf" });
+  batch.add(blob(h * 0.21, 0), leaf, { at: [h * 0.2, h * 0.52, h * 0.08], skin: "leaf" });
+}
+
+/** A round little hatchback, parked. Lies along x. */
+export function car(batch: Batch, paint: string): void {
+  batch.soft(3.5, 0.75, 1.7, paint, { at: [0, 0.75, 0] }, 0.3);
+  batch.soft(2.1, 0.75, 1.5, paint, { at: [-0.25, 1.35, 0] }, 0.3);
+  batch.box(1.5, 0.45, 1.54, PAINT.white, { at: [-0.25, 1.38, 0], skin: "glass" });
+  batch.box(2.14, 0.42, 1.2, PAINT.white, { at: [-0.25, 1.38, 0], skin: "glass" });
+  for (const x of [-1.1, 1.1]) {
+    batch.add(cylinder(0.36, 0.36, 1.78, 10), PAINT.rubber, { at: [x, 0.38, 0], turn: [Math.PI / 2, 0, 0] });
+  }
+}
+
+/** A real building's outline, stood up with a flat roof. `shape` runs anticlockwise. */
+export function footprint(
+  batch: Batch,
+  shape: ReadonlyArray<readonly [number, number]>,
+  floors: number,
+  wall: string,
+  trim: string,
+  windows: boolean,
+): void {
+  const h = floors * 3 + 0.8;
+  const outline = new THREE.Shape(shape.map(([x, y]) => new THREE.Vector2(x, y)));
+  const rise = (depth: number) => new THREE.ExtrudeGeometry(outline, { depth, bevelEnabled: false }).rotateX(-Math.PI / 2);
+  batch.add(rise(h + 1), wall, { at: [0, -1, 0], skin: "plaster" }); // a metre of footing for sloping ground
+  batch.add(
+    new THREE.ExtrudeGeometry(outline, { depth: 0.3, bevelThickness: 0.05, bevelSize: 0.35, bevelSegments: 1 }).rotateX(-Math.PI / 2),
+    trim,
+    { at: [0, h, 0] },
+  );
+  if (!windows) return;
+  const [frame, glass] = [new THREE.PlaneGeometry(2.1, 1.6), new THREE.PlaneGeometry(1.8, 1.3)];
+  shape.forEach(([ax, ay], i) => {
+    const [bx, by] = shape[(i + 1) % shape.length]!;
+    const length = Math.hypot(bx - ax, by - ay);
+    const count = Math.floor(length / 3.4);
+    batch.within({ at: [(ax + bx) / 2, 0, -(ay + by) / 2], turn: [0, Math.atan2(by - ay, bx - ax), 0] }, () => {
+      for (let n = 0; n < count * floors; n++) {
+        const at = [((n % count) + 0.5 - count / 2) * 3.4, Math.floor(n / count) * 3 + 1.7] as const;
+        batch.add(frame, PAINT.white, { at: [...at, 0.05] });
+        batch.add(glass, PAINT.white, { at: [...at, 0.09], skin: "glass" });
+      }
+    });
+  });
+}
+
+/** Tied up with the sails stowed. */
+export function mooredYacht(batch: Batch): void {
+  batch.add(new THREE.SphereGeometry(1, 10, 6), PAINT.white, { at: [0, 0.4, 0], scale: [3.2, 0.9, 1.05] });
+  batch.box(4.4, 0.22, 1.35, "#ffe9c8", { at: [-0.2, 0.98, 0] });
+  batch.box(1.9, 0.6, 1, PAINT.white, { at: [0, 1.35, 0] });
+  batch.add(cylinder(0.05, 0.08, 8, 5), PAINT.white, { at: [0.6, 5, 0] });
+  batch.add(cylinder(0.17, 0.17, 2.9, 6), PAINT.blue, { at: [-0.9, 2.3, 0], turn: [0, 0, Math.PI / 2] });
+}
+
+export function cruiser(batch: Batch): void {
+  batch.add(new THREE.SphereGeometry(1, 10, 6), PAINT.white, { at: [0.2, 0.5, 0], scale: [3.3, 0.95, 1.3] });
+  batch.box(4.4, 0.5, 2, PAINT.white, { at: [-0.7, 0.95, 0] });
+  batch.soft(2.6, 1.1, 1.7, PAINT.white, { at: [-0.5, 1.7, 0] }, 0.3);
+  batch.box(2.64, 0.45, 1.5, PAINT.white, { at: [-0.5, 1.8, 0], skin: "glass" });
+  batch.box(1.9, 0.12, 1.8, PAINT.blue, { at: [-0.9, 2.75, 0] });
+  for (const z of [-0.8, 0.8]) batch.add(cylinder(0.04, 0.04, 0.6, 4), PAINT.white, { at: [-1.6, 2.45, z] });
+}
+
+/** The roundabout: a lawn, a ring of flowers and the town's pride and joy. */
+export function goldenBone(batch: Batch, r: number): void {
+  batch.add(cylinder(r, r + 0.15, 0.4, 32), PAINT.white, { at: [0, 0.12, 0] });
+  batch.add(cylinder(r - 0.5, r - 0.5, 0.2, 32), PAINT.grass, { at: [0, 0.3, 0] });
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2;
+    batch.add(blob(0.42), [PAINT.pink, PAINT.white, PAINT.mustard][i % 3]!, { at: [Math.cos(a) * (r - 1.2), 0.55, Math.sin(a) * (r - 1.2)] });
+  }
+  batch.add(cylinder(1.5, 2, 1.5, 20), PAINT.white, { at: [0, 1, 0] });
+  batch.add(cylinder(1.2, 1.4, 0.8, 20), PAINT.blue, { at: [0, 2.1, 0] });
+  batch.within({ at: [0, 5.1, 0], turn: [0, 0, 1.1] }, () => {
+    batch.add(new THREE.CapsuleGeometry(0.7, 3.2, 6, 14), PAINT.mustard, { turn: [0, 0, Math.PI / 2] });
+    for (const x of [-2, 2]) for (const y of [-0.65, 0.65]) batch.add(new THREE.SphereGeometry(0.95, 14, 10), PAINT.mustard, { at: [x, y, 0] });
+  });
 }

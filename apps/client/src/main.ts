@@ -3,7 +3,7 @@ import type { KartState, RaceState } from "@beagle/protocol";
 import * as THREE from "three";
 import "./style.css";
 import { Input } from "./controls";
-import { chipVanBend } from "./courses";
+import { nelsonBay, surroundings } from "./courses";
 import { Hud, ordinal, showTime } from "./hud";
 import { roadMap } from "./map";
 import { Mates, invitation } from "./mates";
@@ -12,7 +12,7 @@ import { canRaceMates } from "./race/link";
 import { LiveRace } from "./race/live";
 import { SoloRace } from "./race/solo";
 import type { RaceSource } from "./race/source";
-import { buildBend } from "./scene/bend";
+import { buildBay, sunlight } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
 import { Field, type Driver } from "./scene/field";
 import { PAINT, toWorld } from "./scene/kit";
@@ -20,11 +20,10 @@ import { Puffs } from "./scene/puffs";
 import { ScentTrail } from "./scene/scent";
 import { Sound } from "./sound";
 
-const BEST_KEY = `beagle-kart:best:${chipVanBend.fingerprint}`;
+const course = nelsonBay;
+const BEST_KEY = `beagle-kart:best:${course.fingerprint}`;
 
-const course = chipVanBend;
 const road = new Road(course);
-const finishLine = course.gates[course.gates.length - 1]!;
 const hud = new Hud();
 const input = new Input(hud.pad);
 const sound = new Sound();
@@ -51,13 +50,10 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(PAINT.haze, 120, 760);
 const light = new THREE.HemisphereLight("#eef6ff", "#f2e4cf", 2.35);
 const sun = new THREE.DirectionalLight(PAINT.sun, 2.4);
-sun.position.set(10, 90, 150);
-sun.target.position.set(80, 0, 60);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sunlight(road, sun);
 sun.shadow.bias = -0.0008;
 sun.shadow.normalBias = 0.06;
-Object.assign(sun.shadow.camera, { left: -125, right: 125, top: 110, bottom: -110, near: 10, far: 320 });
 scene.add(light, sun, sun.target);
 
 const chase = new ChaseCamera();
@@ -76,6 +72,7 @@ let mode: "title" | "race" | "done" = "title";
 let autopilot = false;
 let frozen = false;
 let owed = 0;
+let astray = 0; // ticks spent driving the wrong way
 const smoke = new Map<string, number>();
 
 function mine(karts: KartState[]): KartState {
@@ -174,7 +171,7 @@ function standings(): void {
   if (!live || hud.pad.hidden === false) return; // still rolling over the line
   const { official } = live;
   const over = official.phase === "finished";
-  const order = placings(official);
+  const order = placings(road, official);
   const place = order.findIndex((k) => k.id === live!.myId);
   const results = order.map(({ id, finishTick }) => {
     const { name, slot } = mates.met.get(id) ?? { name: "Mate", slot: 7 };
@@ -210,6 +207,13 @@ function tick(): void {
     }
   }
   if (was.speed - kart.speed > 1) sound.thud();
+  if (kart.lap > Math.max(1, was.lap) && kart.finishTick < 0) {
+    sound.bell(kart.lap === course.laps);
+    hud.shout(kart.lap === course.laps ? "Final lap!" : `Lap ${kart.lap}`);
+  }
+  const backwards = kart.speed > 2 && Math.cos(kart.heading - road.at(kart.s).heading) < -0.3;
+  astray = backwards ? astray + 1 : 0;
+  if (astray % (2 * STEP_HZ) === STEP_HZ) hud.shout("Wrong way!");
   if (mode === "race" && kart.finishTick >= 0) finished();
 }
 
@@ -320,7 +324,7 @@ function pace(dt: number): void {
 
 let last = 0;
 let clock = 0;
-let scenery: ReturnType<typeof buildBend>;
+let scenery: ReturnType<typeof buildBay>;
 
 function frame(now: number): void {
   const elapsed = Math.min(1, (now - last) / 1000);
@@ -343,19 +347,19 @@ function frame(now: number): void {
     chase.update(kart, clock, dt);
     sound.drive(kart, clock);
     for (const each of shown) trails(each, dt);
-    const place = shown.length > 1 ? placings(race.state).findIndex((k) => k.id === race.myId) + 1 : 0;
-    hud.update({ ...race.state, karts: shown }, kart, finishLine - kart.s, place);
+    const place = shown.length > 1 ? placings(road, race.state).findIndex((k) => k.id === race.myId) + 1 : 0;
+    hud.update({ ...race.state, karts: shown }, kart, course.laps, place);
   }
   field.update(shown, race.myId, controls.steer, chase.camera.position, clock, dt);
+  pace(elapsed); // before drawing, because a change of sharpness wipes the canvas
   puffs.update(dt);
   puffs.setScale(renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(chase.camera.fov / 2)));
   scent.forEach((trail, i) => {
     const until = Math.max(0, ...race.state.hotScents.filter((h) => h.line === i).map((h) => h.untilTick));
     trail.update(Math.min(1, Math.max(0, (until - race.state.tick) / STEP_HZ)), clock, dt);
   });
-  scenery.update(clock);
+  scenery.update(clock, chase.camera.position);
   renderer.render(scene, chase.camera);
-  pace(elapsed);
 }
 
 function listen(): void {
@@ -419,10 +423,9 @@ function listen(): void {
 
 /** The course card and the race map, both from the course file. */
 function describe(): void {
-  const startLine = mine(race.state.karts).s;
-  document.querySelector("[data-view]")!.innerHTML = roadMap(road, startLine, finishLine, true);
-  document.querySelector("[data-length]")!.textContent = `${Math.round(finishLine - startLine)} m by the water`;
-  hud.drawMap(roadMap(road, startLine, finishLine, false));
+  document.querySelector("[data-view]")!.innerHTML = roadMap(road, surroundings.coast[0]);
+  document.querySelector("[data-length]")!.textContent = `${course.laps} laps, ${(road.length / 1000).toFixed(1)} km each`;
+  hud.drawMap(roadMap(road));
   try {
     const best = Number(localStorage.getItem(BEST_KEY));
     if (best) document.querySelector("[data-record]")!.textContent = showTime(best);
@@ -440,7 +443,7 @@ async function open(): Promise<void> {
     new Promise((done) => setTimeout(done, 2500)),
   ]).catch(() => undefined);
   gather();
-  scenery = buildBend(road);
+  scenery = buildBay(road, surroundings);
   scene.add(scenery.root);
   resize();
   renderer.shadowMap.autoUpdate = false; // the town never moves, so its shadows are drawn once
@@ -467,6 +470,8 @@ Object.assign(window, {
     autopilot: (on: boolean) => (autopilot = on),
     freeze: (on: boolean) => (frozen = on),
     scene,
+    road,
+    chase,
     draws: () => ({ ...renderer.info.render }),
   },
 });

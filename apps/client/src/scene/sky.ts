@@ -38,9 +38,12 @@ export function sky(): THREE.Mesh {
     new THREE.SphereGeometry(800, 40, 24, 0, Math.PI * 2, 0, SPAN),
     new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, depthWrite: false }),
   );
-  mesh.position.set(120, 0, 100);
   mesh.rotation.y = 0.9;
   mesh.renderOrder = -1;
+  mesh.frustumCulled = false;
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    mesh.matrixWorld.setPosition(camera.matrixWorld.elements[12]!, 0, camera.matrixWorld.elements[14]!); // always overhead
+  };
   return mesh;
 }
 
