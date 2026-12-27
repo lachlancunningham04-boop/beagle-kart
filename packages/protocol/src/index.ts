@@ -1,6 +1,6 @@
 // The contract between the race (Track A) and the world (Track B).
-// v1 is a draft by Track B for both to agree on day one: change anything here before
-// building on it. Every change bumps PROTOCOL_VERSION.
+// v2 adds what a live room needs: joining, who is here, and scent progress, so a phone can
+// predict its own boosts. Every change bumps PROTOCOL_VERSION.
 //
 // Units everywhere: metres, seconds, radians.
 // Axes: x east, y north. Heading 0 points along +x and grows anticlockwise, so steering
@@ -8,7 +8,7 @@
 // "s" is distance along the centreline from its first point. "Lateral" is distance off
 // the centreline, positive to the driver's left.
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** What a phone sends, 60 times a second. Karts accelerate by themselves. */
 export interface InputPacket {
@@ -30,6 +30,7 @@ export interface KartState {
   driftDir: -1 | 0 | 1; // -1 sliding left, 1 sliding right, 0 not drifting
   driftCharge: number; // 0 .. 1
   boostLeft: number; // seconds
+  scent: number[]; // metres followed of each scent line; -1 once this lap's go is used
   s: number;
   lap: number; // 0 until the kart first crosses the start line
   nextGate: number; // position in CourseFile.gates
@@ -49,9 +50,51 @@ export interface RaceState {
   tick: number;
   phase: "waiting" | "countdown" | "racing" | "finished";
   greenTick: number; // karts are held until this tick; the lights count down to it
-  ackTick: number; // last input tick of yours the server has used
+  ackTick: number; // newest input tick of yours the server holds; its lead over `tick` sets the phone's clock
   karts: KartState[];
   hotScents: HotScent[];
+}
+
+/** Letters in a race code. No I, O, 0 or 1, which get misread aloud. */
+export const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+export const CODE_LENGTH = 4;
+export const NAME_LENGTH = 12;
+
+/** The name of the room on the server. Its id is the race code. */
+export const ROOM = "race";
+
+/** Sent when making or joining a race. The server turns away a different version or road. */
+export interface JoinRequest {
+  version: number;
+  fingerprint: string;
+  name: string;
+  ready: boolean;
+}
+
+/** Someone in the room. `id` is also their kart's id. */
+export interface Player {
+  id: string;
+  name: string;
+  slot: number; // 0 .. 7, theirs while they stay; picks the kart's colours
+  ready: boolean; // the race starts once everyone here is
+  here: boolean; // false while their connection is down and the dog drives
+}
+
+/** Sent to everyone whenever it changes. */
+export interface RoomInfo {
+  code: string;
+  players: Player[];
+}
+
+/** Room messages by name. State goes out 20 times a second, inputs come in 60. */
+export interface FromServer {
+  state: RaceState;
+  room: RoomInfo;
+}
+export interface FromPhone {
+  input: InputPacket;
+  ready: boolean;
+  name: string;
 }
 
 /** A path on the road that gives a boost to a kart that follows it. */
