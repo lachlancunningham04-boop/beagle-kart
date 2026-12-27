@@ -247,10 +247,13 @@ const busstop: Shape = (batch, paint) => {
   batch.box(0.4, 0.55, 0.06, PAINT.white, { at: [0, 1.7, 0.09] });
 };
 
+/** How high the light is, for the glow round it. */
+export const LAMP_HIGH = 3.8;
+
 const lamp: Shape = (batch) => {
   batch.add(cylinder(0.06, 0.1, 3.6, 8), PAINT.navy, { at: [0, 1.8, 0] });
   batch.add(cylinder(0.2, 0.24, 0.3, 8), PAINT.navy, { at: [0, 0.15, 0] });
-  batch.add(blob(0.3, 2), PAINT.lemon, { at: [0, 3.8, 0] });
+  batch.add(blob(0.3, 2), PAINT.lemon, { at: [0, LAMP_HIGH, 0] });
   batch.add(cylinder(0.05, 0.36, 0.2, 10), PAINT.navy, { at: [0, 4.1, 0] });
 };
 

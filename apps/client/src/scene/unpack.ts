@@ -2,6 +2,7 @@
 // to match the ones there.
 
 import * as THREE from "three";
+import { lightUp } from "./windows";
 
 const FIELDS = { place: [60, 3, 2], facing: [64, 3, 1], skin: [32, 2, 2], layer: [1, 1, 1], shade: [32, 1, 2], tint: [16, 2, 1] } as const;
 const RED = 1.12 / 1.03;
@@ -64,6 +65,7 @@ export function unpacked(file: ArrayBuffer): Map<string, THREE.BufferGeometry> {
       shape.setAttribute("skin", new THREE.BufferAttribute(skins, 3));
       shape.setAttribute("color", new THREE.BufferAttribute(colours, 3));
       shape.setIndex(new THREE.BufferAttribute(corners > 65535 ? index : Uint16Array.from(index), 1));
+      if (/^(block|detail)_/.test(name)) lightUp(shape);
       return [name, shape];
     }),
   );

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Road } from "@beagle/kart";
 import type { Surface, TownFile } from "@beagle/town";
+import { dimmed } from "./hours";
 import { coast, type Look } from "./looks";
 import { rise } from "./relief";
 import { PAINT, brush, paintedTexture, ribbon, seeded, toWorld, type Batch } from "./kit";
@@ -292,7 +293,7 @@ export function bunting(road: Road, s: number): THREE.Mesh {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  return new THREE.Mesh(geo, dimmed(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 }
 
 export function banner(road: Road, s: number, text: string): THREE.Mesh {

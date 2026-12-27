@@ -33,9 +33,15 @@ npm run serve                      # with the race server, for "Race a mate"
 
 ## The look, and keeping it light
 
-- `src/scene/picture.ts` draws the 3D small (256 rows for chunky, 420 for fine), does the summer
+- `src/scene/picture.ts` draws the 3D small (256 rows for chunky, 420 for fine), does the
   colours in one pass, and lets the browser enlarge it with hard edges. The HUD is ordinary HTML
   on top, so it stays sharp. The Controls card has the switch.
+- `cold` in `looks.ts` slides that pass from summer (0) to frost (1). `snowfall.ts` is the falling snow.
+- `src/scene/hours.ts` is the time of day. `dusk` is shared by every shader, so anything new that takes
+  no notice of the lights has to use it too, or it will glow at night. `windows.ts` picks which windows
+  are lit and `lamps.ts` puts up the street lights. Neither uses real lights: they are glowing shapes
+  and bright patches, about three extra draws. In the console, `__bk.hour(0, 1)` holds it at night
+  and `__bk.hour(1, 0)` at sunset.
 - `src/scene/skins.ts` has the swaying leaves, the leaf-gap shadows and the worn lawns.
   `garden.ts` puts washing lines and sprinklers on open lawn by the road.
 - `src/scene/distant.ts` skips what is behind the camera or too small to see, and swaps far

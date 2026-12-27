@@ -22,6 +22,7 @@ export interface Look {
   sky: [top: string, high: string, middle: string, low: string];
   haze: string;
   bounce: string; // light coming back up off the ground
+  cold: number; // 0 for honey-coloured afternoons, 1 for frost
 }
 
 const COAST: Look = {
@@ -46,6 +47,7 @@ const COAST: Look = {
   sky: [PAINT.skyTop, "#1f66e4", PAINT.sky, "#8dd0ff"],
   haze: PAINT.haze,
   bounce: "#f2e4cf",
+  cold: 0,
 };
 
 const LOOKS: Record<Environment, Look> = {
@@ -189,6 +191,7 @@ const LOOKS: Record<Environment, Look> = {
     sky: ["#2c68d0", "#4486e0", "#6cabf0", "#b0dcfb"],
     haze: "#dcebf4",
     bounce: "#dfe6cc",
+    cold: 0.55,
   },
 
   /** Snow on the ground and the road swept clear of it. */
@@ -214,6 +217,7 @@ const LOOKS: Record<Environment, Look> = {
     sky: ["#2a6ad6", "#4c92ea", "#86c0f6", "#c8e6fc"],
     haze: "#e6f2fc",
     bounce: "#dfeaff",
+    cold: 1,
   },
 };
 

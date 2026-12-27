@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import type { Road } from "@beagle/kart";
-import { geo, type Spot as Put, type TownFile } from "@beagle/town";
+import { geo, type Paint, type Spot as Put, type TownFile } from "@beagle/town";
 import { blimp, crowd, gulls } from "./alive";
 import { BOATS, CARS, TOYS, instanced, type Scenery } from "./bay";
 import { putUp } from "./buildings";
@@ -11,6 +11,7 @@ import { picture } from "./canvas";
 import { apartFrom, garden } from "./garden";
 import { BUILDINGS, SMALL_THINGS, inView } from "./distant";
 import { ground, gridLines } from "./ground";
+import { lamps } from "./lamps";
 import { bridges, furniture, power, railways } from "./lines";
 import { Batch, PAINT, besideRoad, seeded } from "./kit";
 import { lookOf, type Look } from "./looks";
@@ -20,9 +21,11 @@ import { ground as height, rise } from "./relief";
 import { SEA_LEVEL, buildSea } from "./sea";
 import { signs, wires, type Sign } from "./signs";
 import { sky } from "./sky";
+import { snowfall } from "./snowfall";
 import { painting } from "./skins";
 import { banner, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
 import * as town from "./town";
+import { LAMP_HIGH } from "./works";
 
 const WATERLINE = 21.5; // the sea shader draws its foam at this distance
 
@@ -86,8 +89,19 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
 
   const stood = [...kit.keys()].flatMap((kind) => things(kind).map((put) => (kind === "car" ? parked(put) : tree(kind, put))));
   const growing = planted({ kit }, stood);
-  const summer = garden(road, lawns(file, look), roomy(file, stood));
+  const clear = roomy(file, stood);
+  const on = painted(file, look);
+  const lawn = look.grassy.filter((p) => p !== "scrub");
+  const summer = garden(road, (x, y) => look.mown > 0 && on(x, y, ...lawn), clear); // nobody waters a desert
   root.add(summer.root);
+  const taken = (s: number, side: number) =>
+    (side > 0 && file.poles.some((p) => Math.abs(road.between(p, s)) < 2)) ||
+    [start, ...file.gates.map(([at]) => at)].some((at) => Math.abs(road.between(at, s)) < 3) ||
+    lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, s)) < reach + 1);
+  const lit = lamps(road, (x, y, r) => clear(x, y, r) && !on(x, y, "street", "lot", "water"), taken, things("lamp").map(([x, y]) => new THREE.Vector3(x, height(x, y) + LAMP_HIGH, -y)));
+  root.add(lit.root);
+  const snow = file.environment === "snow" ? snowfall() : null;
+  if (snow) root.add(snow.points);
   const harbour = marina(file, things, look);
   root.add(growing.root, harbour, horizon(file, things, look));
   if (file.poles.length) root.add(wires(road, file.poles));
@@ -134,6 +148,8 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
       bone.update(time);
       blockwise(eye);
       summer.update(time);
+      lit.update();
+      snow?.update(time);
       growing.update(time, eye, !drawn);
       harbour.visible = !drawn || boats.length === 0 || boats.some(([x, y]) => Math.hypot(eye.x - x, eye.z + y) < BOATS * 0.7);
       drawn = true;
@@ -141,17 +157,15 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   };
 }
 
-/** Asks the picture of the ground whether a spot is grass. Nobody waters a desert. */
-function lawns(file: TownFile, look: Look): (x: number, y: number) => boolean {
-  if (look.mown === 0) return () => false;
+/** Asks the picture of the ground what is painted at a spot. */
+function painted(file: TownFile, look: Look): (x: number, y: number, ...these: Paint[]) => boolean {
   const { width, height: high, data } = shrunk(file);
-  const paints = look.grassy.filter((p) => p !== "scrub").map((p) => new THREE.Color(look.paints[p]).getHex());
   const [west, , , north] = file.box;
-  return (x, y) => {
+  return (x, y, ...these) => {
     const [i, j] = [Math.floor(x - west), Math.floor(north - y)];
     if (i < 0 || j < 0 || i >= width || j >= high) return false;
     const [r, g, b] = data.subarray((j * width + i) * 4) as unknown as [number, number, number];
-    return paints.includes((r << 16) | (g << 8) | b);
+    return these.some((p) => new THREE.Color(look.paints[p]).getHex() === ((r << 16) | (g << 8) | b));
   };
 }
 

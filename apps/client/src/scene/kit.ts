@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import type { Road } from "@beagle/kart";
 import { rise } from "./relief";
 import { painted, skinLayer, skinMetres, type Skin } from "./skins";
+import { lightUp } from "./windows";
 
 /** Bright seaside toy-box colours. The look is recorded in docs/decisions.md (26 Dec 2026). */
 /** Where the sun is from anywhere in town: north-west, mid afternoon. */
@@ -150,7 +151,9 @@ export class Batch {
     }
     const group = new THREE.Group();
     for (const parts of sorted.values()) {
-      const mesh = new THREE.Mesh(merge(parts), town);
+      const block = merge(parts);
+      lightUp(block);
+      const mesh = new THREE.Mesh(block, town);
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     }

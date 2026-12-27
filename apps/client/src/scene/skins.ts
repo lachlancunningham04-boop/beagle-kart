@@ -2,6 +2,7 @@
 // close, all in one stack so a whole street still draws in one go.
 
 import * as THREE from "three";
+import { hour } from "./hours";
 import { SUN, seeded } from "./kit";
 import type { Look } from "./looks";
 
@@ -296,10 +297,16 @@ function wear(shader: Shader): void {
     "#include <begin_vertex>",
     "#include <begin_vertex>\nvSkin = skin;",
   );
-  shader.fragmentShader = `uniform sampler2DArray skins;\nvarying vec3 vSkin;\n${shader.fragmentShader}`.replace(
-    "#include <color_fragment>",
-    "#include <color_fragment>\ndiffuseColor.rgb *= texture(skins, vSkin).rgb;",
-  );
+  shader.uniforms.dusk = hour.dusk;
+  shader.fragmentShader = `uniform float dusk;\nuniform sampler2DArray skins;\nvarying vec3 vSkin;\n${shader.fragmentShader}`
+    .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 worn = texture(skins, vSkin).rgb;\ndiffuseColor.rgb *= worn;")
+    .replace(
+      "#include <emissivemap_fragment>",
+      // A window somebody is in, see windows.ts. Only the glass glows: it is the blue part.
+      `#include <emissivemap_fragment>
+       float home = step(0.1, vSkin.z - floor(vSkin.z + 0.5)) * smoothstep(0.04, 0.3, worn.b - worn.r);
+       totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * dusk;`,
+    );
 }
 
 /** Painted and matt: buildings, trees, timber. */
@@ -371,7 +378,7 @@ export function glossy(shine: number): THREE.MeshPhongMaterial {
        vec3 eye = normalize(vViewPosition);
        float rim = pow(1.0 - max(dot(normal, eye), 0.0), 3.0) * (0.55 + 0.45 * dot(normal, up));
        float sky = dot(reflect(-eye, normal), up);
-       outgoingLight += vec3(0.75, 0.9, 1.0) * (rim * (0.16 + 0.3 * shine) + smoothstep(0.66, 0.74, sky) * 0.13 * shine);
+       outgoingLight += vec3(0.75, 0.9, 1.0) * (1.0 - 0.72 * dusk) * (rim * (0.16 + 0.3 * shine) + smoothstep(0.66, 0.74, sky) * 0.13 * shine);
        #include <opaque_fragment>`,
     );
   };

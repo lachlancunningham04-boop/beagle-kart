@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { Road } from "@beagle/kart";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { MOONLIT, hour } from "./hours";
 import { Batch, PAINT, besideRoad, toWorld } from "./kit";
 import { ground } from "./relief";
 
@@ -112,7 +113,7 @@ function spray(frames: THREE.Matrix4[], time: { value: number }): THREE.Object3D
   const water = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { time, tall: { value: 1 } },
+    uniforms: { time, dusk: hour.dusk, tall: { value: 1 } },
     vertexShader: /* glsl */ `
       attribute vec3 luck; // which jet, when it leaves, how hard
       uniform float time, tall;
@@ -128,8 +129,9 @@ function spray(frames: THREE.Matrix4[], time: { value: number }): THREE.Object3D
         gl_PointSize = clamp(tall * 0.12 / -seen.z, 1.0, 9.0);
       }`,
     fragmentShader: /* glsl */ `
+      uniform float dusk;
       varying float vAge;
-      void main() { gl_FragColor = vec4(1.0, 1.0, 1.0, 0.85 * (1.0 - vAge * 0.5)); }`,
+      void main() { gl_FragColor = vec4(${MOONLIT}, 0.85 * (1.0 - vAge * 0.5)); }`,
   });
   const points = new THREE.Points(drops, water);
   points.frustumCulled = false; // the drops aren't where the file says they are
@@ -140,13 +142,15 @@ function spray(frames: THREE.Matrix4[], time: { value: number }): THREE.Object3D
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      uniforms: { dusk: hour.dusk },
       vertexShader: "varying vec2 vAt;\nvoid main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: /* glsl */ `
+        uniform float dusk;
         varying vec2 vAt;
         void main() {
           float band = clamp((length(vAt) - 0.76) / 0.24, 0.0, 1.0); // violet inside, red outside
           vec3 c = clamp(abs(mod((1.0 - band) * 4.6 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-          gl_FragColor = vec4(c, 0.42 * sin(band * 3.1416) * smoothstep(0.0, 0.3, vAt.y));
+          gl_FragColor = vec4(c, 0.42 * sin(band * 3.1416) * smoothstep(0.0, 0.3, vAt.y) * (1.0 - dusk));
         }`,
     }),
   );

@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { gridIndex, gridLines } from "./ground";
+import { MOONLIT, hour } from "./hours";
 import { seeded } from "./kit";
 
 export const SEA_LEVEL = -0.75;
@@ -70,6 +71,7 @@ export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       time: { value: 0 },
+      dusk: hour.dusk,
       net: { value: lightNet() },
       pale: { value: new THREE.Color("#a5f7e6") },
       shallow: { value: new THREE.Color("#2fdcd6") },
@@ -90,7 +92,7 @@ export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
-      uniform float time;
+      uniform float time, dusk;
       uniform sampler2D net;
       uniform vec3 pale, shallow, deep, far;
       varying float vShore;
@@ -115,7 +117,7 @@ export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
         float foam = 1.0 - smoothstep(21.2, 21.8, edge);
         foam = max(foam, 0.75 * smoothstep(24.6, 25.0, edge) * (1.0 - smoothstep(25.5, 26.0, edge)));
         colour = mix(colour, vec3(1.0), foam * 0.95);
-        gl_FragColor = vec4(colour, 1.0);
+        gl_FragColor = vec4(colour * ${MOONLIT}, 1.0);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
@@ -155,7 +157,7 @@ function glints(seaward: Waters["seaward"], [west, south, east, north]: Waters["
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { time: { value: 0 }, tall: { value: 1 } },
+    uniforms: { time: { value: 0 }, dusk: hour.dusk, tall: { value: 1 } },
     vertexShader: /* glsl */ `
       attribute float phase;
       uniform float time, tall;
@@ -167,11 +169,12 @@ function glints(seaward: Waters["seaward"], [west, south, east, north]: Waters["
         gl_PointSize = vGlow * tall * clamp(1.1 / -at.z, 0.012, 0.04);
       }`,
     fragmentShader: /* glsl */ `
+      uniform float dusk;
       varying float vGlow;
       void main() {
         vec2 q = abs(gl_PointCoord - 0.5) * 2.0;
         float star = max(0.0, 1.0 - sqrt(q.x) - sqrt(q.y)) * 3.0 + max(0.0, 0.35 - length(q)) * 2.0;
-        gl_FragColor = vec4(vec3(min(1.0, star) * vGlow), 1.0);
+        gl_FragColor = vec4(vec3(min(1.0, star) * vGlow) * mix(vec3(1.0), vec3(0.45, 0.6, 0.85), dusk), 1.0);
       }`,
   });
   const points = new THREE.Points(geo, material);

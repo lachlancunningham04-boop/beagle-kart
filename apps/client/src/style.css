@@ -480,6 +480,17 @@ kbd {
   box-shadow: 0 3px 0 #a6afc0;
 }
 
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.picks .small {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
 a.small {
   text-align: center;
   text-decoration: none;
@@ -1254,6 +1265,23 @@ input::placeholder {
 
   .card .tip {
     display: none;
+  }
+
+  .picks {
+    gap: 6px;
+  }
+
+  .picks .small {
+    padding-block: 3px;
+  }
+
+  .keys > :last-child {
+    display: none; /* there is a button for starting again on the race screen */
+  }
+
+  .card[data-keys] {
+    padding-block: 8px;
+    gap: 6px;
   }
 
   .go.mates {

@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import type { Road } from "@beagle/kart";
+import { dimmed } from "./hours";
 import { Batch, PAINT, besideRoad, paintedTexture } from "./kit";
 
 /** Made-up shops: nobody real gets a sign without asking. */
@@ -101,7 +102,7 @@ export function wires(road: Road, spots: number[]): THREE.Group {
   }
   const lines = new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints(points),
-    new THREE.LineBasicMaterial({ color: "#4a5a86" }),
+    dimmed(new THREE.LineBasicMaterial({ color: "#4a5a86" })),
   );
   group.add(poles.mesh(), lines);
   return group;

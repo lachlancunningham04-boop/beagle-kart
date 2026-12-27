@@ -1,4 +1,4 @@
-import { DT, Road, STEP_HZ, dogDrives, lineUp, placings, wrapAngle, type Controls } from "@beagle/kart";
+import { DT, Road, STEP_HZ, dogDrives, lineUp, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
 import type { KartState, RaceState } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 import * as THREE from "three";
@@ -18,6 +18,7 @@ import { lookOf } from "./scene/looks";
 import { buildBay, sunlight, type Scenery } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
 import { Field, type Driver } from "./scene/field";
+import { lighting, nextHours, savedHours, timeOf } from "./scene/hours";
 import { PAINT, toWorld } from "./scene/kit";
 import { loadKit, loadModels } from "./scene/models";
 import { Picture, nextGrain, savedGrain } from "./scene/picture";
@@ -58,11 +59,13 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const look = lookOf(made ?? {});
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(look.haze, 70, 700);
-const picture = new Picture(renderer);
+const picture = new Picture(renderer, look.cold);
 let grain = savedGrain();
-let gold = 0; // how low the sun is, for the last lap
-const light = new THREE.HemisphereLight("#cfe4ff", look.bounce, 1.55);
-const sun = new THREE.DirectionalLight("#ffedc4", 3.7);
+let hours = savedHours();
+let held = false; // for checking the game from a script
+const light = new THREE.HemisphereLight();
+const sun = new THREE.DirectionalLight();
+const daylight = lighting(scene.fog as THREE.Fog, light, sun, look);
 sun.castShadow = true;
 sunlight(road, sun);
 sun.shadow.bias = -0.0008;
@@ -372,9 +375,8 @@ function frame(now: number): void {
     trail.update(Math.min(1, Math.max(0, (until - race.state.tick) / STEP_HZ)), clock, dt);
   });
   scenery.update(clock, chase.camera.position);
-  const late = mode !== "title" && course.laps > 1 && kart.lap >= course.laps;
-  gold += ((late ? 1 : 0) - gold) * Math.min(1, dt * (late ? 0.25 : 4));
-  picture.draw(scene, chase.camera, gold);
+  if (!held) daylight.drift(timeOf(mode === "title" ? 0 : progress(road, kart) / road.raceLength, hours), dt);
+  picture.draw(scene, chase.camera);
 }
 
 function listen(): void {
@@ -408,6 +410,14 @@ function listen(): void {
     grain = nextGrain(grain);
     views.textContent = `Picture: ${grain}`;
     resize();
+  });
+  const clocks = document.querySelector<HTMLElement>("[data-hours]")!;
+  clocks.textContent = `Time: ${hours}`;
+  clocks.addEventListener("click", () => {
+    sound.wake();
+    sound.blip(true);
+    hours = nextHours(hours);
+    clocks.textContent = `Time: ${hours}`;
   });
   const mutes = document.querySelectorAll<HTMLElement>("[data-mute]");
   for (const mute of mutes) {
@@ -539,7 +549,10 @@ Object.assign(window, {
     scene,
     road,
     chase,
-    late: (on: number) => (gold = on),
+    hour: (gold: number, dusk: number) => {
+      held = true;
+      daylight.drift({ gold, dusk }, Infinity);
+    },
     draws: () => ({ ...renderer.info.render }),
   },
 });

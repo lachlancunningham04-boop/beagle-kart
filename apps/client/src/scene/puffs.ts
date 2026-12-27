@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { MOONLIT, hour } from "./hours";
 
 const MAX = 220;
 
@@ -28,7 +29,7 @@ export class Puffs {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { scale: { value: 500 } },
+        uniforms: { scale: { value: 500 }, dusk: hour.dusk },
         vertexShader: /* glsl */ `
           attribute vec4 look;
           attribute float size;
@@ -43,6 +44,7 @@ export class Puffs {
             gl_PointSize = min(160.0, size * scale / max(0.5, -at.z));
           }`,
         fragmentShader: /* glsl */ `
+          uniform float dusk;
           varying vec4 vLook;
           #include <common>
           void main() {
@@ -52,6 +54,9 @@ export class Puffs {
             if (alpha < 0.01) discard;
             float lit = 1.0 - smoothstep(0.35, 1.15, length(gl_PointCoord - vec2(0.36, 0.32)) * 1.7);
             gl_FragColor = vec4(vLook.rgb * mix(0.8, 1.0, lit), alpha);
+            // Smoke goes dark at night. The sparks off a boost don't.
+            float spark = smoothstep(0.3, 0.8, vLook.r - vLook.b);
+            gl_FragColor.rgb *= mix(${MOONLIT}, vec3(1.0), spark);
             #include <colorspace_fragment>
           }`,
       }),

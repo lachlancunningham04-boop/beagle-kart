@@ -9,6 +9,7 @@ import { apartFrom, garden } from "./garden";
 import { ground } from "./ground";
 import { BUILDINGS, SMALL_THINGS, inView } from "./distant";
 import { Batch, PAINT, SUN, besideRoad, seeded, toWorld } from "./kit";
+import { lamps } from "./lamps";
 import { Land, TOWN, away } from "./land";
 import type { Models } from "./models";
 import { planted, type Spot } from "./planted";
@@ -49,9 +50,8 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
   const big = new Batch(11);
   const small = new Batch(13);
   fences(big, road, bay);
-  gateway(big, road, startLine + 1, PAINT.blue);
-  gateway(big, road, corner.park! + 26, PAINT.mustard);
-  gateway(big, road, corner.bakery! - 26, PAINT.red);
+  const gates = [startLine + 1, corner.park! + 26, corner.bakery! - 26];
+  gates.forEach((s, i) => gateway(big, road, s, [PAINT.blue, PAINT.mustard, PAINT.red][i]!));
 
   const layout = new Layout(land, big, small);
   layout.landmarks();
@@ -86,6 +86,8 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
     if (land.free(p.x, p.y, 0.3)) poles.push(s);
   }
   root.add(wires(road, poles));
+  const lit = lamps(road, (x, y, r) => land.free(x, y, r) && apart(x, y, r), (s, side) => (side > 0 && poles.some((p) => Math.abs(p - s) < 2)) || gates.some((g) => Math.abs(g - s) < 3));
+  root.add(lit.root);
   root.add(bunting(road, corner.bakery! - 26), bunting(road, 860), bunting(road, 910));
   root.add(banner(road, startLine + 1, "NELSON BAY"));
 
@@ -109,6 +111,7 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
       bone.update(time);
       blockwise(eye);
       summer.update(time);
+      lit.update();
       growing.update(time, eye, !drawn);
       harbour.visible = !drawn || Math.hypot(eye.x - 20, eye.z + 120) < BOATS;
       drawn = true;
