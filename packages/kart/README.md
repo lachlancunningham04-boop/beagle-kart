@@ -13,9 +13,13 @@ from `src/math.ts`, not `Math`, so every device gets the same digits. Anything c
 - One kart, for prediction: `step(kart, controls, road, tick, hotScents)` returns a new
   kart and the scent lines it lit. Keep a copy of the kart to rewind to it.
 
-A `SimKart` is the protocol's `KartState` plus `scent`, the progress along each scent
-line. A phone needs it to rewind correctly.
+- A whole field, for prediction and the server: `stepRace(road, state, controls)`, which
+  `Race` uses too, so there is only one version of a tick.
+- `dogDrives(road, kart)` steers a kart down the road: the dog that drives when a phone drops out.
 
-Not done yet: loop courses, kart-to-kart bumps, items.
+Karts bump: a sideways nudge and a capped speed loss. A kart's progress along each scent
+line travels in `KartState.scent`, so a phone can rewind correctly.
+
+Not done yet: loop courses, items, the five bot personalities.
 
 `npm run test -w @beagle/kart`

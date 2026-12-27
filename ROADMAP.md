@@ -26,8 +26,8 @@ flowchart LR
 | **1.3 Side by side** | Prediction and correction; road-aware rivals; soft bumps; delay switch | Countdown lights on the server clock; hidden delay panel; scent visuals; floppy ears | Karts agree within 1 m at 100 ms; corrections under 0.3 m |
 | **1.4 Want another go** | Hot scent; bot takes over a closed tab; rematch in 3 s | Sounds; bot badge; 60 fps on a mid-range phone | Everything on the stage 1 checklist |
 
-- [ ] 1.1 First drive
-- [ ] 1.2 First race
+- [x] 1.1 First drive
+- [x] 1.2 First race
 - [ ] 1.3 Side by side
 - [ ] 1.4 Want another go
 - [ ] **Gate 1:** two real people on phones, delay switch at 150 ms, side by side feels

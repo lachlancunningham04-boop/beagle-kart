@@ -3,8 +3,9 @@
 **Owner: both.** The contract between Track A and Track B. Change it in its own small
 pull request, reviewed by the other person, and bump `PROTOCOL_VERSION`.
 
-`src/index.ts` is a **draft for you both to agree**. It covers what a phone sends, what
-the server sends back, and the course file. What it adds to the placeholder, and why:
+`src/index.ts` is at **version 2, waiting on Callum's review**. Version 2 adds what a live
+room needs: joining by code, who is in the room, ready and rematch, and each kart's scent
+progress, so a phone can predict its own boosts. What version 1 added, and why:
 
 | Added | Why |
 |---|---|
@@ -17,12 +18,7 @@ the server sends back, and the course file. What it adds to the placeholder, and
 | `closed`, `laps` | Loops and one-road sprints use the same file |
 | `courseFingerprint()` | One function for the same-road check on both sides |
 
-## Questions for Track A
+## Still open
 
-1. `step(kart, input)` in `packages/kart` has no way to see the road. Suggested shape:
-   `step(kart, input, course, tick)`.
-2. The plan budgets 24 bytes a kart. These fields fit if packed (positions in cm,
-   angles and speed as 16-bit, charge and boost as 8-bit), but not as plain JSON. OK?
-3. `Math.sin`, `Math.cos` and `Math.atan2` can differ in the last digit between browsers.
-   The server's corrections should hide it for live racing; ghosts replayed on another
-   phone in stage 4 may need our own versions. Worth deciding early.
+- The plan budgets 24 bytes a kart. State goes out as plain, unpacked messages for now,
+  which is fine for two to eight mates and needs packing before stage 5.
