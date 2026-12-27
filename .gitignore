@@ -11,3 +11,4 @@ __pycache__/
 *.blend1
 tools/course-builder/cache/
 *.tsbuildinfo
+*.facts.json
