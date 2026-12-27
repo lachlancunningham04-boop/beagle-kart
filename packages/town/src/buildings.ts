@@ -1,6 +1,7 @@
 // Works out what every outline on the map is, stands it back from the road and gives it a front.
 
 import { blocks, type Slab } from "./blocks";
+import { FINISH } from "./environment";
 import { area, away, clamp, holds, inside, middle, round } from "./geo";
 import { Mask } from "./mask";
 import type { Names } from "./names";
@@ -11,12 +12,8 @@ import type { Building, Kind, Outline, Point } from "./types";
 const CLOSE = 32; // metres from the road that need all their small details
 
 const SHOP_WALLS = ["#fff3cf", "#bff0de", "#ffc2cb", "#c4e2ff", "#ffeaa0", "#ffffff", "#ffd3b0"];
-const HOME_WALLS = ["#fff6e2", "#ffffff", "#ffe9b8", "#d3eaff", "#ffdccf", "#d9f5e6", "#f6e3cc"];
-const BRICKS = ["#ffc9a4", "#f7b294", "#ffe0bd"];
 const AWNINGS = ["#f4483f", "#3aa0f2", "#19b8ac", "#ff8b2b", "#ffbf2e", "#f56ba0"];
 const ACCENTS = ["#7cc4ee", "#ffb27a", "#8fe0c8", "#ffc6d0", "#b9c8ea"];
-const TILES = ["#ff8f63", "#e5705a", "#ffdcae", "#8097c4", "#64779f"];
-const TIN = ["#f4f8ff", "#cfdcf0", "#a9bbdb", "#ff8f63", "#8fc7b5"];
 
 /** What the maps call it, where they say. */
 const KINDS: Array<[RegExp, Kind]> = [
@@ -115,6 +112,7 @@ export const cornersOf = ([x, y, w, d]: Slab, turn: number, room = 0): Point[] =
 export function putBuildings(site: Site, names: Names): Building[] {
   const { survey, dice, box, solid, taken } = site;
   const { facts } = survey;
+  const finish = FINISH[survey.environment];
   const zones = (words: RegExp) => {
     const mask = new Mask(box, 2);
     for (const a of facts.areas) if (words.test(a.kind)) mask.fill(a.rings);
@@ -224,8 +222,8 @@ export function putBuildings(site: Site, names: Names): Building[] {
       levels,
       floor: round(floor, 2),
       low: round(feet[0]!, 2),
-      roof: flatRoof ? dice.pick(TIN.slice(0, 3)) : dice.pick(tin ? TIN : TILES),
-      wall: kind === "shop" ? dice.pick(SHOP_WALLS) : kind === "pub" || (kind === "house" && dice.roll() < 0.35) ? dice.pick(BRICKS) : dice.pick(HOME_WALLS),
+      roof: flatRoof ? dice.pick(finish.tin.slice(0, 3)) : dice.pick(tin ? finish.tin : finish.tiles),
+      wall: kind === "shop" ? dice.pick(SHOP_WALLS) : kind === "pub" || (kind === "house" && dice.roll() < 0.35) ? dice.pick(finish.bricks) : dice.pick(finish.homes),
       trim: dice.pick(kind === "flats" ? ACCENTS : AWNINGS),
       seed: Math.floor(dice.roll() * 65536),
       near,

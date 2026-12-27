@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { PAINT, paintedTexture, seeded } from "./kit";
+import { paintedTexture, seeded } from "./kit";
+import { coast, type Look } from "./looks";
 
 const WIDE = 2048;
 const HIGH = 512;
@@ -7,14 +8,14 @@ const SPAN = Math.PI * 0.55; // from straight up to just under the horizon
 const HORIZON = (HIGH * Math.PI) / 2 / SPAN;
 
 /** Deep blue overhead, pale at the sea, with big heaped-up clouds along the horizon. */
-export function sky(): THREE.Mesh {
+export function sky({ sky: [top, high, middle, low], haze }: Pick<Look, "sky" | "haze"> = coast): THREE.Mesh {
   const map = paintedTexture(WIDE, HIGH, (g) => {
     const fade = g.createLinearGradient(0, 0, 0, HORIZON);
-    fade.addColorStop(0, PAINT.skyTop);
-    fade.addColorStop(0.55, "#1f66e4");
-    fade.addColorStop(0.8, PAINT.sky);
-    fade.addColorStop(0.94, "#8dd0ff");
-    fade.addColorStop(1, PAINT.haze);
+    fade.addColorStop(0, top);
+    fade.addColorStop(0.55, high);
+    fade.addColorStop(0.8, middle);
+    fade.addColorStop(0.94, low);
+    fade.addColorStop(1, haze);
     g.fillStyle = fade;
     g.fillRect(0, 0, WIDE, HIGH);
 
@@ -27,10 +28,10 @@ export function sky(): THREE.Mesh {
       heap(g, x, base, r * 2.6, r, random);
     }
 
-    const haze = g.createLinearGradient(0, HORIZON - 60, 0, HORIZON);
-    haze.addColorStop(0, "rgba(196,235,255,0)");
-    haze.addColorStop(1, PAINT.haze);
-    g.fillStyle = haze;
+    const mist = g.createLinearGradient(0, HORIZON - 60, 0, HORIZON);
+    mist.addColorStop(0, `${haze}00`);
+    mist.addColorStop(1, haze);
+    g.fillStyle = mist;
     g.fillRect(0, HORIZON - 60, WIDE, HIGH);
   });
   map.wrapT = THREE.ClampToEdgeWrapping;

@@ -72,10 +72,17 @@ export interface Building {
   fronts: Array<[part: number, side: number, gap: number, signs: number[]]>;
 }
 
-/** What the ground is painted with. The game's shaders look for the greens and the sand. */
+/** What the ground is painted with. The game's shaders look for the greens and the sand. "park" is grass somebody waters. */
 export type Paint =
   | "lawn" | "dry" | "scrub" | "sand" | "water" | "pool" | "pitch"
-  | "slab" | "path" | "kerb" | "lot" | "street" | "line" | "brick";
+  | "slab" | "path" | "kerb" | "lot" | "street" | "line" | "brick"
+  | "park" | "concrete" | "setts" | "dirt";
+
+/** What sort of place it is, which picks its colours and its plants. */
+export type Environment = "coast" | "bush" | "outback" | "desert" | "tropics" | "sunny" | "green" | "snow";
+
+/** What a street is made of. */
+export type Surface = "asphalt" | "concrete" | "setts" | "dirt";
 
 export type Stroke =
   | { paint: Paint; fill: Point[][] } // rings after the first are holes
@@ -92,6 +99,8 @@ export interface TownFile {
   version: 1;
   course: CourseFile;
   where: [lat: number, lon: number];
+  environment?: Environment; // towns from before there were any are all "coast"
+  surfaces?: Array<[from: number, to: number, of: Surface]>; // round the lap, wherever it isn't asphalt
   box: Box; // the part built in detail
   road: number[]; // heights, evenly spaced round the lap
   near: Grid;

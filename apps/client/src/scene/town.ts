@@ -155,13 +155,36 @@ export function bush(batch: Batch, r: number, leaf: string = PAINT.grassDark): v
   batch.add(blob(r * 0.6), leaf, { at: [-r * 0.85, r * 0.3, r * 0.3], skin: "leaf" });
 }
 
-export function tuft(batch: Batch, r: number): void {
+export function tuft(batch: Batch, r: number, [light, dark]: readonly [string, string] = [PAINT.grass, PAINT.grassDark]): void {
   for (let i = 0; i < 4; i++) {
-    batch.add(new THREE.ConeGeometry(0.1, r, 4), i % 2 ? PAINT.grass : PAINT.grassDark, {
+    batch.add(new THREE.ConeGeometry(0.1, r, 4), i % 2 ? light : dark, {
       at: [Math.cos(i * 1.7) * 0.15, r * 0.42, Math.sin(i * 1.7) * 0.15],
       turn: [Math.sin(i * 1.7) * 0.45, 0, -Math.cos(i * 1.7) * 0.45],
     });
   }
+}
+
+/** Long leaves arching out of one spot. */
+export function fern(batch: Batch, r: number, leaf: string): void {
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9;
+    batch.within({ turn: [0, a, 0] }, () => {
+      batch.add(new THREE.ConeGeometry(0.2 * r, 1.1 * r, 4), leaf, { at: [0.36 * r, 0.42 * r, 0], turn: [0, 0, -0.75], scale: [1, 1, 0.45], skin: "leaf" });
+      batch.add(new THREE.ConeGeometry(0.2 * r, 0.7 * r, 4), leaf, { at: [0.98 * r, 0.62 * r, 0], turn: [0, 0, -1.95], scale: [1, 1, 0.45], skin: "leaf" });
+    });
+  }
+}
+
+/** A couple of boulders, one leaning on the other. */
+export function stone(batch: Batch, r: number, rock: string): void {
+  batch.add(new THREE.IcosahedronGeometry(r * 0.6, 1), rock, { at: [0, r * 0.22, 0], scale: [1.2, 0.8, 1], turn: [0.3, 0.4, 0], skin: "rock" });
+  batch.add(new THREE.IcosahedronGeometry(r * 0.34, 1), rock, { at: [r * 0.7, r * 0.12, r * 0.25], scale: [1, 0.8, 1.1], turn: [0, 1, 0.2], skin: "rock" });
+}
+
+/** Snow that somebody shovelled out of the way. */
+export function drift(batch: Batch, r: number): void {
+  batch.add(blob(r), PAINT.white, { at: [0, 0, 0], scale: [1.7, 0.42, 1.1] });
+  batch.add(blob(r * 0.6), "#eef6ff", { at: [r * 1.1, 0, r * 0.3], scale: [1.4, 0.45, 1] });
 }
 
 /** A little clump of daisies and friends. */

@@ -174,10 +174,12 @@ async function land(base: string, flat: Flat): Promise<Area[]> {
     if (type !== 3 || !["water", "land", "land_use", "land_cover"].includes(layer)) return;
     // A tile lists every outside ring together, each with its holes behind it.
     let last: Area | null = null;
+    // Plenty of outback rivers only have water in them after a storm.
+    const kind = layer === "water" && props.is_intermittent ? "land:riverbed" : `${layer}:${props.class ?? props.subtype}`;
     const way = Math.sign(area(rings[0]!));
     for (const ring of rings) {
       if (last && Math.sign(area(ring)) !== way) last.rings.push(ring);
-      else out.push((last = { kind: `${layer}:${props.class ?? props.subtype}`, rings: [ring] }));
+      else out.push((last = { kind, rings: [ring] }));
     }
   });
   return out;
@@ -237,6 +239,6 @@ export async function gather(place: Pick<Found, "name" | "where">, decode: Decod
     areas,
     outlines,
     ...high,
-    credits: ["© OpenStreetMap contributors", "Overture Maps Foundation", "Terrain: Mapterhorn"],
+    credits: ["© OpenStreetMap contributors", "Overture Maps Foundation", "Terrain: Mapterhorn", "Climate: NASA POWER"],
   };
 }

@@ -1,10 +1,15 @@
 import { Road } from "@beagle/kart";
-import { search, type Found, type TownFile } from "@beagle/town";
+import { search, type Environment, type Found, type TownFile } from "@beagle/town";
 import "./maker.css";
 import { roadMap } from "../map";
 import { all, drop, keep } from "../shelf";
-import { drawTown } from "./map";
+import { TREES, drawTown } from "./map";
 import type { Answer, Ask } from "./worker";
+
+/** What to call each sort of place. */
+const PLACES: Record<Environment, string> = {
+  coast: "Coast", bush: "Bush", outback: "Outback", desert: "Desert", tropics: "Tropics", sunny: "Sunny south", green: "Green country", snow: "Snow",
+};
 
 const pick = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -98,8 +103,8 @@ function show(file: TownFile): void {
   drawTown(canvas, file);
   go.disabled = false;
   const homes = file.buildings.length;
-  const trees = ["gum", "gum2", "fig", "pine", "palm"].reduce((n, kind) => n + (file.things[kind]?.length ?? 0), 0);
-  pick("[data-about]").textContent = `${(new Road(file.course).length / 1000).toFixed(1)} km lap, ${homes} buildings, ${trees} trees`;
+  const trees = Object.keys(TREES).reduce((n, kind) => n + (file.things[kind]?.length ?? 0), 0);
+  pick("[data-about]").textContent = `${PLACES[file.environment ?? "coast"]}: ${(new Road(file.course).length / 1000).toFixed(1)} km lap, ${homes} buildings, ${trees} trees`;
 }
 
 worker.onmessage = ({ data }: MessageEvent<Answer>) => {

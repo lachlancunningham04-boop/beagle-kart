@@ -5,8 +5,8 @@ import { cornersOf } from "./buildings";
 import { area, away, inside, lengthOf, middle, round, simplify } from "./geo";
 import type { Shores } from "./shore";
 import { clip, within, type Site } from "./site";
-import { WIDTHS, paved } from "./streets";
-import type { Box, Building, Paint, Point, Stroke, Way } from "./types";
+import { WIDTHS, paved, surfaceOf } from "./streets";
+import type { Box, Building, Paint, Point, Stroke, Surface, Way } from "./types";
 
 export interface Painting {
   cover: Stroke[];
@@ -21,13 +21,18 @@ const COVER: Array<[RegExp, Paint]> = [
   [/^land_use:(farmland|meadow|vineyard|orchard|farmyard)$/, "dry"],
   [/^land:(scrub|heath|grassland)$/, "dry"],
   [/^land:(bare_rock|scree)$/, "slab"],
-  [/^land_use:(residential|park|golf_course|cemetery|grave_yard|recreation_ground|grass|green|garden|playground|school|religious)$/, "lawn"],
-  [/^land:grass$/, "lawn"],
+  [/^land_use:(residential|religious)$/, "lawn"],
+  [/^land_use:(school|park|golf_course|cemetery|grave_yard|recreation_ground|grass|green|garden|playground)$/, "park"],
+  [/^land:grass$/, "park"],
   [/^land:(wood|forest)$/, "scrub"],
   [/^land_use:(retail|commercial|pedestrian)$/, "slab"],
   [/^land_use:(industrial|railway)$/, "lot"],
+  [/^land:riverbed$/, "sand"],
 ];
+const PATCH = 8; // metres of our lap at a time
 const PAVED = /paving|concrete|sett|brick|cobble/;
+
+const STREET: Record<Surface, Paint> = { asphalt: "street", concrete: "concrete", setts: "setts", dirt: "dirt" };
 
 export function paintTown(site: Site, buildings: Building[], shores: Shores): Painting {
   const { survey, box, road, taken, dice } = site;
@@ -80,9 +85,9 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
   }
   for (const w of ways) {
     const { highway = "", surface = "" } = w.tags;
-    if (highway === "pedestrian") line(ground, "brick", w.line, 5);
+    if (highway === "pedestrian") line(ground, surfaceOf(w) === "setts" ? "setts" : "brick", w.line, 5);
     else if (/^(footway|path|cycleway|steps|track|bridleway)$/.test(highway) && w.tags.footway !== "crossing" && w.tags.footway !== "sidewalk") {
-      line(ground, /^(dirt|sand|ground|earth)$/.test(surface) || highway === "track" ? "sand" : "path", w.line, PAVED.test(surface) ? 3 : 2);
+      line(ground, /^(dirt|sand|ground|earth)$/.test(surface) || highway === "track" ? "dirt" : "path", w.line, PAVED.test(surface) ? 3 : 2);
     }
   }
   for (const w of facts.ways) if (w.tags.highway === "pedestrian" && w.tags.area === "yes") fill(ground, "brick", [w.line], 0.4);
@@ -100,7 +105,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
   const lots = facts.ways.filter((w) => w.tags.amenity === "parking" && !/underground|multi-storey/.test(w.tags.parking ?? "") && w.line.length > 3);
   for (const lot of lots) fill(ground, "lot", [lot.line], 0.3);
   for (const w of streets) if (w.tags.highway === "service") line(ground, "lot", w.line, widthOf(w));
-  for (const w of streets) if (w.tags.highway !== "service") line(ground, "street", w.line, widthOf(w));
+  for (const w of streets) if (w.tags.highway !== "service") line(ground, STREET[surfaceOf(w)], w.line, widthOf(w));
   const free = (x: number, y: number) => !site.solid.near(x, y, 2.2) && site.gap(x, y).gap > 5 && streets.every((w) => away(x, y, w.line) > widthOf(w) / 2 + 2.2);
   for (const lot of lots) {
     for (const row of park(lot.line, free)) {
@@ -109,7 +114,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
     }
   }
   for (const w of streets) {
-    if (!/^(primary|secondary|tertiary|residential|unclassified|trunk)$/.test(w.tags.highway!) || lengthOf(w.line) < 40) continue;
+    if (!/^(primary|secondary|tertiary|residential|unclassified|trunk)$/.test(w.tags.highway!) || lengthOf(w.line) < 40 || surfaceOf(w) !== "asphalt") continue;
     // Not where the lap runs over the top of it.
     const clear = w.line.filter((p) => site.gap(...p).gap > 1);
     if (clear.length === w.line.length) line(ground, "line", w.line, 0.22, [2.5, 4]);
@@ -135,7 +140,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
   taken.line(loop, 0.1);
   for (const [x, y, width] of site.lap.course.centreline) taken.disc(x, y, width / 2 + 2.9);
   for (const lot of lots) taken.fill([lot.line]);
-  for (const s of ground) if (s.paint === "path" || s.paint === "brick" || s.paint === "sand" || s.paint === "lot") "line" in s ? taken.line(s.line, s.width + 0.4) : taken.fill(s.fill);
+  for (const s of ground) if (s.paint === "path" || s.paint === "brick" || s.paint === "sand" || s.paint === "dirt" || s.paint === "lot") "line" in s ? taken.line(s.line, s.width + 0.4) : taken.fill(s.fill);
   for (const a of facts.areas) if (/^land_use:(pitch|track|railway)$/.test(a.kind) || /^water:/.test(a.kind)) taken.fill(a.rings);
   return { cover, ground, bays: bays.filter(() => dice.roll() < 0.42) };
 }
@@ -204,4 +209,29 @@ function park(shape: Point[], free: (x: number, y: number) => boolean) {
     v += row % 2 ? 5 : 11; // two rows nose to nose, then a lane
   }
   return rows;
+}
+
+/** What our own lap is made of, wherever that isn't asphalt: the street underneath it decides. */
+export function surfacesOf({ survey, road }: Site): Array<[from: number, to: number, of: Surface]> {
+  const streets = survey.facts.ways.filter((w) => paved(w) && surfaceOf(w) !== "asphalt");
+  const plain = survey.facts.ways.filter((w) => paved(w) && surfaceOf(w) === "asphalt");
+  if (!streets.length) return [];
+  const under = (s: number): Surface => {
+    const { x, y } = road.at(s);
+    let [best, least]: [Surface, number] = ["asphalt", 9];
+    for (const w of [...streets, ...plain]) {
+      const d = away(x, y, w.line);
+      if (d < least - 0.5) [best, least] = [surfaceOf(w), d];
+    }
+    return best;
+  };
+  const out: Array<[number, number, Surface]> = [];
+  for (let s = 0; s < road.length; s += PATCH) {
+    const of = under(s + PATCH / 2);
+    const last = out.at(-1);
+    const to = Math.min(s + PATCH, round(road.length, 2));
+    if (last?.[2] === of && last[1] === s) last[1] = to;
+    else if (of !== "asphalt") out.push([s, to, of]);
+  }
+  return out.filter(([from, to]) => to - from > PATCH * 2); // not just where it crosses one
 }

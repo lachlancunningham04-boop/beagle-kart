@@ -13,6 +13,7 @@ import { canRaceMates } from "./race/link";
 import { LiveRace } from "./race/live";
 import { SoloRace } from "./race/solo";
 import type { RaceSource } from "./race/source";
+import { lookOf } from "./scene/looks";
 import { buildBay, sunlight, type Scenery } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
 import { Field, type Driver } from "./scene/field";
@@ -52,9 +53,10 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
+const look = lookOf(made ?? {});
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(PAINT.haze, 120, 760);
-const light = new THREE.HemisphereLight("#eef6ff", "#f2e4cf", 2.35);
+scene.fog = new THREE.Fog(look.haze, 120, 760);
+const light = new THREE.HemisphereLight("#eef6ff", look.bounce, 2.35);
 const sun = new THREE.DirectionalLight(PAINT.sun, 2.4);
 sun.castShadow = true;
 sunlight(road, sun);

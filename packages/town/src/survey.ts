@@ -2,10 +2,11 @@
 // which laps are any good. One survey does for every lap somebody might pick.
 
 import { clamp, makeGrid, readGrid } from "./geo";
+import { environmentOf } from "./environment";
 import { bestLaps, type Lap, type Sights } from "./lap";
 import { Mask } from "./mask";
 import { everyLap } from "./streets";
-import type { Box, Facts, Grid, Point } from "./types";
+import type { Box, Environment, Facts, Grid, Point } from "./types";
 
 export const EDGE = 1080; // how far the land goes each way, on whole squares of the far grid
 const WHOLE: Box = [-1100, -1100, 1100, 1100];
@@ -19,6 +20,7 @@ export interface Shop {
 
 export interface Survey {
   facts: Facts;
+  environment: Environment;
   shops: Shop[];
   sea: boolean; // whether there is any
   water: Mask; // salt or fresh
@@ -57,7 +59,7 @@ export function survey(facts: Facts, id: string): Survey {
     wet: sea,
     height: land,
   };
-  return { facts, shops, sea, water, seaward: sea ? shoreline(salt) : () => -Infinity, land, laps: bestLaps(everyLap(facts.ways), sights, facts.name, id) };
+  return { facts, environment: environmentOf(facts, sea), shops, sea, water, seaward: sea ? shoreline(salt) : () => -Infinity, land, laps: bestLaps(everyLap(facts.ways), sights, facts.name, id) };
 }
 
 /** The middling height round the edge of something. */

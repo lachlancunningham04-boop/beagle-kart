@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { seeded } from "./kit";
+import type { Look } from "./looks";
 
 const SIZE = 64;
 
@@ -335,7 +336,9 @@ export function glossy(shine: number): THREE.MeshPhongMaterial {
 export function painting(
   picture: HTMLImageElement | HTMLCanvasElement,
   [west, south, east, north]: readonly [number, number, number, number],
+  look?: Look,
 ): THREE.MeshLambertMaterial {
+  const mown = look?.mown ?? 1;
   const map = new THREE.Texture(picture);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -344,29 +347,40 @@ export function painting(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.skins = { value: skins() };
     shader.uniforms.picture = { value: map };
-    shader.uniforms.bush = { value: new THREE.Color("#45b04c") };
+    shader.uniforms.bush = { value: new THREE.Color(look?.edge ?? "#45b04c") };
     shader.vertexShader = `varying vec2 vGround;\n${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
       "#include <begin_vertex>\nvGround = position.xz;",
     );
     const layer = (skin: Skin, metres = skinMetres(skin)) =>
       `texture(skins, vec3(vGround / ${metres.toFixed(1)}, ${skinLayer(skin)}.0)).rgb`;
+    // A town says which of its paints are grass and which are sand. A photo has to be guessed at.
+    const any = (paints: Look["grassy"]) => paints.map((p) => `like(paint, ${vec3(look!.paints[p])})`).reduce((a, b) => `max(${a}, ${b})`, "0.0");
+    const [turf, beach] = look
+      ? [any(look.grassy), any(look.gritty)]
+      : ["smoothstep(0.06, 0.2, paint.g - max(paint.r, paint.b))", "smoothstep(0.12, 0.26, paint.r - paint.b) * (1.0 - turf) * smoothstep(0.6, 0.75, paint.g)"];
     shader.fragmentShader =
-      `uniform sampler2DArray skins;\nuniform sampler2D picture;\nuniform vec3 bush;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace(
+      `float like(vec3 a, vec3 b) { return 1.0 - smoothstep(0.02, 0.07, distance(a, b)); }\nuniform sampler2DArray skins;\nuniform sampler2D picture;\nuniform vec3 bush;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace(
         "#include <color_fragment>",
         `#include <color_fragment>
          vec2 spot = vec2(vGround.x - ${west.toFixed(1)}, -vGround.y - ${south.toFixed(1)}) / vec2(${(east - west).toFixed(1)}, ${(north - south).toFixed(1)});
          // Wobble the edges a little, so lawns end in a hand-drawn line and not in pixels.
          spot += (${layer("cloud", 9)}.rg - 0.5) * 0.0012;
          vec3 paint = texture2D(picture, spot).rgb;
-         float turf = smoothstep(0.06, 0.2, paint.g - max(paint.r, paint.b));
-         float beach = smoothstep(0.12, 0.26, paint.r - paint.b) * (1.0 - turf) * smoothstep(0.6, 0.75, paint.g);
+         float turf = ${turf};
+         float beach = ${beach};
          float stripe = smoothstep(-0.06, 0.06, sin((vGround.x + vGround.y * 0.35) * 0.62));
-         vec3 lawn = ${layer("grass")} * mix(0.9, 1.08, stripe) * (0.86 + ${layer("cloud", 31)}.g * 0.6);
+         vec3 lawn = ${layer("grass")} * mix(${(1 - mown * 0.1).toFixed(3)}, ${(1 + mown * 0.08).toFixed(3)}, stripe) * (0.86 + ${layer("cloud", 31)}.g * 0.6);
          paint *= mix(vec3(1.0), lawn, turf) * mix(vec3(1.0), ${layer("sand")}, beach);
          vec2 edge = min(spot, 1.0 - spot);
-         diffuseColor.rgb = mix(bush * ${layer("meadow")}, paint, smoothstep(0.0, 0.004, min(edge.x, edge.y)));`,
+         diffuseColor.rgb = mix(bush * ${layer(look?.wilds ?? "meadow")}, paint, smoothstep(0.0, 0.004, min(edge.x, edge.y)));`,
       );
   };
   return material;
+}
+
+/** A colour the way a shader writes it. */
+function vec3(paint: string): string {
+  const { r, g, b } = new THREE.Color(paint);
+  return `vec3(${[r, g, b].map((v) => v.toFixed(4)).join(", ")})`;
 }

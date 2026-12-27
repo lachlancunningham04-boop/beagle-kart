@@ -1,6 +1,7 @@
 // Everything that is put down one at a time: trees, cars, beach umbrellas, boats and crowds.
 // Each has its own rule for where it may go, and nothing goes where something already is.
 
+import { GROWS, type Growing } from "./environment";
 import { clamp, holds, round, walk } from "./geo";
 import { Mask } from "./mask";
 import type { Painting } from "./paint";
@@ -13,16 +14,6 @@ const TREES = 1100; // as many as a phone will draw
 const FENCE = 2.6; // clear of the road, and of the crowd behind the fence
 
 type Things = Record<string, Spot[]>;
-
-/** What grows here, the commonest first and most often. */
-function species(lat: number, lon: number): { wild: string[]; street: string[]; beach: string[] } {
-  if (lat > -45 && lat < -10 && lon > 112 && lon < 154) {
-    const palms = lat > -34;
-    return { wild: ["gum", "gum2", "gum", "gum2", "fig"], street: palms ? ["gum2", "fig", "palm"] : ["gum2", "fig", "gum"], beach: palms ? ["palm", "pine"] : ["pine"] };
-  }
-  if (Math.abs(lat) < 33) return { wild: ["fig", "palm", "fig"], street: ["palm", "fig"], beach: ["palm"] };
-  return { wild: ["fig", "fig", "pine"], street: ["fig"], beach: ["pine"] };
-}
 
 export function grow(site: Site, buildings: Building[], painting: Painting, shores: Shores): Things {
   const things: Things = {};
@@ -38,7 +29,7 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   }
   seaside(site, shores, put);
 
-  const kinds = species(...site.survey.facts.where);
+  const kinds = GROWS[site.survey.environment];
   trees(site, kinds, buildings, put);
 
   for (const [i, [x, y, turn]] of painting.bays.entries()) if (holds(site.box, x, y)) put("car", x, y, turn + (dice.roll() < 0.5 ? Math.PI : 0), 1, (i * 7) % 6);
@@ -46,8 +37,8 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   // Flowers, bushes and somewhere to sit, on the grass beside the road.
   const paved = new Mask(site.box, 2);
   for (const s of [...painting.cover, ...painting.ground]) {
-    const hard = /slab|brick|street|kerb|lot|path|sand|water|pool|pitch/.test(s.paint);
-    if ("fill" in s) hard ? paved.fill(s.fill) : s.paint === "lawn" && unfill(paved, s.fill);
+    const hard = /slab|brick|street|kerb|lot|path|sand|water|pool|pitch|concrete|setts|dirt/.test(s.paint);
+    if ("fill" in s) hard ? paved.fill(s.fill) : (s.paint === "lawn" || s.paint === "park") && unfill(paved, s.fill);
     else if (hard && s.paint !== "sand") paved.line(s.line, s.width);
   }
   const verge = (r: number, reach: number, bias: number): Point | null => {
@@ -63,11 +54,12 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   }
   for (let i = 0; i < road.length / 2.4; i++) {
     const p = verge(0.5, 22, 1.6);
-    if (p) put(i % 3 ? "bush" : "tuft", ...p, dice.roll() * 6, i % 3 ? dice.between(0.5, 1.2) : dice.between(0.5, 1));
+    const what = kinds.low[i % kinds.low.length]!;
+    if (p) put(what, ...p, dice.roll() * 6, what === "tuft" ? dice.between(0.5, 1) : dice.between(0.5, 1.2));
   }
   for (let i = 0; i < road.length / 2.8; i++) {
     const p = verge(0.3, 10, 2);
-    if (p) put("flowers", ...p, dice.roll() * 6, 1, i % 5);
+    if (p && i % 20 < kinds.blooms * 20) put("flowers", ...p, dice.roll() * 6, 1, i % 5);
   }
   return things;
 }
@@ -89,7 +81,7 @@ function firstRoom(site: Site, wide: number, deep: number) {
   return null;
 }
 
-function trees(site: Site, kinds: ReturnType<typeof species>, buildings: Building[], put: Put): void {
+function trees(site: Site, kinds: Growing, buildings: Building[], put: Put): void {
   const { survey, box, road, dice, taken } = site;
   const { facts } = survey;
   const spots: Array<{ x: number; y: number; kind: string; scale: number; far: number }> = [];
@@ -104,7 +96,8 @@ function trees(site: Site, kinds: ReturnType<typeof species>, buildings: Buildin
     return true;
   };
 
-  for (const { tags, at } of facts.dots) if (tags.natural === "tree") plant(...at, tags.leaf_type === "needleleaved" ? ["pine"] : kinds.wild, [0.8, 1.2], 0.8);
+  const needles = [kinds.wild.find((k) => k.endsWith("fir")) ?? "pine"];
+  for (const { tags, at } of facts.dots) if (tags.natural === "tree") plant(...at, tags.leaf_type === "needleleaved" ? needles : kinds.wild, [0.8, 1.2], 0.8);
   for (const w of facts.ways) if (w.tags.natural === "tree_row") for (const [x, y] of walk(w.line, 8, 1)) plant(x, y, kinds.street, [0.8, 1.15], 0.8);
 
   const masks = (words: RegExp) => {
@@ -148,9 +141,10 @@ function trees(site: Site, kinds: ReturnType<typeof species>, buildings: Buildin
     }
   }
   every(7, (x, y) => woods.at(x, y), (x, y) => plant(x, y, kinds.wild, [0.8, 1.3], 1));
+  const open = () => kinds.thick === 1 || dice.roll() < kinds.thick; // a dry place is mostly gaps
   every(15, (x, y) => parks.at(x, y), (x, y) => plant(x, y, kinds.wild, [0.8, 1.3]));
-  every(13, (x, y) => homes.at(x, y) && !parks.at(x, y), (x, y) => plant(x, y, kinds.wild, [0.5, 0.95]));
-  every(24, (x, y) => !homes.at(x, y) && !parks.at(x, y) && !woods.at(x, y) && (!bare.at(x, y) || dice.roll() < 0.12), (x, y) => plant(x, y, kinds.wild, [0.6, 1.15]));
+  every(13, (x, y) => homes.at(x, y) && !parks.at(x, y) && open(), (x, y) => plant(x, y, kinds.wild, [0.5, 0.95]));
+  every(24, (x, y) => !homes.at(x, y) && !parks.at(x, y) && !woods.at(x, y) && open() && (!bare.at(x, y) || dice.roll() < 0.12), (x, y) => plant(x, y, kinds.wild, [0.6, 1.15]));
 
   spots.sort((a, b) => a.far - b.far);
   for (const { x, y, kind, scale } of spots.slice(0, TREES)) {

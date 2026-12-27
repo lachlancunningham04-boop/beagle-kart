@@ -17,13 +17,14 @@ export interface Spot {
 }
 
 export function planted(models: Pick<Models, "kit">, spots: Spot[]) {
-  const shapes = [...models.kit.values()].flatMap(({ near, far }) => [near, far]);
+  const used = [...models.kit].filter(([kind]) => spots.some((spot) => spot.kind === kind));
+  const shapes = used.map(([, pair]) => pair).flatMap(({ near, far }) => [near, far]);
   const corners = shapes.reduce((n, geo) => n + geo.getAttribute("position").count, 0);
   const edges = shapes.reduce((n, geo) => n + geo.index!.count, 0);
   const root = new THREE.BatchedMesh(spots.length, corners, edges, painted());
   root.castShadow = root.receiveShadow = true;
   root.sortObjects = false;
-  const ids = new Map([...models.kit].map(([kind, { near, far }]) => [kind, [root.addGeometry(near), root.addGeometry(far)] as const]));
+  const ids = new Map(used.map(([kind, { near, far }]) => [kind, [root.addGeometry(near), root.addGeometry(far)] as const]));
   const all = spots.map(({ kind, frame, tint }) => {
     const [near, far] = ids.get(kind)!;
     const id = root.addInstance(near);

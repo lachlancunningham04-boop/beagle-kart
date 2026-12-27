@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace } from "@beagle/kart";
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
-import { geo, planTown, survey, type Facts, type Grid, type Survey } from "../src/index";
+import { GROWS, environmentOf, geo, planTown, survey, type Facts, type Grid, type Survey } from "../src/index";
 
 /** What the internet said about a real town, saved so the tests don't have to ask it again. */
 function saved(town: string): Facts {
@@ -97,4 +97,39 @@ test("the best lap of Nelson Bay runs beside the water", () => {
   const { laps, seaward } = towns["nelson-bay"]!;
   const beside = laps[0]!.course.centreline.filter(([x, y]) => seaward(x, y) > -90);
   expect(beside.length / laps[0]!.course.centreline.length).toBeGreaterThan(0.2);
+});
+
+describe("environments", () => {
+  const at = (lat: number, lon: number, high = 50, sea = false) => environmentOf({ where: [lat, lon], height: () => high }, sea);
+
+  test("places are what you'd say they are", () => {
+    expect(towns["nelson-bay"]!.environment).toBe("coast");
+    expect(towns["temora"]!.environment).toBe("bush");
+    expect(at(-23.7, 133.88, 577)).toBe("outback"); // Alice Springs
+    expect(at(38.57, -109.55, 1227)).toBe("desert"); // Moab
+    expect(at(-16.48, 145.46, 5, true)).toBe("tropics"); // Port Douglas
+    expect(at(36.75, -3.88, 26, true)).toBe("sunny"); // Nerja
+    expect(at(54.49, -0.61, 20, true)).toBe("green"); // Whitby
+    expect(at(51.18, -115.57, 1388)).toBe("snow"); // Banff
+    expect(at(-36.5, 148.3, 1365)).toBe("snow"); // Thredbo, which is only cold because it's high
+  });
+
+  test("only what grows there gets planted", () => {
+    const town = towns["temora"]!;
+    const file = planTown(town, town.laps[0]!);
+    const { wild, street, beach } = GROWS[file.environment!];
+    const all = new Set(Object.values(GROWS).flatMap((g) => [...g.wild, ...g.street, ...g.beach]));
+    const here = Object.keys(file.things).filter((kind) => all.has(kind));
+    expect(here.length).toBeGreaterThan(2);
+    for (const kind of here) expect([...wild, ...street, ...beach, "pine"]).toContain(kind);
+  });
+
+  test("the lap is made of what the map says the street is", () => {
+    const facts = saved("temora");
+    const dirt = survey({ ...facts, ways: facts.ways.map((w) => ({ ...w, tags: { ...w.tags, surface: "unpaved" } })) }, "temora");
+    expect(dirt.laps.length).toBeGreaterThan(0);
+    const file = planTown(dirt, dirt.laps[0]!);
+    const covered = file.surfaces!.filter(([, , of]) => of === "dirt").reduce((sum, [from, to]) => sum + to - from, 0);
+    expect(covered / dirt.laps[0]!.road.length).toBeGreaterThan(0.9);
+  });
 });

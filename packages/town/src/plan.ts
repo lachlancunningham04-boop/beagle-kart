@@ -6,7 +6,7 @@ import { Dice, makeGrid } from "./geo";
 import { dress, grow, piersOf } from "./growth";
 import type { Lap } from "./lap";
 import { Names } from "./names";
-import { paintTown } from "./paint";
+import { paintTown, surfacesOf } from "./paint";
 import { shores } from "./shore";
 import { Site } from "./site";
 import { EDGE, type Survey } from "./survey";
@@ -23,6 +23,8 @@ export function planTown(survey: Survey, lap: Lap): TownFile {
     version: 1,
     course: lap.course,
     where: survey.facts.where,
+    environment: survey.environment,
+    surfaces: surfacesOf(site),
     box: site.box,
     road: site.heights,
     near: site.near,

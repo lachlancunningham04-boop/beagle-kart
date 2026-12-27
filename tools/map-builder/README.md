@@ -21,6 +21,12 @@ cd tools/map-builder
 - **To change a building**, edit `town.py` and run `build.py`. Landmarks (visitor centre,
   footbridge, shade sails and so on) are made by hand there; everything else is grown from
   its real outline and height.
+- **To change or add a tree for the built towns**, edit `plants.py` and run it. It writes
+  `art/kit/plants.glb.gz` in about 10 s, bringing Nelson Bay's gums and cars along. Say where
+  the tree grows in `packages/town/src/environment.ts`, and what colour the map maker draws
+  it in `apps/client/src/maker/map.ts`.
+- **`climate.py`** makes `packages/town/src/climate.ts`, the squeezed climate map behind the
+  environments. It only needs running again if the rules in it change.
 - **To add a building the data missed**, trace it into `traced.json` in metres (x east,
   y north, from the start of the course) and run all three.
 - Shop names are made up. Keep them that way.
@@ -34,4 +40,6 @@ cd tools/map-builder
   Spatial Services, Creative Commons Attribution. The photo is measured and traced; the
   photo itself isn't in the game or in git.
 
-The first and last ask for a credit, so both are on the title card. Leave them there.
+- Climate: NASA POWER, Creative Commons Attribution 4.0. Credited in towns made in the browser.
+
+The first and last of the Nelson Bay ones ask for a credit, so both are on the title card. Leave them there.

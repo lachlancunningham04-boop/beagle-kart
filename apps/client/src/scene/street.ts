@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Road } from "@beagle/kart";
+import type { Surface, TownFile } from "@beagle/town";
+import { coast, type Look } from "./looks";
 import { rise } from "./relief";
 import { PAINT, brush, paintedTexture, ribbon, seeded, toWorld, type Batch } from "./kit";
 
@@ -11,49 +13,113 @@ export const halfWidth = (road: Road) => (s: number) => road.at(s).width / 2;
 /** Whether there is water just over the fence: 1 is the left hand side and -1 the right. */
 export type Bay = (s: number, side: 1 | -1) => boolean;
 
+/** One tile of road, 12 m long: on asphalt that is a 3 m dash and a 9 m gap. */
+function surface(of: Surface, { tar, paints }: Look): THREE.Texture {
+  const [WIDE, HIGH] = [256, 512];
+  return paintedTexture(WIDE, HIGH, (g) => {
+    const random = seeded(19);
+    const specks = (count: number, light: string, dark: string) => {
+      for (let i = 0; i < count; i++) {
+        g.fillStyle = i % 2 ? light : dark;
+        g.fillRect(random() * WIDE, random() * HIGH, 1.6, 1.6);
+      }
+    };
+    const wear = (paint: string) => {
+      g.fillStyle = paint;
+      for (const x of [59, 98, 150, 189]) g.fillRect(x, 0, 11, HIGH); // tyres
+    };
+    /** Whatever is on the ground next to the road, blown over the edges of it. */
+    const dusty = (paint: string) => {
+      for (let i = 0; i < 260; i++) {
+        const out = random() ** 2 * 46;
+        g.fillStyle = `${paint}${out < 12 ? "66" : "2b"}`;
+        const [x, y, r] = [i % 2 ? out : WIDE - out, random() * HIGH, 4 + random() * 12];
+        for (const wrap of [-HIGH, 0, HIGH]) {
+          g.beginPath();
+          g.ellipse(x, y + wrap, r * 0.5, r * 1.6, 0, 0, 7);
+          g.fill();
+        }
+      }
+    };
+    const edges = () => {
+      g.fillRect(8, 0, 5, HIGH);
+      g.fillRect(243, 0, 5, HIGH);
+    };
+    if (of === "setts") {
+      // Rows of little stones, every other row half a stone along.
+      g.fillStyle = shaded(paints.setts, -0.22);
+      g.fillRect(0, 0, WIDE, HIGH);
+      for (let row = 0; row < 32; row++) {
+        for (let i = -1; i < 11; i++) {
+          g.fillStyle = shaded(paints.setts, (random() - 0.5) * 0.2);
+          g.beginPath();
+          g.roundRect(((i + (row % 2) / 2) * WIDE) / 10 + 1.5, row * 16 + 1.5, WIDE / 10 - 3, 13, 4);
+          g.fill();
+        }
+      }
+      wear("rgba(70,70,90,.07)");
+      return;
+    }
+    if (of === "dirt") {
+      g.fillStyle = paints.dirt;
+      g.fillRect(0, 0, WIDE, HIGH);
+      brush(g, WIDE, HIGH, 240, [0.1, -0.08, 0.16, -0.13].map((by) => shaded(paints.dirt, by)), 0.22, 3);
+      specks(1100, "rgba(255,255,255,.3)", "rgba(90,50,20,.24)");
+      wear(`${shaded(paints.dirt, -0.2)}66`);
+      return;
+    }
+    const base = of === "concrete" ? paints.concrete : tar.base;
+    g.fillStyle = base;
+    g.fillRect(0, 0, WIDE, HIGH);
+    brush(g, WIDE, HIGH, 240, of === "concrete" ? [0.05, -0.04, 0.08, -0.06].map((by) => shaded(base, by)) : tar.dabs, 0.2, 3);
+    specks(900, "rgba(255,255,255,.22)", "rgba(60,70,100,.2)");
+    wear("rgba(80,90,120,.1)");
+    if (of === "concrete") {
+      g.fillStyle = shaded(base, -0.24); // it is poured a slab at a time
+      for (const y of [0, 171, 341]) g.fillRect(0, y, WIDE, 3);
+      g.fillRect(127, 0, 2, HIGH);
+    } else {
+      g.fillStyle = PAINT.line;
+      g.beginPath();
+      g.roundRect(124, 2, 8, 124, 4);
+      g.fill();
+    }
+    g.fillStyle = PAINT.line;
+    edges();
+    if (tar.dust) dusty(tar.dust);
+  });
+}
+
+/** A colour made lighter, or darker below 0. */
+function shaded(paint: string, by: number): string {
+  return `#${new THREE.Color(paint).lerp(new THREE.Color(by > 0 ? "#ffffff" : "#40343c"), Math.abs(by)).getHexString()}`;
+}
+
 /** The road, its kerbs and its verges. */
-export function tarmac(road: Road, corners: number[], bay: Bay): THREE.Mesh[] {
+export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coast, patches: TownFile["surfaces"] = []): THREE.Mesh[] {
   const half = halfWidth(road);
   const end = road.length;
   const whole = (metres: number) => end / Math.round(end / metres); // so nothing jumps at the join
-  // One tile is 12 m of road: a 3 m dash and a 9 m gap.
-  const map = paintedTexture(256, 512, (g) => {
-    g.fillStyle = PAINT.asphalt;
-    g.fillRect(0, 0, 256, 512);
-    brush(g, 256, 512, 240, ["#99a3b8", "#838da4", "#a3acc0", "#7f89a0"], 0.2, 3);
-    const random = seeded(19);
-    for (let i = 0; i < 900; i++) {
-      g.fillStyle = i % 2 ? "rgba(255,255,255,.22)" : "rgba(60,70,100,.2)";
-      g.fillRect(random() * 256, random() * 512, 1.6, 1.6);
-    }
-    g.fillStyle = "rgba(80,90,120,.1)";
-    for (const x of [59, 98, 150, 189]) g.fillRect(x, 0, 11, 512); // tyre wear
-    g.fillStyle = PAINT.line;
-    g.beginPath();
-    g.roundRect(124, 2, 8, 124, 4);
-    g.fill();
-    g.fillRect(8, 0, 5, 512);
-    g.fillRect(243, 0, 5, 512);
-  });
   const receive = (geo: THREE.BufferGeometry, material: THREE.Material) => {
     const mesh = new THREE.Mesh(geo, material);
     mesh.receiveShadow = true;
     return mesh;
   };
-  const out: THREE.Mesh[] = [
-    receive(
-      ribbon(road, 0, end, (s) => ({ lateral: half(s), up: 0 }), (s) => ({ lateral: -half(s), up: 0 }), whole(12)),
-      new THREE.MeshLambertMaterial({ map }),
-    ),
-  ];
+  const lying = (s: number): Surface => patches.find(([from, to]) => s >= from && s < to)?.[2] ?? "asphalt";
+  const lengths = new Map<Surface, THREE.BufferGeometry[]>();
+  for (const [a, b, of] of stretches(end, lying)) {
+    const piece = ribbon(road, a, b, (s) => ({ lateral: half(s), up: 0 }), (s) => ({ lateral: -half(s), up: 0 }), whole(12));
+    lengths.set(of, [...(lengths.get(of) ?? []), piece]);
+  }
+  const out = [...lengths].map(([of, pieces]) => receive(mergeGeometries(pieces), new THREE.MeshLambertMaterial({ map: surface(of, look) })));
   // Verge between kerb and barrier: pavers in town, boardwalk along the bay.
   const pavers = new THREE.MeshLambertMaterial({
     map: paintedTexture(64, 128, (g) => {
       for (let j = 0; j < 4; j++) {
         for (let i = 0; i < 2; i++) {
-          g.fillStyle = "#f7e6e4";
+          g.fillStyle = look.verge[0];
           g.fillRect(i * 32, j * 32, 32, 32);
-          g.fillStyle = (i + j) % 2 ? "#ffb3b9" : "#b9f0da";
+          g.fillStyle = look.verge[(i + j) % 2 ? 1 : 2]!;
           g.beginPath();
           g.roundRect(i * 32 + 1.5, j * 32 + 1.5, 29, 29, 5);
           g.fill();
@@ -76,7 +142,7 @@ export function tarmac(road: Road, corners: number[], bay: Bay): THREE.Mesh[] {
       }
     }),
   });
-  const plain = new THREE.MeshLambertMaterial({ color: "#eef1f8" });
+  const plain = new THREE.MeshLambertMaterial({ color: look.kerb });
   const stripes = new THREE.MeshLambertMaterial({
     map: paintedTexture(8, 64, (g) => {
       g.fillStyle = PAINT.red;
@@ -106,8 +172,8 @@ export function tarmac(road: Road, corners: number[], bay: Bay): THREE.Mesh[] {
 }
 
 /** Cuts the lap into runs where `test` gives the same answer. */
-function stretches(end: number, test: (s: number) => boolean): Array<[number, number, boolean]> {
-  const out: Array<[number, number, boolean]> = [];
+function stretches<T>(end: number, test: (s: number) => T): Array<[number, number, T]> {
+  const out: Array<[number, number, T]> = [];
   let from = 0;
   for (let s = 1; s <= end; s++) {
     const now = test(s - 1);

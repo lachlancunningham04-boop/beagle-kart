@@ -3,7 +3,7 @@
 
 import { area, lengthOf, walk } from "./geo";
 import { Mask } from "./mask";
-import type { Point, Way } from "./types";
+import type { Point, Surface, Way } from "./types";
 
 const DRIVEN = new Set(["primary", "secondary", "tertiary", "unclassified", "residential", "living_street"]);
 const SHORTEST = 850;
@@ -16,6 +16,14 @@ export const WIDTHS: Record<string, number> = {
 
 /** Anything with tarmac on it that shows from above. */
 export const paved = ({ tags }: Way) => tags.highway! in WIDTHS && !/yes|building_passage/.test(tags.tunnel ?? "") && tags.area !== "yes";
+
+/** What the map says a street is made of. Most of them don't say, and most of those are asphalt. */
+export function surfaceOf({ tags: { surface = "" } }: Way): Surface {
+  if (/^concrete/.test(surface)) return "concrete";
+  if (/cobble|^sett|^paving_stones|^brick/.test(surface)) return "setts";
+  if (/^(unpaved|dirt|earth|ground|sand|mud|clay|gravel|fine_gravel|compacted|pebblestone)$/.test(surface)) return "dirt";
+  return "asphalt";
+}
 
 /** Whether a kart could race along it. A back lane will do, but not somebody's driveway. */
 const driven = (way: Way) => {
