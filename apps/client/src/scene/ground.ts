@@ -1,7 +1,7 @@
 import * as THREE from "three";
+import { place, type Grid } from "../courses";
 import type { Land } from "./land";
-import { PAINT } from "./kit";
-import { lawnAndSand } from "./skins";
+import { painting } from "./skins";
 
 /** Grid lines that are close together in the middle and spread out towards the haze. */
 export function gridLines(from: number, near: number, far: number, to: number, fine: number, coarse: number): number[] {
@@ -25,77 +25,59 @@ export function gridIndex(across: number, up: number, keep: (corners: number[]) 
   return index;
 }
 
-export function ground(land: Land): THREE.Mesh {
-  const xs = gridLines(-700, -180, 460, 900, 5, 26);
-  const ys = gridLines(-600, -240, 340, 640, 5, 26);
-  const positions: number[] = [];
-  const colours: number[] = [];
-  const grassy: number[] = [];
-  const outs: number[] = [];
-  const sand = new THREE.Color(PAINT.sand);
-  const wet = new THREE.Color(PAINT.wetSand);
-  const mix = new THREE.Color();
-  for (const y of ys) {
-    for (const x of xs) {
-      const out = land.seaward(x, y);
-      outs.push(out);
-      positions.push(x, out > 40 ? -4 : land.height(x, y, out), -y);
-      mix.copy(sand).lerp(wet, THREE.MathUtils.smoothstep(out, 16, 21));
-      colours.push(mix.r, mix.g, mix.b);
-      grassy.push(THREE.MathUtils.clamp((21.5 - land.beach(x) - out) / 9 + 0.5, 0, 1));
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-  geo.setAttribute("grassy", new THREE.Float32BufferAttribute(grassy, 1));
-  geo.setIndex(gridIndex(xs.length, ys.length, (corners) => corners.some((c) => outs[c]! < 30)));
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, lawnAndSand(PAINT.grass));
-  mesh.receiveShadow = true;
-  return mesh;
-}
+const PIECE = 20; // squares along each side of one mesh, so the camera can skip what is behind it
 
-/** The other streets in town, as plain grey strips lying on the ground. */
-export function streets(land: Land): THREE.Mesh {
-  const positions: number[] = [];
-  const index: number[] = [];
-  for (const { width, line } of land.around.streets) {
-    let last = false;
-    for (let i = 1; i < line.length; i++) {
-      const [ax, ay] = line[i - 1]!;
-      const [bx, by] = line[i]!;
-      const length = Math.hypot(bx - ax, by - ay);
-      const pieces = Math.max(1, Math.ceil(length / 2.5));
-      const [nx, ny] = [(-(by - ay) / length) * (width / 2), ((bx - ax) / length) * (width / 2)];
-      for (let k = i === 1 ? 0 : 1; k <= pieces; k++) {
-        const x = ax + ((bx - ax) * k) / pieces;
-        const y = ay + ((by - ay) * k) / pieces;
-        const clear = [0, 1, -1].every((side) => {
-          const spot = land.road.locate(x + nx * side, y + ny * side);
-          const out = Math.abs(spot.lateral);
-          return out < 260 && out > land.road.at(spot.s).width / 2 + 2.4;
+/** The real lie of the land: a fine grid round the course, a coarse one out to the hills. */
+export function ground(land: Land): THREE.Group {
+  const root = new THREE.Group();
+  const material = painting(land.picture);
+  const { near, far } = place;
+  const right = near.x + (near.across - 1) * near.cell;
+  const top = near.y + (near.up.length / near.across - 1) * near.cell;
+  const covered = (x: number, y: number) => x >= near.x && x <= right && y >= near.y && y <= top;
+
+  const lay = (grid: Grid, keep: (x: number, y: number) => boolean) => {
+    const { across, cell, up } = grid;
+    const down = up.length / across;
+    const normals = slopes(grid);
+    for (let row = 0; row < down - 1; row += PIECE) {
+      for (let column = 0; column < across - 1; column += PIECE) {
+        const wide = Math.min(PIECE + 1, across - column);
+        const high = Math.min(PIECE + 1, down - row);
+        const cells = Array.from({ length: wide * high }, (_, k) => (row + Math.floor(k / wide)) * across + column + (k % wide));
+        const index = gridIndex(wide, high, (corners) => {
+          const [first] = corners as [number];
+          const x = grid.x + (column + (first % wide)) * cell;
+          const y = grid.y + (row + Math.floor(first / wide)) * cell;
+          return keep(x, y) && corners.some((c) => up[cells[c]!]! > -170); // the sea hides the rest
         });
-        if (clear) {
-          for (const side of [1, -1]) {
-            const [px, py] = [x + nx * side, y + ny * side];
-            positions.push(px, land.height(px, py) + 0.1, -py);
-          }
-          const n = positions.length / 3;
-          if (last) index.push(n - 4, n - 3, n - 2, n - 3, n - 1, n - 2);
-        }
-        last = clear;
+        if (!index.length) continue;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute(
+          "position",
+          new THREE.Float32BufferAttribute(
+            cells.flatMap((c) => [grid.x + (c % across) * cell, up[c]! / 100, -(grid.y + Math.floor(c / across) * cell)]),
+            3,
+          ),
+        );
+        geo.setAttribute("normal", new THREE.Float32BufferAttribute(cells.flatMap((c) => normals.slice(c * 3, c * 3 + 3)), 3));
+        geo.setIndex(index);
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.receiveShadow = true;
+        root.add(mesh);
       }
     }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshLambertMaterial({ color: "#9aa4b8", polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-  );
-  mesh.receiveShadow = true;
-  return mesh;
+  };
+  lay(near, () => true);
+  lay(far, (x, y) => !covered(x + far.cell / 2, y + far.cell / 2));
+  return root;
+}
+
+function slopes({ across, cell, up }: Grid): number[] {
+  const down = up.length / across;
+  const at = (i: number, j: number) => up[Math.min(down - 1, Math.max(0, j)) * across + Math.min(across - 1, Math.max(0, i))]! / 100;
+  return up.flatMap((_, k) => {
+    const [i, j] = [k % across, Math.floor(k / across)];
+    return new THREE.Vector3(at(i - 1, j) - at(i + 1, j), 2 * cell, at(i, j + 1) - at(i, j - 1)).normalize().toArray();
+  });
 }

@@ -20,8 +20,8 @@ WIDE, HIGH = TOWN[2] - TOWN[0], TOWN[3] - TOWN[1]
 OUT = HERE.parent.parent / "art" / "nelson-bay"
 
 LAWN, SHADE, SCRUB = "#62cf45", "#3f9f43", "#a5cf63"
-SAND, PATH, KERB, SLAB = "#ffe9b4", "#f1e4d6", "#e9ecf4", "#d5dae6"
-ASPHALT, LOT, LINE, BRICK, BRICK2 = "#929cb3", "#a4aec4", "#ffffff", "#f0a488", "#f8bea2"
+SAND, PATH, KERB, SLAB = "#ffe9b4", "#f1e4d6", "#e9ecf4", "#dcdee6"
+ASPHALT, LOT, LINE, BRICK, BRICK2 = "#929cb3", "#a4aec4", "#ffffff", "#f2b7a2", "#f7cbb8"
 POOL, TURF = "#46c8ee", "#7fdc4f"
 
 WIDTHS = {"primary": 9, "secondary": 8.5, "tertiary": 8, "residential": 7, "unclassified": 7, "living_street": 6.5, "service": 4.6}
@@ -50,17 +50,19 @@ def unmapped() -> Image.Image:
     soft = np.stack([ndimage.median_filter(photo[..., c], 5) for c in range(3)], -1)
     light, tint = soft.mean(-1), soft.max(-1) - soft.min(-1)
     leaves = np.array(Image.open(RAW / "canopy.png").resize(size, Image.NEAREST)) > 0
-    hard = (tint < 0.075) & (light > 0.42)
+    # Dry grass is nearly as grey as concrete, but always a little short of blue.
+    hard = (tint < 0.075) & (light > 0.42) & (soft[..., 1] - soft[..., 2] < 0.045)
     hard = ndimage.binary_opening(ndimage.binary_closing(hard, iterations=1), iterations=3)
     dry = (light > 0.56) & (tint >= 0.075)
     dry = ndimage.gaussian_filter(dry.astype(float), 5) > 0.5
     under = ndimage.gaussian_filter(leaves.astype(float), 3) > 0.45
     kind = np.zeros(light.shape, "uint8")
     kind[dry], kind[under], kind[hard & ~under] = 1, 2, 3
-    paints = np.array([[int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in (LAWN, SCRUB, SHADE, SLAB)], "uint8")
+    kind[hard & ~under & (ndimage.gaussian_filter(light, 4) < 0.66)] = 4
+    paints = np.array([[int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in (LAWN, SCRUB, SHADE, SLAB, LOT)], "uint8")
     # Bigger first and blurred class by class, so the edges are curves and not steps.
     full = (WIDE * BIG, HIGH * BIG)
-    votes = [np.array(Image.fromarray(((ndimage.gaussian_filter((kind == k).astype(float), 1.3)) * 255).astype("uint8")).resize(full, Image.BICUBIC)) for k in range(4)]
+    votes = [np.array(Image.fromarray(((ndimage.gaussian_filter((kind == k).astype(float), 1.3)) * 255).astype("uint8")).resize(full, Image.BICUBIC)) for k in range(5)]
     return Image.fromarray(paints[np.argmax(votes, 0)])
 
 

@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Road } from "@beagle/kart";
+import { rise } from "./relief";
 import { PAINT, brush, paintedTexture, ribbon, seeded, toWorld, type Batch } from "./kit";
 
 export const halfWidth = (road: Road) => (s: number) => road.at(s).width / 2;
@@ -94,6 +95,7 @@ export function tarmac(road: Road, corners: number[], bay: (s: number) => boolea
     }
     for (const [a, b, wet] of stretches(end, (s) => side > 0 && bay(s))) {
       strips.get(wet ? boards : pavers)!.push(strip(a, b, [0.5, 0.02], [2.6, 0.02], 3.2, 1.5));
+      strips.get(wet ? boards : plain)!.push(strip(a, b, [2.6, 0.02], [2.75, -0.8], 3.2, 1.5)); // down to the ground
     }
   }
   for (const [material, parts] of strips) out.push(receive(mergeGeometries(parts), material));
@@ -162,22 +164,23 @@ export function fences(batch: Batch, road: Road, bay: (s: number) => boolean): v
     const post = (i: number) => {
       const s = (i / count) * road.length;
       const p = road.beside(s, side * (half(s) + 1.3));
-      return toWorld(p.x, p.y);
+      return toWorld(p.x, p.y, rise(s));
     };
     for (let i = 0; i < count; i++) {
       const a = post(i);
       const b = post(i + 1);
       const middle = a.clone().add(b).multiplyScalar(0.5);
       const turn = Math.atan2(-(b.z - a.z), b.x - a.x);
+      const tilt = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
       const white = side > 0 && bay((i / count) * road.length);
-      batch.add(new THREE.CylinderGeometry(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, 0.45, a.z] });
-      batch.add(new THREE.SphereGeometry(0.22, 7, 4), white ? PAINT.blue : PAINT.mustard, { at: [a.x, 1.02, a.z] });
+      batch.add(new THREE.CylinderGeometry(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, a.y + 0.45, a.z] });
+      batch.add(new THREE.SphereGeometry(0.22, 7, 4), white ? PAINT.blue : PAINT.mustard, { at: [a.x, a.y + 1.02, a.z] });
       for (const y of white ? [0.36, 0.76] : [0.4, 0.78]) {
         const r = white ? 0.09 : 0.14;
         const rail = new THREE.CylinderGeometry(r, r, a.distanceTo(b) + 0.05, 4, 1, true).rotateZ(Math.PI / 2);
         batch.add(rail, white ? PAINT.white : PAINT.timber, {
-          at: [middle.x, y, middle.z],
-          turn: [0, turn, 0],
+          at: [middle.x, middle.y + y, middle.z],
+          turn: [0, turn, tilt],
           skin: white ? "plain" : "plank",
         });
       }
@@ -189,9 +192,9 @@ export function gateway(batch: Batch, road: Road, s: number, paint: string): voi
   const half = halfWidth(road);
   for (const side of [1, -1]) {
     const p = road.beside(s, side * (half(s) + 1.8));
-    const at = toWorld(p.x, p.y, 3.2);
+    const at = toWorld(p.x, p.y, rise(s) + 3.2);
     batch.add(new THREE.CylinderGeometry(0.24, 0.3, 6.8, 12), PAINT.white, { at: [at.x, at.y, at.z] });
-    batch.add(new THREE.SphereGeometry(0.5, 14, 10), paint, { at: [at.x, 6.8, at.z] });
+    batch.add(new THREE.SphereGeometry(0.5, 14, 10), paint, { at: [at.x, at.y + 3.6, at.z] });
   }
 }
 
@@ -204,7 +207,7 @@ export function bunting(road: Road, s: number): THREE.Mesh {
     for (let i = 0; i < 18; i++) {
       const t = (i + 0.5) / 18;
       const p = road.beside(s + row, reach * (1 - 2 * t));
-      const up = 6.2 - 4 * t * (1 - t) * drop;
+      const up = rise(s + row) + 6.2 - 4 * t * (1 - t) * drop;
       const along = (reach / 18) * 0.8;
       const a = road.beside(s + row, reach * (1 - 2 * t) + along);
       const b = road.beside(s + row, reach * (1 - 2 * t) - along);
@@ -245,7 +248,7 @@ export function banner(road: Road, s: number, text: string): THREE.Mesh {
     g.fillText(text, 512, 68, 420);
   });
   const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }));
-  mesh.position.copy(toWorld(frame.x, frame.y, 5.5));
+  mesh.position.copy(toWorld(frame.x, frame.y, rise(s) + 5.5));
   mesh.rotation.y = frame.heading - Math.PI / 2; // reads the right way to a driver arriving
   mesh.castShadow = true;
   return mesh;

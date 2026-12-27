@@ -75,7 +75,7 @@ export function gulls(x: number, y: number) {
         const r = 7 + i * 3.5;
         matrix
           .makeRotationFromEuler(new THREE.Euler(0.3, a + Math.PI / 2, 0, "YXZ"))
-          .setPosition(x + Math.cos(a) * r, 7 + i * 1.3 + Math.sin(time + i) * 0.5, -y - Math.sin(a) * r);
+          .setPosition(x + Math.cos(a) * r, 10 + i * 1.3 + Math.sin(time + i) * 0.5, -y - Math.sin(a) * r);
         mesh.setMatrixAt(i, matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -90,7 +90,7 @@ export function blimp(x: number, y: number) {
   return {
     mesh,
     update(time: number) {
-      mesh.position.set(x + Math.sin(time * 0.05) * 22, 33 + Math.sin(time * 0.5) * 1.2, -y);
+      mesh.position.set(x + Math.sin(time * 0.05) * 22, 38 + Math.sin(time * 0.5) * 1.2, -y);
       mesh.rotation.set(0, 0.9 + Math.sin(time * 0.11) * 0.3, Math.sin(time * 0.6) * 0.04);
     },
   };

@@ -2,6 +2,7 @@ import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
 import { wrapAngle } from "@beagle/kart";
 import { toWorld } from "./kit";
+import { under } from "./relief";
 
 /** Rides behind the kart, a beat late into corners, and stretches out on a boost. */
 export class ChaseCamera {
@@ -34,8 +35,14 @@ export class ChaseCamera {
     const tall = this.camera.aspect < 1;
     const back = (tall ? 7.4 : 6.1) + (this.calm ? 0 : this.stretch * 0.7);
     const up = tall ? 4 : 3.35;
-    const eye = toWorld(kart.x - Math.cos(this.heading) * back, kart.y - Math.sin(this.heading) * back, up);
-    const aim = toWorld(kart.x + Math.cos(this.heading) * 5, kart.y + Math.sin(this.heading) * 5, tall ? 1.5 : 1.35);
+    /** A spot along the way we are looking, `lift` above the road there, so crests and dips show. */
+    const spot = (along: number, lift: number) => {
+      const x = kart.x + Math.cos(this.heading!) * along;
+      const y = kart.y + Math.sin(this.heading!) * along;
+      return toWorld(x, y, under(x, y, kart.s) + lift);
+    };
+    const eye = spot(-back, up);
+    const aim = spot(5, tall ? 1.5 : 1.35);
     if (!this.calm) {
       eye.y += Math.sin(time * 61) * this.shake * 0.11;
       eye.x += Math.sin(time * 47) * this.shake * 0.09;
@@ -53,9 +60,10 @@ export class ChaseCamera {
     const away = (tall ? 7.6 : 7) + (mate ? 3 : 0);
     const x = mate ? (kart.x + mate.x) / 2 : kart.x;
     const y = mate ? (kart.y + mate.y) / 2 : kart.y;
-    const centre = toWorld(x, y, tall ? 2.35 : 2.15);
+    const floor = under(kart.x, kart.y, kart.s);
+    const centre = toWorld(x, y, floor + (tall ? 2.35 : 2.15));
     this.camera.position.copy(
-      toWorld(x + Math.cos(angle) * away, y + Math.sin(angle) * away, 3),
+      toWorld(x + Math.cos(angle) * away, y + Math.sin(angle) * away, floor + 3),
     );
     this.camera.lookAt(centre);
     const { innerWidth: w, innerHeight: h } = window;

@@ -1,0 +1,46 @@
+// The things there are hundreds of: trees and parked cars. Each lot goes to the graphics card
+// in one go, with the good model for whatever is close and a plain one for the rest.
+
+import * as THREE from "three";
+import type { Models } from "./models";
+import { painted } from "./skins";
+
+const CLOSE = 48; // metres away that the good model takes over
+const GONE = 520;
+
+export interface Spot {
+  kind: string;
+  frame: THREE.Matrix4;
+  tint: THREE.Color;
+}
+
+export function planted(models: Models, spots: Spot[]) {
+  const shapes = [...models.kit.values()].flatMap(({ near, far }) => [near, far]);
+  const corners = shapes.reduce((n, geo) => n + geo.getAttribute("position").count, 0);
+  const edges = shapes.reduce((n, geo) => n + geo.index!.count, 0);
+  const root = new THREE.BatchedMesh(spots.length, corners, edges, painted());
+  root.castShadow = root.receiveShadow = true;
+  root.sortObjects = false;
+  const ids = new Map([...models.kit].map(([kind, { near, far }]) => [kind, [root.addGeometry(near), root.addGeometry(far)] as const]));
+  const all = spots.map(({ kind, frame, tint }) => {
+    const [near, far] = ids.get(kind)!;
+    const id = root.addInstance(near);
+    root.setMatrixAt(id, frame);
+    root.setColorAt(id, tint);
+    return { id, near, far, close: true, shown: true, at: new THREE.Vector3().setFromMatrixPosition(frame) };
+  });
+  return {
+    root,
+    /** `everything` is for the one frame when the shadows are drawn. */
+    update(eye: THREE.Vector3, everything: boolean) {
+      for (const one of all) {
+        const away = one.at.distanceTo(eye);
+        const shown = everything || away < GONE;
+        // A little slack, so nothing flickers between the two on the line.
+        const close = everything || away < CLOSE + (one.close ? 4 : 0);
+        if (shown !== one.shown) root.setVisibleAt(one.id, (one.shown = shown));
+        if (close !== one.close) root.setGeometryIdAt(one.id, (one.close = close) ? one.near : one.far);
+      }
+    },
+  };
+}

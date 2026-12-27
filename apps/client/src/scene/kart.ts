@@ -8,6 +8,7 @@ import { wrapAngle } from "@beagle/kart";
 import { Ear } from "./ears";
 import { Batch, PAINT, paintedTexture, toWorld } from "./kit";
 import type { Livery } from "./livery";
+import { climb, under } from "./relief";
 import { glossy } from "./skins";
 
 const WHITE = "#ffffff";
@@ -161,8 +162,9 @@ export class KartModel {
 
   /** `kart` is already blended between ticks. A rival's steering is null: we work it out. */
   update(kart: KartState, steering: number | null, time: number, dt: number): void {
-    this.root.position.copy(toWorld(kart.x, kart.y));
-    this.root.rotation.y = kart.heading + kart.slip;
+    const facing = kart.heading + kart.slip;
+    this.root.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s)));
+    this.root.rotation.set(0, facing, climb(kart.x, kart.y, facing, kart.s));
     if (dt <= 0) return;
 
     const ease = (rate: number) => 1 - Math.exp(-rate * dt);

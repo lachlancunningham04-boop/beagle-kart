@@ -361,9 +361,15 @@ def footbridge(heap):
             heap.pipe((end * length * 0.465, side, low), (end * length * 0.465, side, 0), 0.32, 0.26, WHITE, sides=8)
         # Stairs down, folded back along the footpath.
         steps = 12
+        away = 1 if end > 0 else -1
+        for side in (-1, 1):
+            x = end * (length / 2 - 1.1) + side * 1.05
+            heap.pipe((x, away * 1.2, -0.1), (x, away * (1.9 + steps * 0.5), low + 0.3), 0.15, 0.15, WHITE, sides=6)
+            heap.pipe((x, away * 1.2, 1.1), (x, away * (1.9 + steps * 0.5), low + 1.5), 0.07, 0.07, "#19b8ac", sides=5)
+            heap.pipe((x, away * (1.7 + steps * 0.5), low - 0.3), (x, away * (1.7 + steps * 0.5), low + 1.5), 0.08, 0.08, WHITE, sides=5)
         for k in range(steps):
             z = -(k + 1) * (-low - 0.5) / steps
-            heap.box(2.2, 0.55, 0.2, (end * (length / 2 - 1.1), (1.7 + k * 0.5) * (1 if end > 0 else -1), z), "#f2f6ff")
+            heap.box(2.2, 0.55, 0.2, (end * (length / 2 - 1.1), (1.7 + k * 0.5) * away, z), "#f2f6ff")
 
 
 def marina_west(heap):
@@ -435,6 +441,56 @@ def pavilion(heap, x, y, size=5.2):
     heap.blob((0, 0, 4.8 + size * 0.36), 0.25, "#ffbf2e", "plain")
 
 
+def shade_sails(heap):
+    """The three blue sails over the playground on the beach front, and what is under them."""
+    x, y = 104, 44
+    up = land(x, y)
+    heap.stand(x, y, up, 0.17)
+    for i in range(3):
+        left, right = -13 + i * 8.6, -13 + i * 8.6 + 8.2
+        high, low = 5.4, 3.7
+        posts = [(left, -5.6, low), (right, -6.2, high), (right, 5.6, low), (left, 6.2, high)]
+        for px, py, z in posts:
+            heap.pipe((px, py, -0.6), (px, py, z + 0.25), 0.13, 0.1, WHITE, sides=6)
+        # Pulled in along its edges and twisted, the way a tight sail sits.
+        n, points, faces = 6, [], []
+        for j in range(n + 1):
+            for k in range(n + 1):
+                u, v = k / n, j / n
+                pinch = 0.86 + 0.14 * max(abs(2 * u - 1), abs(2 * v - 1)) ** 2 * (2 * u - 1) ** 2 if j in (0, n) else 1
+                mix = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v]
+                p = [sum(m * q[c] for m, q in zip(mix, posts)) for c in range(3)]
+                points.append((p[0] + (0.5 - u) * 2.2 * v * (1 - v) * 4 * abs(2 * u - 1), p[1] * pinch, p[2]))
+        paint = ("#3aa0f2", "#2f7fe6", "#5fc0f5")[i]
+        for flip in (False, True):  # its own corners for the underside
+            faces = []
+            for j in range(n):
+                for k in range(n):
+                    a = j * (n + 1) + k
+                    face = (a, a + 1, a + n + 2, a + n + 1)
+                    faces.append(face[::-1] if flip else face)
+            heap.add(points if not flip else [(a, b, c - 0.03) for a, b, c in points], faces, paint, smooth=True)
+    # A climbing tower with a slide, and a pair of swings.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            heap.box(0.22, 0.22, 3.1, (-7 + sx * 0.9, sy * 0.9, -0.3), "#ffbf2e", soft=True)
+    heap.box(2.2, 2.2, 0.18, (-7, 0, 1.2), "#f4483f", soft=True)
+    heap.stand(x - 7 * math.cos(0.17), y - 7 * math.sin(0.17), up, 0.17)
+    heap.hip(2.1, 2.1, 2.75, 0.8, 0.25, "#f56ba0", "plain", under=WHITE)
+    heap.stand(x, y, up, 0.17)
+    heap.add([(-5.9, -0.45, 1.35), (-2.9, -0.45, 0.2), (-2.9, 0.45, 0.2), (-5.9, 0.45, 1.35)], [(0, 1, 2, 3)], "#3aa0f2")
+    for side in (-0.45, 0.45):
+        heap.pipe((-5.9, side, 1.45), (-2.9, side, 0.3), 0.09, 0.09, "#2f7fe6", sides=5)
+    for px in (3, 7.4):
+        for side in (-1, 1):
+            heap.pipe((px, side * 1.1, -0.3), (px, 0, 2.7), 0.1, 0.1, "#f4483f", sides=6)
+    heap.pipe((3, 0, 2.7), (7.4, 0, 2.7), 0.1, 0.1, "#f4483f", sides=6)
+    for px in (4.4, 6):
+        heap.box(0.6, 0.3, 0.08, (px, 0, 0.5), "#3a3d4d", soft=True)
+        for side in (-0.26, 0.26):
+            heap.pipe((px + side, 0, 0.55), (px + side, 0, 2.7), 0.025, 0.025, "#8ea0c0", sides=3)
+
+
 def boat_lift(heap):
     """The blue travelling crane in the boatyard, with a boat hanging in it."""
     x, y = -117, 82
@@ -474,6 +530,7 @@ def amphitheatre(heap):
 LANDMARKS = {  # the middle of the outlines each one stands in for
     visitor_centre: [(-30.5, -50.9)],
     marina_west: [(-35.8, 34.5), (-91.2, 34.2)],
+    shade_sails: [(106, 42.5)],
     marina_east: [], footbridge: [], boat_lift: [], amphitheatre: [],
 }
 
@@ -515,11 +572,11 @@ def build():
         else:
             {"flats": flats, "house": house, "shed": shed}[kind](b, roof, levels)
         out.append((*each["at"], b.big, b.small))
-    for model, at in ((visitor_centre, (-30, -51)), (footbridge, (-40, -70)), (marina_west, (-94, 58)), (marina_east, (-24, 26)), (boat_lift, (-117, 82)), (amphitheatre, (-112, -30))):
+    for model, at in ((visitor_centre, (-30, -51)), (footbridge, (-40, -70)), (marina_west, (-94, 58)), (marina_east, (-24, 26)), (shade_sails, (103, 44)), (boat_lift, (-117, 82)), (amphitheatre, (-112, -30))):
         heap = Heap()
         model(heap)
         out.append((*at, heap, Heap()))
-    for x, y in ((-91, 34), (-75, 34), (-45, 64)):
+    for x, y in ((-91, 34), (-75, 34), (-45, 64), (137, 50), (254, 107), (258, 109)):
         heap = Heap()
         pavilion(heap, x, y)
         out.append((x, y, heap, Heap()))

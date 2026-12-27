@@ -1,0 +1,37 @@
+# Map builder
+
+Builds the real Nelson Bay out of public data and Blender. Three steps, each one reading
+what the last one wrote:
+
+| Step | Reads | Writes | Takes |
+|---|---|---|---|
+| `survey.py` | hill heights, streets, building outlines, the aerial photo, `traced.json` | `survey.json` | 80 s |
+| `paint.py` | the survey and the photo | `art/nelson-bay/ground.png`, `parking.json` | 15 s |
+| `build.py` | all of the above, with the shapes in `shapes.py`, `kit.py` and `town.py` | `art/nelson-bay/town.glb.gz`, `place.json` | 100 s |
+
+```
+python3.11 -m venv ~/.venvs/blender
+~/.venvs/blender/bin/pip install bpy==4.5.18 numpy pillow scipy --extra-index-url https://download.blender.org/pypi/
+cd tools/map-builder
+~/.venvs/blender/bin/python survey.py --fetch   # --fetch the first time only: fills raw/
+~/.venvs/blender/bin/python paint.py
+~/.venvs/blender/bin/python build.py            # --blend also saves raw/town.blend to open in Blender
+```
+
+- **To change a building**, edit `town.py` and run `build.py`. Landmarks (visitor centre,
+  footbridge, shade sails and so on) are made by hand there; everything else is grown from
+  its real outline and height.
+- **To add a building the data missed**, trace it into `traced.json` in metres (x east,
+  y north, from the start of the course) and run all three.
+- Shop names are made up. Keep them that way.
+- `raw/` stays out of git.
+
+## Where it comes from
+
+- Streets, coast, piers, car parks and big buildings: © OpenStreetMap contributors, Open Database Licence.
+- Other building outlines: Microsoft Global ML Building Footprints, CDLA Permissive 2.0.
+- Hill heights (5 m grid) and the aerial photo: © Department of Customer Service, NSW
+  Spatial Services, Creative Commons Attribution. The photo is measured and traced; the
+  photo itself isn't in the game or in git.
+
+The first and last ask for a credit, so both are on the title card. Leave them there.

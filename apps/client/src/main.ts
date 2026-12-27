@@ -16,7 +16,9 @@ import { buildBay, sunlight } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
 import { Field, type Driver } from "./scene/field";
 import { PAINT, toWorld } from "./scene/kit";
+import { loadModels } from "./scene/models";
 import { Puffs } from "./scene/puffs";
+import { under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { Sound } from "./sound";
 
@@ -269,11 +271,12 @@ function trails(kart: KartState, dt: number): void {
   if (kart.driftDir === 0 && !onVerge && !boosting) return;
   let due = (smoke.get(kart.id) ?? 0) + dt * (kart.id === race.myId ? 42 : 24);
   const facing = kart.heading + kart.slip;
+  const floor = under(kart.x, kart.y, kart.s);
   for (; due > 1; due--) {
     const side = Math.random() < 0.5 ? -1 : 1;
     const x = kart.x - Math.cos(facing) * 1 - Math.sin(facing) * side * 0.7;
     const y = kart.y - Math.sin(facing) * 1 + Math.cos(facing) * side * 0.7;
-    at.copy(toWorld(x, y, 0.2));
+    at.copy(toWorld(x, y, floor + 0.2));
     push.copy(toWorld(Math.cos(kart.heading), Math.sin(kart.heading)).multiplyScalar(kart.speed * 0.3));
     push.x += Math.random() - 0.5;
     push.z += Math.random() - 0.5;
@@ -281,7 +284,7 @@ function trails(kart: KartState, dt: number): void {
     if (kart.driftDir !== 0) puffs.puff(at, push, SMOKE, 0.35, 1.7, 0.7, 0.42);
     else if (onVerge) puffs.puff(at, push, DUST, 0.3, 1.5, 0.6, 0.5);
     if (boosting) {
-      at.y = 0.4;
+      at.y = floor + 0.4;
       push.multiplyScalar(1.8).setY(0.3);
       puffs.puff(at, push, FLAME, 0.75, 0.15, 0.34, 0.9);
     }
@@ -438,12 +441,13 @@ async function open(): Promise<void> {
   describe();
   document.querySelector<HTMLElement>("[data-mates]")!.hidden = !canRaceMates;
   // Signs are painted onto textures, so the lettering has to be here first.
+  const building = loadModels();
   await Promise.race([
     Promise.all([document.fonts.load("64px 'Titan One'"), document.fonts.load("16px DotGothic16")]),
     new Promise((done) => setTimeout(done, 2500)),
   ]).catch(() => undefined);
   gather();
-  scenery = buildBay(road, surroundings);
+  scenery = buildBay(road, surroundings, await building);
   scene.add(scenery.root);
   resize();
   renderer.shadowMap.autoUpdate = false; // the town never moves, so its shadows are drawn once

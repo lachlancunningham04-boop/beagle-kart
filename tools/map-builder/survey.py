@@ -203,6 +203,9 @@ def buildings():
             found[twin] = (s, tags, max(h or 0, b["p"]["height"]))
         else:
             found.append((shape, {}, b["p"]["height"]))
+    # What the photo shows and neither of them has.
+    for each in json.loads((HERE / "traced.json").read_text()):
+        found.append((each["shape"], {}, each["height"]))
     out, blocked = [], 0
     for shape, tags, height in found:
         size = area(shape)

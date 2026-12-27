@@ -1,0 +1,46 @@
+// How high everything is. The race itself is run on the flat, the same on every phone and on
+// the server; the hills are laid under it here, for the eye only.
+
+import { Road } from "@beagle/kart";
+import { nelsonBay, place, type Grid } from "../courses";
+
+const road = new Road(nelsonBay);
+
+/** Height of the road, `s` metres round the lap. */
+export function rise(s: number): number {
+  const { road: ups } = place;
+  const t = (road.wrap(s) / road.length) * ups.length;
+  const i = Math.floor(t) % ups.length;
+  const a = ups[i]!;
+  return a + (ups[(i + 1) % ups.length]! - a) * (t - Math.floor(t));
+}
+
+/** Height of the road level with a point on it. `near` is roughly how far round that is. */
+export function under(x: number, y: number, near?: number): number {
+  return rise(road.locate(x, y, near).s);
+}
+
+/** How steeply the road climbs for something pointing along `facing`. */
+export function climb(x: number, y: number, facing: number, near?: number): number {
+  const { s } = road.locate(x, y, near);
+  return Math.atan((rise(s + 1.5) - rise(s - 1.5)) / 3) * Math.cos(facing - road.at(s).heading);
+}
+
+function read({ x: left, y: bottom, cell, across, up }: Grid, x: number, y: number): number | null {
+  const u = (x - left) / cell;
+  const v = (y - bottom) / cell;
+  const i = Math.min(across - 2, Math.floor(u));
+  const j = Math.min(up.length / across - 2, Math.floor(v));
+  if (u < 0 || v < 0 || u > across - 1 || v > up.length / across - 1) return null;
+  const [a, b] = [u - i, v - j];
+  const at = (di: number, dj: number) => up[(j + dj) * across + i + di]! / 100;
+  // The same two triangles the ground is drawn with, so nothing floats or sinks.
+  return a + b <= 1
+    ? at(0, 0) + a * (at(1, 0) - at(0, 0)) + b * (at(0, 1) - at(0, 0))
+    : at(1, 1) + (1 - a) * (at(0, 1) - at(1, 1)) + (1 - b) * (at(1, 0) - at(1, 1));
+}
+
+/** Height of the ground anywhere, off the road. */
+export function ground(x: number, y: number): number {
+  return read(place.near, x, y) ?? read(place.far, x, y) ?? 0;
+}

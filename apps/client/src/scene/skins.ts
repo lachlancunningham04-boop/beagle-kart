@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { seeded } from "./kit";
+import { TOWN } from "./land";
 
 const SIZE = 64;
 
@@ -36,8 +37,8 @@ const SKINS = {
   plaster: {
     metres: 2.4,
     draw(g, random) {
-      fill(g, "#f8f6f4");
-      dabs(g, random, 70, ["#ffffff", "#eceaea", "#e9e4e4"], 5, 4);
+      fill(g, "#faf8f7");
+      dabs(g, random, 70, ["#ffffff", "#f6f4f3", "#f4f1f1"], 5, 4);
     },
   },
   board: {
@@ -331,29 +332,39 @@ export function glossy(shine: number): THREE.MeshPhongMaterial {
   return material;
 }
 
-/** Beach and lawn in one, with a crisp wandering edge and mown stripes. */
-export function lawnAndSand(lawn: string): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+/** The town from above, laid over the ground, with grass and sand painted in up close. */
+export function painting(picture: HTMLImageElement): THREE.MeshLambertMaterial {
+  const map = new THREE.Texture(picture);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+  const material = new THREE.MeshLambertMaterial();
+  const [west, south, east, north] = TOWN;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.skins = { value: skins() };
-    shader.uniforms.lawn = { value: new THREE.Color(lawn) };
-    shader.vertexShader = `attribute float grassy;\nvarying float vGrassy;\nvarying vec2 vGround;\n${shader.vertexShader}`.replace(
+    shader.uniforms.picture = { value: map };
+    shader.uniforms.bush = { value: new THREE.Color("#45b04c") };
+    shader.vertexShader = `varying vec2 vGround;\n${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
-      "#include <begin_vertex>\nvGrassy = grassy;\nvGround = position.xz;",
+      "#include <begin_vertex>\nvGround = position.xz;",
     );
     const layer = (skin: Skin, metres = skinMetres(skin)) =>
       `texture(skins, vec3(vGround / ${metres.toFixed(1)}, ${skinLayer(skin)}.0)).rgb`;
     shader.fragmentShader =
-      `uniform sampler2DArray skins;\nuniform vec3 lawn;\nvarying float vGrassy;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace(
+      `uniform sampler2DArray skins;\nuniform sampler2D picture;\nuniform vec3 bush;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-         float edge = vGrassy + (${layer("cloud")}.g - 0.22) * 0.9;
-         float turf = smoothstep(0.47, 0.53, edge);
+         vec2 spot = vec2(vGround.x - ${west.toFixed(1)}, -vGround.y - ${south.toFixed(1)}) / vec2(${(east - west).toFixed(1)}, ${(north - south).toFixed(1)});
+         // Wobble the edges a little, so lawns end in a hand-drawn line and not in pixels.
+         spot += (${layer("cloud", 9)}.rg - 0.5) * 0.0012;
+         vec3 paint = texture2D(picture, spot).rgb;
+         float turf = smoothstep(0.06, 0.2, paint.g - max(paint.r, paint.b));
+         float beach = smoothstep(0.12, 0.26, paint.r - paint.b) * (1.0 - turf) * smoothstep(0.6, 0.75, paint.g);
          float stripe = smoothstep(-0.06, 0.06, sin((vGround.x + vGround.y * 0.35) * 0.62));
-         vec3 green = lawn * ${layer("grass")} * mix(0.84, 1.08, stripe);
-         green *= 0.86 + ${layer("cloud", 31)}.g * 0.6;
-         vec3 beach = diffuseColor.rgb * ${layer("sand")};
-         diffuseColor.rgb = mix(beach, green, turf) * (1.0 - 0.3 * smoothstep(0.4, 0.5, edge) * (1.0 - turf));`,
+         vec3 lawn = ${layer("grass")} * mix(0.9, 1.08, stripe) * (0.86 + ${layer("cloud", 31)}.g * 0.6);
+         paint *= mix(vec3(1.0), lawn, turf) * mix(vec3(1.0), ${layer("sand")}, beach);
+         vec2 edge = min(spot, 1.0 - spot);
+         diffuseColor.rgb = mix(bush * ${layer("meadow")}, paint, smoothstep(0.0, 0.004, min(edge.x, edge.y)));`,
       );
   };
   return material;

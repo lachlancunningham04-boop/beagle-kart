@@ -1,11 +1,12 @@
-// The lie of the land: where the sea starts, how high the ground is and what is already
+// The lie of the land: where the sea starts, what the ground is made of and what is already
 // standing there. Everything placed around the course asks here first.
 
 import type { Road } from "@beagle/kart";
 import { MathUtils } from "three";
-import type { Point, Surroundings } from "../courses";
+import { place, type Point, type Surroundings } from "../courses";
+import { ground } from "./relief";
 
-const { clamp, smoothstep } = MathUtils;
+const { clamp } = MathUtils;
 
 /** Metres from a point to the nearest part of a line. */
 export function away(x: number, y: number, line: readonly Point[]): number {
@@ -32,26 +33,31 @@ export function inside(x: number, y: number, shape: readonly Point[]): boolean {
   return within;
 }
 
+/** What art/nelson-bay/ground.png covers: west, south, east, north. */
+export const TOWN = [-300, -360, 520, 310] as const;
+
 const WATERLINE = 21.5; // the sea shader draws its foam at this distance
 
 export class Land {
   readonly coast: Point[];
   readonly mainland: Point[];
-  private readonly loop: Point[] = [];
   private readonly taken: Array<{ x: number; y: number; r: number }> = [];
+  private readonly pixels: ImageData;
 
   constructor(
     readonly road: Road,
     readonly around: Surroundings,
+    readonly picture: HTMLImageElement, // the ground from above
   ) {
     this.coast = around.coast[0]!;
     const [first, last] = [this.coast[0]!, this.coast[this.coast.length - 1]!];
     this.mainland = [...this.coast, [last[0], -4000], [first[0], -4000]];
-    const pieces = Math.round(road.length / 7);
-    for (let i = 0; i <= pieces; i++) {
-      const p = road.at((road.length * i) / pieces);
-      this.loop.push([p.x, p.y]);
-    }
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [picture.width / 3, picture.height / 3]; // a pixel a metre
+    const g = canvas.getContext("2d", { willReadFrequently: true })!;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    this.pixels = g.getImageData(0, 0, canvas.width, canvas.height);
   }
 
   /** Metres out to sea, on the scale the beach and the water are painted by. */
@@ -60,24 +66,17 @@ export class Land {
     return WATERLINE + (inside(x, y, this.mainland) ? -d : d);
   }
 
-  /** Metres from the middle of the road. */
-  fromRoad(x: number, y: number): number {
-    return away(x, y, this.loop);
+  height(x: number, y: number): number {
+    return ground(x, y);
   }
 
-  /** How sandy the shore is: a wide beach by the park, next to none in the marina. */
-  beach(x: number): number {
-    return 4 + 17 * smoothstep(x, 50, 80);
-  }
-
-  height(x: number, y: number, out = this.seaward(x, y)): number {
-    if (out > 9) return -0.05 - ((out - 9) / 17) ** 1.6 * 1.1;
-    const road = this.fromRoad(x, y);
-    if (road < 32) return -0.05;
-    // Hills behind the town. The ground inside the loop only swells a little.
-    const rise = inside(x, y, this.loop) ? 1.2 : 15;
-    const roll = 0.65 + 0.35 * Math.sin(x * 0.031 + 1) * Math.cos(y * 0.027);
-    return -0.05 + smoothstep(road, 32, 230) * smoothstep(-out, 25, 150) * rise * roll;
+  /** Lawn or scrub, not somebody's car park. */
+  green(x: number, y: number): boolean {
+    const { data, width, height } = this.pixels;
+    const [i, j] = [Math.floor(x - TOWN[0]), Math.floor(TOWN[3] - y)];
+    if (i < 0 || j < 0 || i >= width || j >= height) return false;
+    const [r, g, b] = data.subarray((j * width + i) * 4) as unknown as [number, number, number];
+    return g > r + 20 && g > b + 60;
   }
 
   /** Room for something `r` metres round, off the road and streets and clear of the rest. */
@@ -89,7 +88,10 @@ export class Land {
     if (Math.hypot(x - ix, y - iy) < ir + r + 1) return false;
     if (this.around.streets.some((s) => away(x, y, s.line) < s.width / 2 + r)) return false;
     if (this.taken.some((t) => Math.hypot(x - t.x, y - t.y) < t.r + r)) return false;
-    return !this.around.buildings.some((b) => inside(x, y, b) || away(x, y, [...b, b[0]!]) < r);
+    return !place.taken.some(([bx, by, w, d, turn]) => {
+      const [dx, dy, c, s] = [x - bx, y - by, Math.cos(turn), Math.sin(turn)];
+      return Math.abs(dx * c + dy * s) < w / 2 + r && Math.abs(dy * c - dx * s) < d / 2 + r;
+    });
   }
 
   take(x: number, y: number, r: number): void {

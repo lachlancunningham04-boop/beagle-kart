@@ -4,6 +4,9 @@ Anything that changes the plan, newest first, with the date and who decided.
 
 | Date | Decision | Why | Who |
 |---|---|---|---|
+| 2026-12-27 | Nelson Bay is built from real data in Blender now (`tools/map-builder`): real hills, building outlines and heights, berths, trees and car parks. Replaces the made-up shops and houses; shop names stay invented | Lachlan wanted it accurate, with the full toolchain from the plan | Lachlan |
+| 2026-12-27 | The hills are only drawn. Karts still race on a flat road underneath, so nothing in `packages/kart` changed | Keeps phone and server in step; slopes that change speed can come later if we want them | Lachlan's Claude Code, to confirm |
+| 2026-12-27 | No Git LFS yet: the Blender town is made by a script, so git holds the script and a 2 MB `.glb.gz`, not a `.blend` | Small enough for plain git; choose again when somebody models by hand | Lachlan's Claude Code, to confirm |
 | 2026-12-27 | The game races on Nelson Bay now: a 1.27 km lap, three laps, about three minutes. Chip Van Bend stays as a test course | A proper map, asked for by Lachlan. Ahead of the gate order: Gate 1 (the 150 ms phone playtest) hasn't been run yet | Lachlan |
 | 2026-12-27 | `packages/kart` handles loops: lap counting, places across laps, and `placings` takes the road. The course file format is unchanged | A lap needs it, and it had to match on phone and server | Lachlan's Claude Code; Callum to review |
 | 2026-12-27 | Nelson Bay comes from OpenStreetMap streets, coast, piers and big buildings, with a gentler hand-picked line through the corners. Shops and houses are made up, with invented names. The map credit shows on the title card | Real enough to recognise, safe to publish, and the data licence asks for the credit | Lachlan's Claude Code, to confirm |

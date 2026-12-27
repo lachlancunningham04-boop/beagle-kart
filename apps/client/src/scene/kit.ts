@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Road } from "@beagle/kart";
+import { rise } from "./relief";
 import { painted, skinLayer, skinMetres, type Skin } from "./skins";
 
 /** Bright seaside toy-box colours. The look is recorded in docs/decisions.md (26 Dec 2026). */
@@ -187,12 +188,12 @@ function wrap(geo: THREE.BufferGeometry, { scale = 1, skin = "plain" }: Place): 
 export function besideRoad(road: Road, s: number, lateral: number, up = 0): THREE.Matrix4 {
   const p = road.beside(s, lateral);
   const facing = p.heading + (lateral < 0 ? Math.PI : 0);
-  return new THREE.Matrix4().makeRotationY(facing).setPosition(toWorld(p.x, p.y, up));
+  return new THREE.Matrix4().makeRotationY(facing).setPosition(toWorld(p.x, p.y, rise(s) + up));
 }
 
 export interface RibbonEdge {
   lateral: number;
-  up: number;
+  up: number; // from the road surface
 }
 
 /** A strip that follows the road: tarmac, kerbs, painted lines. */
@@ -213,7 +214,7 @@ export function ribbon(
     const s = from + ((to - from) * i) / count;
     [left(s), right(s)].forEach((edge, u) => {
       const p = road.beside(s, edge.lateral);
-      positions.push(p.x, edge.up, -p.y);
+      positions.push(p.x, rise(s) + edge.up, -p.y);
       uvs.push(u, s / repeat);
     });
     if (i < count) {

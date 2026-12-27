@@ -4,6 +4,7 @@
 import type { ScentLine } from "@beagle/protocol";
 import * as THREE from "three";
 import { paintedTexture } from "./kit";
+import { under } from "./relief";
 
 const RIBBONS = 3;
 
@@ -16,7 +17,7 @@ export class ScentTrail {
   private heat = 0;
 
   constructor(line: ScentLine) {
-    const curve = new THREE.CatmullRomCurve3(line.path.map(([x, y]) => new THREE.Vector3(x, 0, -y)));
+    const curve = new THREE.CatmullRomCurve3(line.path.map(([x, y]) => new THREE.Vector3(x, under(x, y), -y)));
     const length = curve.getLength();
     const count = Math.ceil(length / 0.8);
     const positions: number[] = [];
@@ -106,14 +107,15 @@ export class ScentTrail {
     const paws = Math.floor((length - 6) / 2.6);
     const prints = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.72, 0.72).rotateX(-Math.PI / 2), this.pawMaterial, paws);
     const matrix = new THREE.Matrix4();
+    const up = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < paws; i++) {
       const t = (3 + i * 2.6) / length;
       const p = curve.getPointAt(t);
       const forward = curve.getTangentAt(t);
       const offset = i % 2 ? 0.42 : -0.42;
       matrix
-        .makeRotationY(Math.atan2(-forward.x, -forward.z))
-        .setPosition(p.x - forward.z * offset, 0.035, p.z + forward.x * offset);
+        .lookAt(forward, new THREE.Vector3(), up)
+        .setPosition(p.x - forward.z * offset, p.y + 0.035, p.z + forward.x * offset);
       prints.setMatrixAt(i, matrix);
     }
     prints.frustumCulled = false;

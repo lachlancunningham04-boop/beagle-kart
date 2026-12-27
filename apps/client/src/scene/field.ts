@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { KartModel } from "./kart";
 import { PAINT, paintedTexture, toWorld } from "./kit";
 import { liveryOf } from "./livery";
+import { under } from "./relief";
 
 export interface Driver {
   id: string;
@@ -44,7 +45,7 @@ export class Field {
       if (!entry) continue;
       entry.model.update(kart, kart.id === myId ? steer : null, time, dt);
       if (!entry.tag) continue;
-      entry.tag.position.copy(toWorld(kart.x, kart.y, 3.5));
+      entry.tag.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 3.5));
       // Grows a little with distance, so a name up the road can still be read.
       const away = eye.distanceTo(entry.tag.position);
       entry.tag.visible = away > 4; // a kart right behind us would fill the screen with its name
