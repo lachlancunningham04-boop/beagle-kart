@@ -1,12 +1,12 @@
 // Reads the raw facts for what matters to a race: where the water is, where the shops are and
 // which laps are any good. One survey does for every lap somebody might pick.
 
-import { clamp, makeGrid, readGrid } from "./geo";
+import { area, clamp, makeGrid, middle, readGrid } from "./geo";
 import { environmentOf } from "./environment";
-import { bestLaps, type Lap, type Sights } from "./lap";
+import { bestLaps, type Landmark, type Lap, type Sights } from "./lap";
 import { Mask } from "./mask";
 import { everyLap } from "./streets";
-import type { Box, Environment, Facts, Grid, Point } from "./types";
+import type { Box, Environment, Facts, Grid, Point, Way } from "./types";
 
 export const EDGE = 1080; // how far the land goes each way, on whole squares of the far grid
 const WHOLE: Box = [-1100, -1100, 1100, 1100];
@@ -39,10 +39,15 @@ export function survey(facts: Facts, id: string): Survey {
   if (sea) for (const a of wet) if (level(a.rings[0]!, land) < 1.5) salt.fill(a.rings);
   const water = new Mask(WHOLE, 2);
   for (const a of wet) water.fill(a.rings);
+  for (const { tags, line } of facts.ways) if (/^(river|stream|canal)$/.test(tags.waterway ?? "") && !tags.tunnel && tags.intermittent !== "yes") water.line(line, 4);
   water.on.forEach((v, i) => { if (!v && salt.on[i]) water.on[i] = 1; });
 
-  const shops = facts.dots.flatMap(({ tags, at }): Shop[] => {
+  // Some are a dot on the map and some are drawn round.
+  const round = facts.ways.flatMap(({ tags, line }) => (line.length > 3 && !tags.highway ? [{ tags, at: middle(line.slice(1)) }] : []));
+  const shops = [...facts.dots, ...round].flatMap(({ tags, at }): Shop[] => {
     if (tags.shop && tags.shop !== "vacant") return [{ at, sells: tags.shop }];
+    if (tags.craft) return [{ at, sells: "workshop" }];
+    if (tags.office) return [{ at, sells: "office" }];
     if (SELLS.test(tags.amenity ?? "")) return [{ at, sells: tags.amenity! }];
     if (/^(hotel|museum|gallery)$/.test(tags.tourism ?? "")) return [{ at, sells: tags.tourism! }];
     return [];
@@ -58,8 +63,32 @@ export function survey(facts: Facts, id: string): Survey {
     water: (x, y) => water.at(x, y),
     wet: sea,
     height: land,
+    landmarks: landmarks(facts, wet.filter((a) => !salt.at(...middle(a.rings[0]!)))),
   };
-  return { facts, environment: environmentOf(facts, sea), shops, sea, water, seaward: sea ? shoreline(salt) : () => -Infinity, land, laps: bestLaps(everyLap(facts.ways), sights, facts.name, id) };
+  return { facts, environment: environmentOf(facts, sea), shops, sea, water, seaward: sea ? shoreline(salt) : () => -Infinity, land, laps: bestLaps(everyLap(facts.ways, sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near)), sights, facts.name, id) };
+}
+
+/** Things that make one lap more fun to look at than another, a little way off either side. */
+function landmarks({ ways, dots, areas }: Facts, lakes: Facts["areas"]): Landmark[] {
+  const all = [...ways, ...dots.map(({ tags, at }) => ({ tags, line: [at] }))];
+  const mark = (what: string, worth: number, reach: number, is: (tags: Way["tags"]) => boolean, shapes: Facts["areas"] = []): Landmark => {
+    const mask = new Mask(WHOLE, 5);
+    for (const { tags, line } of all) if (is(tags)) mask.line(line, reach * 2);
+    for (const { rings } of shapes) {
+      mask.fill(rings);
+      mask.line([...rings[0]!, rings[0]![0]!], reach * 2);
+    }
+    return { what, worth, near: (x, y) => mask.at(x, y) };
+  };
+  const zoned = (words: RegExp, most = 0) => areas.filter((a) => words.test(a.kind) && Math.abs(area(a.rings[0]!)) > most);
+  return [
+    mark("railway", 8, 65, (t) => /^(rail|light_rail|narrow_gauge|preserved)$/.test(t.railway ?? "") && !t.tunnel),
+    mark("station", 4, 70, (t) => /^(station|halt|platform)$/.test(t.railway ?? "")),
+    mark("silos", 3, 100, (t) => /^(silo|storage_tank|water_tower|lighthouse)$/.test(t.man_made ?? "")),
+    mark("river", 5, 25, (t) => /^(river|canal|stream)$/.test(t.waterway ?? "") && !t.tunnel, lakes),
+    mark("park", 2, 15, () => false, zoned(/^land_use:(park|recreation_ground)$/, 3000)),
+    mark("factories", 2, 10, () => false, zoned(/^land_use:industrial$/)),
+  ];
 }
 
 /** The middling height round the edge of something. */

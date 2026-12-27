@@ -93,12 +93,24 @@ async function mainStreet([lat, lon]: Found["where"]): Promise<Found["where"]> {
 const TAGS = [
   "highway", "junction", "tunnel", "bridge", "service", "access", "area", "surface", "crossing", "natural", "landuse", "leisure",
   "man_made", "waterway", "amenity", "shop", "tourism", "historic", "parking", "layer",
+  "railway", "power", "office", "craft", "sport", "footway", "leaf_type", "intermittent", "width",
 ];
+
+// The things a town runs on. Asked for by name, because the map also has every manhole cover.
+const TRACKS = 'railway~"^(rail|light_rail|tram|narrow_gauge|preserved|disused|platform|station|halt|level_crossing)$"';
+const PLANT = 'man_made~"^(silo|bunker_silo|storage_tank|water_tower|chimney|mast|tower|lighthouse|flagpole)$"';
+const STONES = 'historic~"^(memorial|monument|cannon)$"';
 
 async function streets(flat: Flat): Promise<{ ways: Way[]; dots: Dot[] }> {
   const near = `(around:${REACH},${flat.lat},${flat.lon})`;
-  const ways = ["highway", 'natural~"^(coastline|beach|wood|scrub|tree_row)$"', "leisure", 'man_made~"^(pier|breakwater)$"', 'amenity~"^(parking|place_of_worship|school)$"'];
-  const nodes = ["natural=tree", "shop", "amenity", "tourism", "highway=crossing"];
+  const ways = [
+    "highway", 'natural~"^(coastline|beach|wood|scrub|tree_row)$"', "leisure", 'man_made~"^(pier|breakwater)$"', 'amenity~"^(parking|place_of_worship|school|fuel)$"',
+    TRACKS, PLANT, STONES, 'waterway~"^(river|stream|drain|ditch|canal)$"', 'power~"^(line|minor_line|substation)$"', "shop", "office", "craft",
+  ];
+  const nodes = [
+    "natural=tree", "shop", "amenity", "tourism", 'highway~"^(crossing|bus_stop|traffic_signals|street_lamp)$"',
+    TRACKS, PLANT, STONES, "office", "craft", 'leisure~"^(picnic_table|playground|bandstand)$"',
+  ];
   const found = await overpass(`(${ways.map((t) => `way${near}[${t}];`).join("")}${nodes.map((t) => `node${near}[${t}];`).join("")});out geom;`);
   // Only the tags the rules use come through. Shop names stay behind: nobody asked them.
   const tidy = (tags: Record<string, string> = {}) => Object.fromEntries(TAGS.flatMap((k) => (tags[k] ? [[k, tags[k]]] : [])));

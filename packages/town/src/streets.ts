@@ -156,8 +156,12 @@ function trace(edges: Edge[], ring: ReadonlySet<number>): Point[] | null {
   return used === ring.size ? line : null;
 }
 
-/** Closed lines along real streets, each about the right length for a lap. */
-export function everyLap(ways: Way[], reach = 620): Point[][] {
+/**
+ * Closed lines along real streets, each about the right length for a lap. One search spreads out
+ * over the whole town, and then there's one more for each of the `sights`, which starts from the
+ * blocks beside it: a railway is often right on the edge of town.
+ */
+export function everyLap(ways: Way[], sights: Array<(x: number, y: number) => boolean> = [], reach = 700): Point[][] {
   const edges = network(ways, reach);
   const faces = blocks(edges);
   const beside = new Map<number, number[]>();
@@ -173,34 +177,42 @@ export function everyLap(ways: Way[], reach = 620): Point[][] {
     for (const f of list) for (const e of faces[f]!) if (!ring.delete(e)) ring.add(e);
     return { faces: list, ring, length: [...ring].reduce((t, e) => t + edges[e]!.length, 0) };
   };
-  const found: Point[][] = [];
-  let clumps = faces.map((_, f) => around([f]));
-  const seen = new Set(clumps.map((c) => c.faces.join()));
-  for (let size = 1; size <= 14 && clumps.length; size++) {
-    const next: Clump[] = [];
-    const good: Clump[] = [];
-    for (const clump of clumps) {
-      const line = trace(edges, clump.ring);
-      if (!line) continue;
-      good.push(clump);
-      if (clump.length > SHORTEST && clump.length < LONGEST) found.push(line);
-    }
-    for (const clump of good) {
-      for (const e of clump.ring) {
-        for (const f of beside.get(e)!) {
-          if (clump.faces.includes(f)) continue;
-          const list = [...clump.faces, f].sort((a, b) => a - b);
-          const key = list.join();
-          if (seen.has(key)) continue;
-          seen.add(key);
-          const grown = around(list);
-          if (grown.length < LONGEST * 1.2) next.push(grown);
+  const found = new Map<string, Point[]>();
+  const search = (from: number[], kept: number, pull: (c: Clump) => number) => {
+    let clumps = from.map((f) => around([f]));
+    const seen = new Set(clumps.map((c) => c.faces.join()));
+    for (let size = 1; size <= 14 && clumps.length; size++) {
+      const next: Clump[] = [];
+      const good: Clump[] = [];
+      for (const clump of clumps) {
+        const line = trace(edges, clump.ring);
+        if (!line) continue;
+        good.push(clump);
+        if (clump.length > SHORTEST && clump.length < LONGEST) found.set(clump.faces.join(), line);
+      }
+      for (const clump of good) {
+        for (const e of clump.ring) {
+          for (const f of beside.get(e)!) {
+            if (clump.faces.includes(f)) continue;
+            const list = [...clump.faces, f].sort((a, b) => a - b);
+            const key = list.join();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const grown = around(list);
+            if (grown.length < LONGEST * 1.2) next.push(grown);
+          }
         }
       }
+      // Prefer the ones nearly long enough, whatever shape they are.
+      const off = new Map(next.map((c) => [c, Math.abs(c.length - 1250) - pull(c)]));
+      clumps = next.sort((a, b) => off.get(a)! - off.get(b)! || (a.faces.join() < b.faces.join() ? -1 : 1)).slice(0, kept);
     }
-    // Prefer the ones nearly long enough, whatever shape they are.
-    const off = (c: Clump) => Math.abs(c.length - 1250);
-    clumps = next.sort((a, b) => off(a) - off(b) || (a.faces.join() < b.faces.join() ? -1 : 1)).slice(0, KEPT);
+  };
+  search(faces.map((_, f) => f), KEPT, () => 0);
+  for (const near of sights) {
+    const close = edges.map((e) => [...walk(e.line, 12)].filter(([x, y]) => near(x, y)).length * 12);
+    const from = faces.flatMap((round, f) => (round.some((e) => close[e]) ? [f] : []));
+    search(from, KEPT / 5, (c) => 3 * Math.min(200, [...c.ring].reduce((t, e) => t + close[e]!, 0)));
   }
-  return found;
+  return [...found.values()];
 }

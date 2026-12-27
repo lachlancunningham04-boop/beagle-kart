@@ -2,6 +2,7 @@
 // game does the painting, so a whole town of it is only a few kilobytes.
 
 import { cornersOf } from "./buildings";
+import type { Laid } from "./infrastructure";
 import { area, away, inside, lengthOf, middle, round, simplify } from "./geo";
 import type { Shores } from "./shore";
 import { clip, within, type Site } from "./site";
@@ -39,7 +40,7 @@ const PAVED = /paving|concrete|sett|brick|cobble/;
 
 const STREET: Record<Surface, Paint> = { asphalt: "street", concrete: "concrete", setts: "setts", dirt: "dirt" };
 
-export function paintTown(site: Site, buildings: Building[], shores: Shores): Painting {
+export function paintTown(site: Site, buildings: Building[], shores: Shores, laid: Laid): Painting {
   const { survey, box, road, taken, dice } = site;
   const { facts } = survey;
   const wide: Box = [box[0] - 24, box[1] - 24, box[2] + 24, box[3] + 24];
@@ -64,6 +65,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
     const salt = survey.sea && survey.seaward(...innermost(a.rings[0]!, survey.seaward)) > 0;
     fill(cover, salt ? "sand" : "water", a.rings);
   }
+  cover.push(...laid.cover);
   for (const edge of shores.stone) line(cover, "slab", edge, 13);
   for (const edge of shores.beach) line(cover, "sand", edge, 24);
   for (const a of facts.areas) if (/^land:(beach|sand)$/.test(a.kind)) fill(cover, "sand", a.rings);
@@ -76,10 +78,12 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
   const loop: Point[] = [...site.lap.course.centreline, site.lap.course.centreline[0]!].map(([x, y]) => [x, y]);
 
   for (const a of facts.areas) if (/^land_use:(pitch|track)$/.test(a.kind)) fill(ground, "pitch", a.rings, 0.5);
+  ground.push(...laid.ground);
   for (const w of streets) if (w.tags.highway !== "service") line(ground, "kerb", w.line, widthOf(w) + 3.4);
 
   const lots = facts.ways.filter((w) => w.tags.amenity === "parking" && !/underground|multi-storey/.test(w.tags.parking ?? "") && w.line.length > 3).map((w) => w.line);
   const plan = yards(site, buildings, (full) => {
+    full.on.forEach((v, i) => (full.on[i] = v | laid.busy.on[i]!));
     for (const lot of lots) full.fill([lot]);
     for (const w of ways) if (/^(pedestrian|footway|path|cycleway|steps|track|bridleway)$/.test(w.tags.highway ?? "")) full.line(w.line, 4);
     for (const a of facts.areas) if (/^(water:|land_use:(pitch|track|pedestrian|park|garden|playground)|land:(beach|sand|riverbed))/.test(a.kind)) full.fill(a.rings);
@@ -94,12 +98,12 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
   // Paving outside anything with a shopfront, and right along the street wherever there are any.
   for (const { line: walk, width } of plan.walks) line(ground, "slab", walk, width);
   for (const b of buildings) {
-    if (b.kind === "shop" || b.kind === "pub" || b.kind === "house") continue;
+    if (b.kind === "shop" || b.kind === "pub" || b.kind === "house" || b.kind === "station") continue;
     const [x, y] = b.parts[0]!;
     if (plan.works.at(x, y) || plan.trade.at(x, y)) for (const p of b.parts) ground.push({ paint: "lot", fill: [cornersOf(p, b.turn, 3).map(dot)] });
   }
   for (const b of buildings) {
-    if (b.kind !== "shop" && b.kind !== "pub") continue;
+    if (!/^(shop|pub|market|station)$/.test(b.kind)) continue;
     for (const p of b.parts) ground.push({ paint: "slab", fill: [cornersOf(p, b.turn, 2.6).map(dot)] });
     for (const [part, side, gap] of b.fronts) {
       const [a, c] = apron(b, part, side, gap > 16 ? 4 : gap + 0.6);

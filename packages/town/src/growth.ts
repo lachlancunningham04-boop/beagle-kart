@@ -2,6 +2,7 @@
 // Each has its own rule for where it may go, and nothing goes where something already is.
 
 import { GROWS, type Growing } from "./environment";
+import { furnish, type Laid } from "./infrastructure";
 import { clamp, holds, round, walk } from "./geo";
 import { Mask } from "./mask";
 import type { Painting } from "./paint";
@@ -15,7 +16,7 @@ const FENCE = 2.6; // clear of the road, and of the crowd behind the fence
 
 type Things = Record<string, Spot[]>;
 
-export function grow(site: Site, buildings: Building[], painting: Painting, shores: Shores): Things {
+export function grow(site: Site, buildings: Building[], painting: Painting, shores: Shores, laid: Laid): Things {
   const things: Things = {};
   const put = (what: string, x: number, y: number, turn = 0, scale = 1, tint = 0) =>
     (things[what] ??= []).push([round(x), round(y), round(turn, 2), round(scale, 2), round(tint, 2)]);
@@ -28,6 +29,7 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
     taken.disc(van.x, van.y, 9);
   }
   seaside(site, shores, put);
+  for (const stand of [...laid.stands, ...furnish(site, laid, buildings, painting.bays)]) put(...stand);
 
   const kinds = GROWS[site.survey.environment];
   trees(site, kinds, buildings, painting, put);
@@ -37,7 +39,7 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   // Flowers, bushes and somewhere to sit, on the grass beside the road.
   const paved = new Mask(site.box, 2);
   for (const s of [...painting.cover, ...painting.ground]) {
-    const hard = /slab|brick|street|kerb|lot|path|sand|water|pool|pitch|concrete|setts|dirt/.test(s.paint);
+    const hard = /slab|brick|street|kerb|lot|path|sand|water|pool|pitch|concrete|setts|dirt|ballast|softfall/.test(s.paint);
     if ("fill" in s) hard ? paved.fill(s.fill) : (s.paint === "lawn" || s.paint === "park") && paved.fill(s.fill, 0);
     else if (hard && s.paint !== "sand") paved.line(s.line, s.width);
   }

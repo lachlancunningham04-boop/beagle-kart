@@ -2,6 +2,7 @@ import type { Road } from "@beagle/kart";
 import { Dice, clamp, ease, holds, makeGrid, readGrid, round } from "./geo";
 import type { Lap } from "./lap";
 import { Mask } from "./mask";
+import { creeksOf, type Creek } from "./water";
 import { EDGE, type Survey } from "./survey";
 import type { Box, Grid, Point } from "./types";
 
@@ -10,6 +11,8 @@ const SEA = -0.75; // where the game draws the water
 const STEEPEST = 0.14;
 const CELL = 5;
 const FAR_CELL = 40;
+const DEEP = 1; // how far down a creek is cut
+const BANK = 7; // and how far back from the water its banks go
 const PATCH = 24; // metres across: squares that share a list of which bits of road are close
 const ROOM = 140; // metres built in detail either side of the lap
 
@@ -23,10 +26,13 @@ export class Site {
   readonly solid: Mask; // buildings
   readonly taken: Mask; // anything a tree can't stand on
   readonly beach: Mask;
+  readonly creeks: Creek[];
+  readonly lines: Mask; // railways and creeks, which nobody builds across
   readonly dice: Dice;
   readonly start: number;
   private readonly base: number; // what counts as height 0
   private readonly pieces: Array<[x: number, y: number, dx: number, dy: number, long: number, s: number]> = [];
+  private readonly bank: Float32Array; // metres to the nearest creek, for every square of `lines`
   private readonly close = new Map<number, Site["pieces"]>();
 
   constructor(readonly survey: Survey, readonly lap: Lap) {
@@ -49,6 +55,10 @@ export class Site {
     this.beach = new Mask(this.box, 2);
     for (const a of survey.facts.areas) if (/^land:(beach|sand)$/.test(a.kind)) this.beach.fill(a.rings);
     for (const w of survey.facts.ways) if (w.tags.natural === "beach") this.beach.fill([w.line]);
+    this.lines = new Mask(this.box, 2);
+    this.creeks = creeksOf(survey, this.box);
+    for (const c of this.creeks) this.lines.line(c.line, c.width);
+    this.bank = this.creeks.length ? this.lines.distances() : new Float32Array(0);
     this.dice = new Dice([...lap.course.fingerprint].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 7));
     const count = Math.round(this.road.length / CELL);
     const raw = Array.from({ length: count }, (_, i) => {
@@ -119,6 +129,12 @@ export class Site {
     return holds(this.box, x, y, -r) && !this.taken.near(x, y, r);
   }
 
+  private bankAt(x: number, y: number): number {
+    const { across, down, cell, box } = this.lines;
+    const [i, j] = [Math.floor((x - box[0]) / cell), Math.floor((y - box[1]) / cell)];
+    return i < 0 || j < 0 || i >= across || j >= down ? Infinity : (this.bank[j * across + i] ?? Infinity);
+  }
+
   /** The land with a bed cut for the road and a beach run down into the water. */
   private lie = (x: number, y: number): number => {
     const { survey, base, beach } = this;
@@ -128,6 +144,8 @@ export class Site {
     let up = survey.land(x, y) - base;
     if (survey.sea) up = Math.max(up, 0.15);
     up = bed + (up - bed) * ease(7, 25, out);
+    const bank = this.bankAt(x, y);
+    if (bank < BANK) up = Math.max(up - DEEP * (1 - ease(0, BANK, bank)), survey.sea ? -0.5 : -Infinity);
     if (survey.sea) {
       const sea = survey.seaward(x, y);
       const under = Math.max(SEA - 4, SEA - (sea + 1.5) * 0.16);

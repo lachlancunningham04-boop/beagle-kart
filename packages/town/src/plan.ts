@@ -4,6 +4,7 @@
 import { putBuildings } from "./buildings";
 import { Dice, makeGrid } from "./geo";
 import { dress, grow, piersOf } from "./growth";
+import { lay } from "./infrastructure";
 import type { Lap } from "./lap";
 import { Names } from "./names";
 import { paintTown, surfacesOf } from "./paint";
@@ -15,10 +16,11 @@ import type { TownFile } from "./types";
 export function planTown(survey: Survey, lap: Lap): TownFile {
   const site = new Site(survey, lap);
   const names = new Names(new Dice(site.dice.roll() * 2 ** 31));
-  const buildings = putBuildings(site, names);
+  const laid = lay(site);
+  const buildings = putBuildings(site, names, laid.stations);
   const edge = shores(site);
-  const painting = paintTown(site, buildings, edge);
-  const things = grow(site, buildings, painting, edge);
+  const painting = paintTown(site, buildings, edge, laid);
+  const things = grow(site, buildings, painting, edge, laid);
   return {
     version: 1,
     course: lap.course,
@@ -34,6 +36,7 @@ export function planTown(survey: Survey, lap: Lap): TownFile {
     ground: painting.ground,
     buildings,
     things,
+    lines: laid.lines,
     piers: piersOf(site),
     rocks: edge.stone,
     ...dress(site, buildings),

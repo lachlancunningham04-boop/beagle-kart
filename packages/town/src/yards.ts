@@ -34,7 +34,7 @@ export function yards(site: Site, buildings: Building[], blocked: (mask: Mask) =
     return mask;
   };
   const trade = zone(/^land_use:(retail|commercial)$/);
-  const works = zone(/^land_use:(industrial|railway)$/);
+  const works = zone(/^land_use:industrial$/);
   const streets = facts.ways.filter(paved);
 
   const walks: Yards["walks"] = [];

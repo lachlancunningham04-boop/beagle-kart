@@ -54,7 +54,8 @@ export interface Facts {
 
 // ---- the finished town --------------------------------------------------------------------
 
-export type Kind = "shop" | "pub" | "flats" | "house" | "hall" | "shed" | "garage" | "church";
+export type Kind = "shop" | "pub" | "flats" | "house" | "hall" | "shed" | "garage" | "church"
+  | "market" | "office" | "works" | "station"; // a supermarket, a block of offices, a factory or warehouse, where the trains stop
 
 export interface Building {
   kind: Kind;
@@ -76,7 +77,8 @@ export interface Building {
 export type Paint =
   | "lawn" | "dry" | "scrub" | "sand" | "water" | "pool" | "pitch"
   | "slab" | "path" | "kerb" | "lot" | "street" | "line" | "brick"
-  | "park" | "concrete" | "setts" | "dirt";
+  | "park" | "concrete" | "setts" | "dirt"
+  | "ballast" | "softfall"; // the stones under a railway, and the rubber under a slide
 
 /** What sort of place it is, which picks its colours and its plants. */
 export type Environment = "coast" | "bush" | "outback" | "desert" | "tropics" | "sunny" | "green" | "snow";
@@ -87,6 +89,17 @@ export type Surface = "asphalt" | "concrete" | "setts" | "dirt";
 export type Stroke =
   | { paint: Paint; fill: Point[][] } // rings after the first are holes
   | { paint: Paint; line: Point[]; width: number; dash?: [on: number, off: number] };
+
+/** Whatever runs right across town rather than standing in one place. */
+export interface Lines {
+  /** Where it goes over a road there are no sleepers, and over ours it sits up on the tarmac. */
+  rails: Array<{ line: Point[]; sort: "rail" | "old" | "tram"; over?: "lap" | "street" }>;
+  platforms: Array<[x: number, y: number, w: number, d: number, turn: number]>;
+  /** Gaps in the fence round the lap, `reach` metres each way: a railway or some water goes through. */
+  gaps: Array<[s: number, side: 1 | -1, reach: number, what: "rail" | "creek"]>;
+  bridges: Array<[x: number, y: number, turn: number, long: number, wide: number]>; // other streets and paths over a creek
+  wires: Array<{ line: Point[]; high: number }>; // from pole to pole
+}
 
 /** One thing put down somewhere. Turns are anticlockwise from east. */
 export type Spot = [x: number, y: number, turn: number, scale: number, tint: number];
@@ -111,6 +124,7 @@ export interface TownFile {
   ground: Stroke[]; // then what people built, in this order, over the edge of the water
   buildings: Building[];
   things: Record<string, Spot[]>;
+  lines?: Lines; // towns from before there was any haven't got it
   piers: Point[][];
   rocks: Point[][]; // lengths of the water's edge with stones piled along them
   hills: Array<[x: number, y: number, size: number, high: number]>; // far off, past the edge of the map
