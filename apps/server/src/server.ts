@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
@@ -6,6 +7,9 @@ import { RACES, ROOM, TOWNS, courseFingerprint, type CourseFile, type TownKey } 
 import express from "express";
 import { RaceRoom } from "./room";
 import { BIGGEST, BadTown, TooBusy, Towns } from "./towns";
+
+/** Smallest first. Browsers only ask for br over https. */
+const SMALL = [["br", ".br"], ["gzip", ".gz"]] as const;
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -46,10 +50,22 @@ export function createServer(course = loadCourse("nelson-bay"), site = here("../
         else res.status(404).json({ error: "No such race" });
       });
       if (!existsSync(site)) return;
+      // The build leaves small copies of the pages and scripts (see vite.config.ts).
+      const files = new Set(readdirSync(site, { recursive: true, encoding: "utf8" }).map((name) => `/${name.replaceAll("\\", "/")}`));
+      app.use((req, res, next) => {
+        const path = req.path.endsWith("/") ? `${req.path}index.html` : req.path;
+        if (files.has(path + SMALL[0]![1])) res.vary("Accept-Encoding");
+        const small = SMALL.find(([coding, end]) => files.has(path + end) && req.acceptsEncodings(coding));
+        if (small && (req.method === "GET" || req.method === "HEAD")) {
+          req.url = path + small[1];
+          res.set("Content-Encoding", small[0]).type(extname(path));
+        }
+        next();
+      });
       app.use(
         express.static(site, {
           setHeaders: (res, path) =>
-            res.setHeader("Cache-Control", path.endsWith(".html") ? "no-cache" : "public, max-age=31536000, immutable"),
+            res.setHeader("Cache-Control", /\.html(\.br|\.gz)?$/.test(path) ? "no-cache" : "public, max-age=31536000, immutable"),
         }),
       );
     },

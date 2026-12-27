@@ -1,4 +1,25 @@
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
+
+/** Leaves a small copy beside every page, script and style, so the server never has to make one. */
+function squeezed(): Plugin {
+  let out = "";
+  return {
+    name: "squeezed",
+    apply: "build",
+    configResolved: (config) => void (out = join(config.root, config.build.outDir)),
+    closeBundle() {
+      for (const name of readdirSync(out, { recursive: true, encoding: "utf8" })) {
+        if (!/\.(js|css|html)$/.test(name)) continue;
+        const whole = readFileSync(join(out, name));
+        writeFileSync(join(out, `${name}.br`), brotliCompressSync(whole, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }));
+        writeFileSync(join(out, `${name}.gz`), gzipSync(whole, { level: 9 }));
+      }
+    },
+  };
+}
 
 /** `--mode single`: the whole game in one HTML file, for sending to someone as a page. */
 function oneFile(): Plugin {
@@ -36,5 +57,5 @@ export default defineConfig(({ mode }) => ({
   // While developing, the race server is on its own port.
   server: { proxy: { "/towns": "http://127.0.0.1:2567", "/races": "http://127.0.0.1:2567" } },
   worker: { format: "es" },
-  plugins: mode === "single" ? [oneFile()] : [],
+  plugins: mode === "single" ? [oneFile()] : [squeezed()],
 }));
