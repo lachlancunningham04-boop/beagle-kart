@@ -10,12 +10,8 @@ export function drawTown(canvas: HTMLCanvasElement, file: TownFile): void {
   const xs = file.course.centreline.map((p) => p[0]);
   const ys = file.course.centreline.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs) - 60, Math.max(...xs) + 60, Math.min(...ys) - 60, Math.max(...ys) + 60];
-  const fit = Math.min(canvas.width / (x1 - x0), canvas.height / (y1 - y0));
-  const scale = Math.max(fit, canvas.width / (east - west), canvas.height / (north - south));
-  // As much of the lap as fits, without going past the edge of what is painted.
-  const hold = (middle: number, low: number, high: number, half: number) => Math.min(high - half, Math.max(low + half, middle));
-  const [mx, my] = [hold((x0 + x1) / 2, west, east, canvas.width / 2 / scale), hold((y0 + y1) / 2, south, north, canvas.height / 2 / scale)];
-  g.setTransform(scale, 0, 0, -scale, canvas.width / 2 - mx * scale, canvas.height / 2 + my * scale);
+  const scale = Math.min(canvas.width / (x1 - x0), canvas.height / (y1 - y0));
+  g.setTransform(scale, 0, 0, -scale, canvas.width / 2 - ((x0 + x1) / 2) * scale, canvas.height / 2 + ((y0 + y1) / 2) * scale);
 
   const ground = picture(file, 2);
   g.save();

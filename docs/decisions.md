@@ -4,6 +4,8 @@ Anything that changes the plan, newest first, with the date and who decided.
 
 | Date | Decision | Why | Who |
 |---|---|---|---|
+| 2026-12-27 | Any town is built in the player's own browser (`packages/town` and the map maker page), not by the Python worker on the server. Plain rules place everything; no AI model is involved | Lachlan wants it quick and tidy. About 5 seconds in a browser on our server, and nothing to host | Lachlan's Claude Code; Callum to agree |
+| 2026-12-27 | Built towns are solo only for now, saved on the device that made them, and loops only (no sprints) | Racing mates on one needs the race server to have the same town file, which is 3.2 | Lachlan's Claude Code, to confirm |
 | 2026-12-27 | Nelson Bay is built from real data in Blender now (`tools/map-builder`): real hills, building outlines and heights, berths, trees and car parks. Replaces the made-up shops and houses; shop names stay invented | Lachlan wanted it accurate, with the full toolchain from the plan | Lachlan |
 | 2026-12-27 | The hills are only drawn. Karts still race on a flat road underneath, so nothing in `packages/kart` changed | Keeps phone and server in step; slopes that change speed can come later if we want them | Lachlan's Claude Code, to confirm |
 | 2026-12-27 | No Git LFS yet: the Blender town is made by a script, so git holds the script and a 2 MB `.glb.gz`, not a `.blend` | Small enough for plain git; choose again when somebody models by hand | Lachlan's Claude Code, to confirm |

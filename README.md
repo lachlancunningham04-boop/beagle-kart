@@ -16,6 +16,7 @@ beagle can smell a faster way round. The full plan is in
 | `packages/kart` | Shared kart handling, run by both phone and server at the same fixed step | Track A |
 | `apps/server` | Colyseus race server: rooms, bots, items, results | Track A |
 | `apps/client` | Three.js game in the browser: scene, controls, HUD, The Yard | Track B |
+| `packages/town` | Turns any town into a lap with streets, buildings and hills, in the browser | Track B |
 | `tools/course-builder` | Python worker that turns street data into a course | Track B |
 | `art` | Blender kit: dogs, karts, town pieces | Track B |
 | `docs` | Plans, decisions, measurements | Both |

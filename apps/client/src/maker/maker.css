@@ -179,12 +179,28 @@
 
 @media (max-width: 760px) {
   #maker {
-    grid-template: auto minmax(0, 42%) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
     grid-template-areas: "bar" "map" "deck";
   }
 
   #maker .deck {
     border-right: 0;
     border-top: 3px solid var(--line);
+    max-height: 62dvh;
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  .seek {
+    padding: 8px 10px 10px;
+  }
+
+  .seek label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .laps svg {
+    height: 44px;
   }
 }
