@@ -226,7 +226,8 @@ export function roadPaint(road: Road, startLine: number): THREE.Group {
 }
 
 /** Post and rail all the way round: white along the bay, timber in town. */
-export function fences(batch: Batch, road: Road, bay: Bay): void {
+/** `open` says where there is a gap: a railway goes through, or a bridge has rails of its own. */
+export function fences(batch: Batch, road: Road, bay: Bay, open: (s: number, side: 1 | -1) => boolean = () => false): void {
   const half = halfWidth(road);
   const count = Math.round(road.length / 3);
   for (const side of [1, -1] as const) {
@@ -235,7 +236,9 @@ export function fences(batch: Batch, road: Road, bay: Bay): void {
       const p = road.beside(s, side * (half(s) + 1.3));
       return toWorld(p.x, p.y, rise(s));
     };
+    const gone = (i: number) => open(((i + 0.5) / count) * road.length, side);
     for (let i = 0; i < count; i++) {
+      if (gone(i) && gone(i - 1)) continue;
       const a = post(i);
       const b = post(i + 1);
       const middle = a.clone().add(b).multiplyScalar(0.5);
@@ -244,6 +247,7 @@ export function fences(batch: Batch, road: Road, bay: Bay): void {
       const white = bay((i / count) * road.length, side);
       batch.add(new THREE.CylinderGeometry(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, a.y + 0.45, a.z] });
       batch.add(new THREE.SphereGeometry(0.22, 7, 4), white ? PAINT.blue : PAINT.mustard, { at: [a.x, a.y + 1.02, a.z] });
+      if (gone(i)) continue;
       for (const y of white ? [0.36, 0.76] : [0.4, 0.78]) {
         const r = white ? 0.09 : 0.14;
         const rail = new THREE.CylinderGeometry(r, r, a.distanceTo(b) + 0.05, 4, 1, true).rotateZ(Math.PI / 2);

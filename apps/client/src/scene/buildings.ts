@@ -410,9 +410,9 @@ class Builder {
     if (this.b.near) this.heap.shelf(wall, t, 0.8, 0, 2, 0.2, 0.12, PAINT.white);
   }
 
-  private roller(wall: Wall, wide: number, high: number): void {
-    this.heap.panel(wall, 0, high / 2, 0.07, wide, high, this.b.trim, "board");
-    this.heap.shelf(wall, 0, high, 0, wide + 0.3, 0.14, 0.18, PAINT.white);
+  private roller(wall: Wall, wide: number, high: number, t = 0): void {
+    this.heap.panel(wall, t, high / 2, 0.07, wide, high, this.b.trim, "board");
+    this.heap.shelf(wall, t, high, 0, wide + 0.3, 0.14, 0.18, PAINT.white);
   }
 
   shed(): void {
@@ -452,6 +452,118 @@ class Builder {
         const wide = min(6.5, wall.length - 1);
         this.heap.panel(wall, 0, 1.45, 0.07, wide, 2.7, PAINT.white, "shopfront", max(1, round(wide / 3)));
         this.heap.shelf(wall, 0, 3.05, 0, wide + 1, min(2.2, max(0.6, front[2] - 1.5)), 0.26, b.trim);
+      }
+    });
+  }
+
+  /** A long tin shed with a row of roller doors, and light let in under the eaves. */
+  works(): void {
+    const { heap, b } = this;
+    this.each((w, d, n) => {
+      const h = max(5.4, b.levels * 3.6 + 1.6) - n * 0.4;
+      this.body(w, d, h, "metal");
+      if (min(w, d) < 34) this.pitched(w, d, h, 0.1, 0.3, true, "metal");
+      else this.flatRoof(w, d, h, n);
+      for (const wall of this.walls(n)) {
+        const front = this.front(wall);
+        heap.panel(wall, 0, 0.55, 0.04, wall.length, 1.1, "#c9ced8", "brick");
+        if (!front) {
+          for (const t of spread(wall.length - 2, 6)) if (this.bare(wall, t)) heap.panel(wall, t, h - 1.1, 0.05, 4, 0.8, PAINT.white, "window");
+          continue;
+        }
+        heap.panel(wall, 0, h - 0.75, 0.05, wall.length - 0.1, 0.7, b.trim, "plain");
+        const doors = spread(wall.length - 1, 6.4).filter((t) => this.bare(wall, t - 2) && this.bare(wall, t + 2));
+        doors.forEach((t, i) => {
+          // The office is at one end, and the rest are for lorries.
+          if (i || doors.length < 2) return this.roller(wall, min(4.2, wall.length - 1), 3.7, t);
+          heap.panel(wall, t - 0.9, 1.05, 0.09, 1.05, 2.1, b.trim, "plain");
+          heap.panel(wall, t + 0.9, 1.6, 0.07, 1.6, 1.2, PAINT.white, "window");
+          heap.shelf(wall, t, 2.5, 0, 4.2, 1.2, 0.14, b.trim, "metal", 0.2);
+        });
+        const name = front[3][0];
+        if (name !== undefined) this.hang(wall, name, 0, h - 0.8, min(wall.length - 1, 8), 0.04);
+      }
+    });
+  }
+
+  /** A supermarket or a big store: one storey, a long glass front and a sign to be seen from the road. */
+  market(): void {
+    const { heap, b } = this;
+    this.each((w, d, n) => {
+      const h = 5.6 + (b.levels - 1) * 3.4 - n * 0.3;
+      this.body(w, d, h, "plaster");
+      this.flatRoof(w, d, h, n);
+      for (const wall of this.walls(n)) {
+        const front = this.front(wall);
+        heap.panel(wall, 0, h - 1.15, 0.05, wall.length - 0.1, 0.5, b.trim, "plain");
+        if (!front) continue;
+        const wide = wall.length * 0.72;
+        const [, , gap, names] = front;
+        heap.panel(wall, 0, 1.5, 0.07, wide, 2.8, PAINT.white, "shopfront", max(1, round(wide / 3)));
+        heap.shelf(wall, 0, 3.2, 0, wide + 1.2, min(3, max(0.6, gap - 1.6)), 0.3, b.trim);
+        // The bit over the doors stands up above the roof to hold the sign.
+        const name = names[0];
+        if (name === undefined || wall.length < 7) continue;
+        const board = min(wall.length - 1, 11);
+        heap.panel(wall, 0, h - 0.2, 0.16, board + 0.8, 3, b.trim, "plain");
+        this.hang(wall, name, 0, h - 0.1, board, 0.04);
+      }
+    });
+  }
+
+  /** Bands of glass all the way up. */
+  office(): void {
+    const { heap, b } = this;
+    this.each((w, d, n) => {
+      const h = 3.8 + (max(1, b.levels) - 1) * 3.3 - n * 0.2;
+      this.body(w, d, h, "plaster");
+      this.flatRoof(w, d, h, n);
+      for (const wall of this.walls(n)) {
+        const front = this.front(wall);
+        const panes = max(1, round(wall.length / 2.6));
+        for (let level = 0; level < b.levels; level++) {
+          const z = level * 3.3 + 1.95;
+          if (!level && this.ground(...this.world(wall, 0, 0.4)) > b.floor + 1) continue;
+          heap.panel(wall, 0, front && !level ? 1.5 : z, 0.05, wall.length - 1, front && !level ? 2.8 : 1.7, PAINT.white, "shopfront", panes);
+          if (b.near && level) heap.shelf(wall, 0, z - 1.05, 0, wall.length - 0.6, 0.16, 0.16, b.trim);
+        }
+        if (!front) continue;
+        heap.shelf(wall, 0, 3.05, 0, min(5, wall.length - 1), min(2, max(0.5, front[2] - 1.6)), 0.24, b.trim);
+        const name = front[3][0];
+        if (name !== undefined) this.hang(wall, name, 0, 3.62, min(wall.length - 0.6, 6));
+      }
+    });
+  }
+
+  /** Brick with a verandah along the platform side and the other one, and its name over the doors. */
+  station(): void {
+    const { heap, b } = this;
+    this.each((w, d, n) => {
+      const h = 4 + (b.levels - 1) * 3.2 - n * 0.2;
+      this.body(w, d, h, "brick");
+      this.pitched(w, d, h, 0.34, 0.5, true, "metal");
+      const long = max(w, d);
+      for (const wall of this.walls(n)) {
+        const front = this.front(wall);
+        for (let level = 1; level < b.levels; level++) this.windows(wall, 1.9 + level * 3.2, 1.2, 1.6, 3);
+        if (wall.length < long - 0.1) {
+          this.windows(wall, 1.9, 1.1, 1.7, 3);
+          continue;
+        }
+        this.frontDoor(wall);
+        for (const t of spread(wall.length - 1, 3.2)) if (Math.abs(t) > 1.4 && this.bare(wall, t)) heap.panel(wall, t, 1.8, 0.05, 1.1, 1.7, PAINT.white, "window");
+        const reach = min(2.4, (front?.[2] ?? 4) - 1.4);
+        if (reach > 0.9) {
+          heap.shelf(wall, 0, 3.15, 0, wall.length + 0.6, reach, 0.18, b.roof, "metal", 0.4);
+          const posts = max(2, round(wall.length / 3.6) + 1);
+          const low = this.ground(...this.world(wall, 0, reach)) - b.floor - 0.3;
+          for (let i = 0; i < posts; i++) {
+            const [x, y] = wall.spot((i / (posts - 1) - 0.5) * (wall.length - 0.3), 0, reach - 0.15);
+            heap.box(0.16, 0.16, 2.9 - low, [x, y, low], PAINT.white);
+          }
+        }
+        const name = front?.[3][0] ?? b.fronts[0]?.[3][0];
+        if (name !== undefined && !n) this.hang(wall, name, 0, 3.72, min(wall.length - 1, 5.4));
       }
     });
   }

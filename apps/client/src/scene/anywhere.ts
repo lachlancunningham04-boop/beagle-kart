@@ -9,6 +9,7 @@ import { BOATS, BUILDINGS, CARS, SMALL_THINGS, TOYS, instanced, type Scenery } f
 import { putUp } from "./buildings";
 import { picture } from "./canvas";
 import { ground, gridLines } from "./ground";
+import { bridges, furniture, power, railways } from "./lines";
 import { Batch, PAINT, besideRoad, seeded } from "./kit";
 import { lookOf, type Look } from "./looks";
 import type { Models } from "./models";
@@ -48,7 +49,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     const { geo: shape, signs: hung, pots } = putUp(building, height);
     if (shape) big.give(shape);
     for (const { row, x, y, up, facing, width } of hung) {
-      names.push({ row, frame: new THREE.Matrix4().makeRotationY(facing + Math.PI / 2).setPosition(x, up, -y), size: [width, 1], up: 0, out: 0.2 });
+      names.push({ row, frame: new THREE.Matrix4().makeRotationY(facing + Math.PI / 2).setPosition(x, up, -y), size: [width, Math.max(1, width / 6)], up: 0, out: 0.2 });
     }
     for (const { x, y, up, big: r } of pots) {
       small.add(new THREE.CylinderGeometry(r * 0.75, r * 0.55, r * 1.1, 8), PAINT.terracotta, { at: [x, up + r * 0.5, -y] });
@@ -56,7 +57,8 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     }
     if (i % 120 === 119) await breathe();
   }
-  fences(big, road, bay);
+  const lines = file.lines ?? { rails: [], platforms: [], gaps: [], bridges: [], wires: [] };
+  fences(big, road, bay, (s, side) => lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, road.wrap(s))) < reach));
   for (const [s, paint] of file.gates) gateway(big, road, s, paint);
   for (const [x, y, turn] of things("van")) {
     const frame = new THREE.Matrix4().makeRotationY(turn).setPosition(x, height(x, y), -y);
@@ -68,6 +70,10 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     names.push({ row: file.names.length, frame, size: [2.7, 0.55], up: 1.3, out: 1.28 });
   }
   await breathe();
+  railways(big, small, lines, look);
+  bridges(big, lines, road, look);
+  await breathe();
+  furniture(big, small, things);
   litter(small, things, look);
   await breathe();
   const blocks = big.blocks(75);
@@ -80,6 +86,8 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const harbour = marina(file, things, look);
   root.add(growing.root, harbour, horizon(file, things, look));
   if (file.poles.length) root.add(wires(road, file.poles));
+  const cables = power(lines);
+  if (cables) root.add(cables);
   for (const s of file.bunting) root.add(bunting(road, s));
   root.add(banner(road, start + 1, file.course.name.toUpperCase()));
 
