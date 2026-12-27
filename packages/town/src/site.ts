@@ -1,0 +1,166 @@
+import type { Road } from "@beagle/kart";
+import { Dice, clamp, ease, holds, makeGrid, readGrid, round } from "./geo";
+import type { Lap } from "./lap";
+import { Mask } from "./mask";
+import { EDGE, type Survey } from "./survey";
+import type { Box, Grid, Point } from "./types";
+
+export const VERGE = 1.2; // from the road's edge to the fence
+const SEA = -0.75; // where the game draws the water
+const STEEPEST = 0.14;
+const CELL = 5;
+const FAR_CELL = 40;
+const ROOM = 140; // metres built in detail either side of the lap
+
+/** The block of land one lap is built on, and what is already standing where. */
+export class Site {
+  readonly road: Road;
+  readonly box: Box;
+  readonly heights: number[]; // of the road, all the way round
+  readonly near: Grid;
+  readonly far: Grid;
+  readonly solid: Mask; // buildings
+  readonly taken: Mask; // anything a tree can't stand on
+  readonly beach: Mask;
+  readonly dice: Dice;
+  readonly start: number;
+  private readonly base: number; // what counts as height 0
+
+  constructor(readonly survey: Survey, readonly lap: Lap) {
+    this.road = lap.road;
+    this.start = lap.course.gates[0]!;
+    const xs = lap.course.centreline.map((p) => p[0]);
+    const ys = lap.course.centreline.map((p) => p[1]);
+    const snap = (v: number, way: 1 | -1) => clamp(way * Math.ceil((way * v + ROOM) / FAR_CELL) * FAR_CELL, -EDGE, EDGE);
+    this.box = [snap(Math.min(...xs), -1), snap(Math.min(...ys), -1), snap(Math.max(...xs), 1), snap(Math.max(...ys), 1)];
+    this.solid = new Mask(this.box, 1);
+    this.taken = new Mask(this.box, 1);
+    this.beach = new Mask(this.box, 2);
+    for (const a of survey.facts.areas) if (/^land:(beach|sand)$/.test(a.kind)) this.beach.fill(a.rings);
+    for (const w of survey.facts.ways) if (w.tags.natural === "beach") this.beach.fill([w.line]);
+    this.dice = new Dice([...lap.course.fingerprint].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 7));
+    const count = Math.round(this.road.length / CELL);
+    const raw = Array.from({ length: count }, (_, i) => {
+      const { x, y } = this.road.at((i * this.road.length) / count);
+      return survey.land(x, y);
+    });
+    // By the sea, 0 is the sea. Anywhere else it is the middle of the lap.
+    this.base = survey.sea ? 0 : [...raw].sort((a, b) => a - b)[raw.length >> 1]!;
+    this.heights = profile(raw.map((v) => v - this.base), this.road.length, survey.sea ? 0.9 : -Infinity).map((v) => round(v, 2));
+    this.near = makeGrid(this.box, CELL, this.lie);
+    this.far = makeGrid([-EDGE, -EDGE, EDGE, EDGE], FAR_CELL, this.lie);
+  }
+
+  /** Height of the road. */
+  up = (s: number): number => {
+    const { heights, road } = this;
+    const t = (road.wrap(s) / road.length) * heights.length;
+    const i = Math.floor(t) % heights.length;
+    return heights[i]! + (heights[(i + 1) % heights.length]! - heights[i]!) * (t - Math.floor(t));
+  };
+
+  /** Height of the ground as it will be drawn. */
+  ground = (x: number, y: number): number => readGrid(this.near, x, y) ?? readGrid(this.far, x, y) ?? 0;
+
+  /** Metres from the edge of the road, less than 0 on it, and where along it that is. */
+  gap(x: number, y: number): { gap: number; s: number; side: 1 | -1 } {
+    const { s, lateral } = this.road.locate(x, y);
+    return { gap: Math.abs(lateral) - this.road.at(s).width / 2, s, side: lateral < 0 ? -1 : 1 };
+  }
+
+  beside(s: number, side: 1 | -1, gap: number): { x: number; y: number; heading: number } {
+    return this.road.beside(s, side * (this.road.at(s).width / 2 + gap));
+  }
+
+  /** Room for something `r` metres across its middle, off the road and off everything else. */
+  free(x: number, y: number, r: number): boolean {
+    return holds(this.box, x, y, -r) && !this.taken.near(x, y, r);
+  }
+
+  /** The land with a bed cut for the road and a beach run down into the water. */
+  private lie = (x: number, y: number): number => {
+    const { survey, base, beach } = this;
+    const { gap, s } = this.gap(x, y);
+    const out = gap - VERGE;
+    const bed = this.up(s) - 0.16;
+    let up = survey.land(x, y) - base;
+    if (survey.sea) up = Math.max(up, 0.15);
+    up = bed + (up - bed) * ease(7, 25, out);
+    if (survey.sea) {
+      const sea = survey.seaward(x, y);
+      const under = Math.max(SEA - 4, SEA - (sea + 1.5) * 0.16);
+      if (sea > -20) up = under + (up - under) * ease(0.5, beach.near(x, y, 14) ? 16 : 7, -sea);
+    }
+    const keep = ease(5, 9, out);
+    return bed * (1 - keep) + up * keep;
+  };
+}
+
+/** Smoothed so a kart never leaves the ground, and shaved to a slope one can climb. */
+function profile(raw: number[], length: number, low: number): number[] {
+  const n = raw.length;
+  const soften = (v: number[], spread: number) => {
+    const reach = Math.ceil(spread * 3);
+    return v.map((_, i) => {
+      let [sum, total] = [0, 0];
+      for (let d = -reach; d <= reach; d++) {
+        const w = Math.exp((-d * d) / (2 * spread * spread));
+        sum += w * v[(i + d + n * 9) % n]!;
+        total += w;
+      }
+      return sum / total;
+    });
+  };
+  const up = soften(raw.map((v) => Math.max(v, low)), 3);
+  const most = (STEEPEST * length) / n;
+  for (let go = 0, moved = true; moved && go < 4000; go++) {
+    moved = false;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const over = Math.abs(up[j]! - up[i]!) - most;
+      if (over <= 1e-4) continue;
+      const push = (Math.sign(up[j]! - up[i]!) * over) / 2;
+      up[i]! += push;
+      up[j]! -= push;
+      moved = true;
+    }
+  }
+  return soften(up, 2.2);
+}
+
+/** The parts of a line inside a box, a little over the edge at each end. */
+export function within(line: readonly Point[], box: Box, room = 12): Point[][] {
+  const out: Point[][] = [];
+  let run: Point[] = [];
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1]!, line[i]!];
+    const clear =
+      Math.max(a[0], b[0]) < box[0] - room || Math.min(a[0], b[0]) > box[2] + room || Math.max(a[1], b[1]) < box[1] - room || Math.min(a[1], b[1]) > box[3] + room;
+    if (clear) {
+      if (run.length) out.push(run);
+      run = [];
+    } else run.length ? run.push(b) : run.push(a, b);
+  }
+  if (run.length) out.push(run);
+  return out;
+}
+
+/** A shape cut off at the edge of a box (Sutherland and Hodgman). */
+export function clip(ring: readonly Point[], [w, s, e, n]: Box): Point[] {
+  let shape = [...ring];
+  const cut = (axis: 0 | 1, at: number, way: 1 | -1) => {
+    const keep = (p: Point) => way * (p[axis] - at) >= 0;
+    shape = shape.flatMap((p, i) => {
+      const q = shape[(i + shape.length - 1) % shape.length]!;
+      if (keep(p) === keep(q)) return keep(p) ? [p] : [];
+      const t = (at - q[axis]) / (p[axis] - q[axis]);
+      const edge: Point = [q[0] + (p[0] - q[0]) * t, q[1] + (p[1] - q[1]) * t];
+      return keep(p) ? [edge, p] : [edge];
+    });
+  };
+  cut(0, w, 1);
+  cut(0, e, -1);
+  cut(1, s, 1);
+  cut(1, n, -1);
+  return shape;
+}

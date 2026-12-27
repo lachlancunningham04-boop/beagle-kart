@@ -1,0 +1,260 @@
+// Works out what every outline on the map is, stands it back from the road and gives it a front.
+
+import { blocks, type Slab } from "./blocks";
+import { area, away, clamp, holds, inside, middle, round } from "./geo";
+import { Mask } from "./mask";
+import type { Names } from "./names";
+import { VERGE, type Site } from "./site";
+import { WIDTHS, paved } from "./streets";
+import type { Building, Kind, Outline, Point } from "./types";
+
+const CLOSE = 32; // metres from the road that need all their small details
+
+const SHOP_WALLS = ["#fff3cf", "#bff0de", "#ffc2cb", "#c4e2ff", "#ffeaa0", "#ffffff", "#ffd3b0"];
+const HOME_WALLS = ["#fff6e2", "#ffffff", "#ffe9b8", "#d3eaff", "#ffdccf", "#d9f5e6", "#f6e3cc"];
+const BRICKS = ["#ffc9a4", "#f7b294", "#ffe0bd"];
+const AWNINGS = ["#f4483f", "#3aa0f2", "#19b8ac", "#ff8b2b", "#ffbf2e", "#f56ba0"];
+const ACCENTS = ["#7cc4ee", "#ffb27a", "#8fe0c8", "#ffc6d0", "#b9c8ea"];
+const TILES = ["#ff8f63", "#e5705a", "#ffdcae", "#8097c4", "#64779f"];
+const TIN = ["#f4f8ff", "#cfdcf0", "#a9bbdb", "#ff8f63", "#8fc7b5"];
+
+/** What the maps call it, where they say. */
+const KINDS: Array<[RegExp, Kind]> = [
+  [/^(church|chapel|cathedral)$/, "church"],
+  [/^(shed|hut|carport|greenhouse|roof|toilets|boathouse)$/, "shed"],
+  [/^(garage|garages)$/, "garage"],
+  [/^(house|detached|semidetached_house|terrace|bungalow|cabin|farm|static_caravan|houseboat)$/, "house"],
+  [/^(apartments|hotel|dormitory)$/, "flats"],
+  [/^(commercial|retail|supermarket|kiosk|bank)$/, "shop"],
+  [/^(industrial|warehouse|barn|hangar|school|university|college|kindergarten|hospital|civic|public|government|fire_station|train_station|religious|mosque|temple|synagogue|shrine|office|sports_hall|grandstand|service|transportation|outbuilding|agricultural)$/, "hall"],
+];
+
+interface Facing {
+  gap: number; // metres of clear ground in front
+  towards: number; // 1 when it looks straight at the street
+}
+
+/** The streets round here that aren't part of the lap. */
+function otherStreets(site: Site): (x: number, y: number) => { gap: number; x: number; y: number } | null {
+  const cell = 40;
+  const near = new Map<string, Array<[Point, Point, number]>>();
+  for (const way of site.survey.facts.ways) {
+    if (!paved(way)) continue;
+    const half = WIDTHS[way.tags.highway!]! / 2;
+    for (let i = 1; i < way.line.length; i++) {
+      const [a, b] = [way.line[i - 1]!, way.line[i]!];
+      const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (cell / 2)) || 1;
+      const seen = new Set<string>();
+      for (let k = 0; k <= steps; k++) {
+        const key = `${Math.floor((a[0] + ((b[0] - a[0]) * k) / steps) / cell)} ${Math.floor((a[1] + ((b[1] - a[1]) * k) / steps) / cell)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        near.set(key, [...(near.get(key) ?? []), [a, b, half]]);
+      }
+    }
+  }
+  return (x, y) => {
+    let best: { gap: number; x: number; y: number } | null = null;
+    const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) {
+        for (const [[ax, ay], [bx, by], half] of near.get(`${i + di} ${j + dj}`) ?? []) {
+          const [dx, dy] = [bx - ax, by - ay];
+          const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+          const [px, py] = [ax + dx * t, ay + dy * t];
+          const far = Math.hypot(px - x, py - y) - half;
+          if (!best || far < best.gap) best = { gap: far, x: px, y: py };
+        }
+      }
+    }
+    return best;
+  };
+}
+
+/** Pulls the walls of a block back off our road, which is wider than the real one in places. */
+function trimmed(site: Site, turn: number, [x, y, w, d]: Slab): Slab | null {
+  const reach = Math.hypot(w, d) / 2;
+  if (site.gap(x, y).gap > reach + VERGE + 0.4) return [x, y, w, d];
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  for (let go = 0; go < 14; go++) {
+    let worst = 0;
+    let [wi, wj] = [0, 0];
+    for (let i = 0; i <= 8; i++) {
+      for (let j = 0; j <= 8; j++) {
+        const [a, b] = [(i / 8 - 0.5) * w, (j / 8 - 0.5) * d];
+        const over = VERGE + 0.35 - site.gap(x + a * c - b * s, y + a * s + b * c).gap;
+        if (over > worst) [worst, wi, wj] = [over, i, j];
+      }
+    }
+    if (!worst) return [x, y, w, d];
+    const cut = Math.min(worst * 1.1 + 0.1, 4);
+    if ((Math.min(wi, 8 - wi) / 8) * w < (Math.min(wj, 8 - wj) / 8) * d) {
+      const way = wi < 4 ? 1 : -1;
+      w -= cut;
+      x += ((way * cut) / 2) * c;
+      y += ((way * cut) / 2) * s;
+    } else {
+      const way = wj < 4 ? 1 : -1;
+      d -= cut;
+      x -= ((way * cut) / 2) * s;
+      y += ((way * cut) / 2) * c;
+    }
+    if (Math.min(w, d) < 2.5) return null;
+  }
+  return null;
+}
+
+export const cornersOf = ([x, y, w, d]: Slab, turn: number, room = 0): Point[] => {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => {
+    const [a, b] = [i * (w / 2 + room), j * (d / 2 + room)];
+    return [x + a * c - b * s, y + a * s + b * c];
+  });
+};
+
+export function putBuildings(site: Site, names: Names): Building[] {
+  const { survey, dice, box, solid, taken } = site;
+  const { facts } = survey;
+  const zones = (words: RegExp) => {
+    const mask = new Mask(box, 2);
+    for (const a of facts.areas) if (words.test(a.kind)) mask.fill(a.rings);
+    return mask;
+  };
+  const trade = zones(/^land_use:(retail|commercial)$/);
+  const works = zones(/^land_use:(industrial|school|hospital|military|farmyard)$/);
+  const street = otherStreets(site);
+  const waiting = new Set(survey.shops); // for a building to go in
+
+  /** Whatever is sold in here, or right outside where the map has put it on the footpath. */
+  const sold = (shape: Point[], reach: number) => {
+    const [x, y] = middle(shape);
+    const ring = [...shape, shape[0]!];
+    const near = Math.max(...shape.map((p) => Math.hypot(p[0] - x, p[1] - y))) + reach;
+    return [...waiting].filter(
+      ({ at }) => Math.hypot(at[0] - x, at[1] - y) < near && (inside(...at, shape) || away(...at, ring) < reach),
+    );
+  };
+
+  const kindOf = ({ kind, floors, height }: Outline, size: number, x: number, y: number, sells: string[]): Kind => {
+    if (sells.some((s) => /^(pub|bar)$/.test(s))) return "pub";
+    const known = KINDS.find(([words]) => words.test(kind))?.[1];
+    if (sells.length && known !== "flats" && known !== "church") return size > 2600 && !known ? "hall" : "shop";
+    if (known === "shed" && size > 120) return "hall";
+    if (known) return known;
+    const tall = floors || height / 3.1;
+    if (size < 42) return "shed";
+    if (tall >= 3.4 && size > 160) return "flats";
+    if (works.at(x, y)) return "hall";
+    if (trade.at(x, y)) return size > 1500 ? "hall" : "shop";
+    // Built hard up against a street full of shops, it's another shop.
+    const front = Math.min(site.gap(x, y).gap, street(x, y)?.gap ?? 99) - Math.sqrt(size) / 2;
+    if (front < 2.5 && size > 70 && survey.shops.filter((p) => Math.hypot(p.at[0] - x, p.at[1] - y) < 45).length > 2) return "shop";
+    return size > 620 ? "hall" : "house";
+  };
+
+  const out: Building[] = [];
+  const list: Array<{ outline: Outline; size: number; at: Point }> = facts.outlines
+    .map((outline) => ({ outline, size: Math.abs(area(outline.shape)), at: middle(outline.shape) }))
+    .filter(({ outline, size, at }) => outline.kind !== "roof" && size >= 16 && holds(box, ...at) && survey.seaward(...at) < -2)
+    .sort((a, b) => b.size - a.size);
+  const build = ({ outline, size, at }: (typeof list)[number]) => {
+    if (solid.at(...at)) return; // two maps, one building
+    const here = site.gap(...at);
+    const cut = blocks(outline.shape, here.gap < 70 ? 5 : 2);
+    const { turn } = cut;
+    const parts = cut.parts.map((p) => trimmed(site, turn, p)).filter((p) => p !== null);
+    const left = parts.reduce((t, p) => t + p[2] * p[3], 0);
+    if (!parts.length || left < size * 0.3) return; // our road goes through it
+    const found = sold(outline.shape, 6);
+    for (const shop of found) waiting.delete(shop);
+    const sells = found.map((f) => f.sells);
+    const kind = kindOf(outline, size, ...at, sells);
+
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const near = parts.some((p) => site.gap(p[0], p[1]).gap < CLOSE + Math.max(p[2], p[3]) / 2);
+    /** Every outside wall, with how it faces the lap and the nearest other street. */
+    const walls = parts.flatMap(([x, y, w, d], part) =>
+      ([[0, -1, w, d], [1, 0, d, w], [0, 1, w, d], [-1, 0, d, w]] as const).flatMap(([nx, ny, wide, deep], side) => {
+        const [ox, oy] = [nx * c - ny * s, nx * s + ny * c];
+        const [mx, my] = [x + (ox * deep) / 2, y + (oy * deep) / 2];
+        const hidden = parts.some((q, k) => k !== part && inside(mx + ox * 0.7, my + oy * 0.7, cornersOf(q, turn)));
+        if (hidden || wide < 3) return [];
+        const facing = (px: number, py: number, gap: number): Facing => {
+          const far = Math.hypot(px - mx, py - my) || 1;
+          return { gap, towards: ((px - mx) * ox + (py - my) * oy) / far };
+        };
+        const lap = site.gap(mx, my);
+        const on = site.road.at(lap.s);
+        const other = street(mx, my);
+        return [{ part, side, wide, s: lap.s, mx, my, lap: facing(on.x, on.y, lap.gap), other: other && facing(other.x, other.y, other.gap) }];
+      }),
+    );
+    const fronts: Building["fronts"] = [];
+    const face = (wall: (typeof walls)[number], gap: number, signs: number[]) => fronts.push([wall.part, wall.side, round(gap), signs]);
+    let onRoad: number | null = null; // where it opens straight on to our footpath
+    if (kind === "shop" || kind === "pub") {
+      for (const wall of walls) {
+        const ours = wall.lap.gap < 16 && wall.lap.towards > 0.6;
+        const theirs = !ours && wall.other !== null && wall.other.gap < 9 && wall.other.towards > 0.75;
+        if (!ours && !theirs) continue;
+        const gap = ours ? wall.lap.gap : wall.other!.gap;
+        const count = kind === "pub" ? 1 : Math.max(1, Math.round(wall.wide / 7.5));
+        face(wall, gap, Array.from({ length: count }, () => names.sign(sells.length ? sells[fronts.length % sells.length] : kind === "pub" ? "pub" : "")));
+        if (ours && gap < 7) onRoad = onRoad === null ? wall.s : onRoad;
+      }
+    } else if (walls.length) {
+      // One front door, on the side nearest a street.
+      const score = (w: (typeof walls)[number]) =>
+        Math.max(w.lap.towards - w.lap.gap / 40, w.other ? w.other.towards - w.other.gap / 40 : -9) + Math.min(w.wide, 9) / 18;
+      const door = walls.reduce((a, b) => (score(b) > score(a) ? b : a));
+      face(door, Math.min(door.lap.towards > 0.5 ? door.lap.gap : 99, door.other && door.other.towards > 0.5 ? door.other.gap : 99, 40), []);
+    }
+
+    const feet = parts.flatMap((p) => [[p[0], p[1]] as Point, ...cornersOf(p, turn)]).map((p) => site.ground(...p)).sort((a, b) => a - b);
+    const floor = onRoad === null ? feet[feet.length >> 1]! + 0.12 : site.up(onRoad) + 0.06;
+    const known = outline.floors || (outline.height ? Math.round((outline.height - 0.6) / 3.1) : 0);
+    const guess = { shop: dice.roll() < 0.35 ? 2 : 1, pub: 2, flats: 3, house: dice.roll() < 0.2 ? 2 : 1, hall: 1, shed: 1, garage: 1, church: 1 }[kind];
+    const levels = clamp(kind === "shed" || kind === "garage" || kind === "church" ? 1 : known || guess, 1, 9);
+    const flatRoof = kind === "shop" || kind === "flats";
+    const tin = kind !== "house" || dice.roll() < 0.4;
+    out.push({
+      kind,
+      turn: round(turn, 4),
+      parts: parts.map((p) => p.map((v) => round(v, 2)) as Slab),
+      levels,
+      floor: round(floor, 2),
+      low: round(feet[0]!, 2),
+      roof: flatRoof ? dice.pick(TIN.slice(0, 3)) : dice.pick(tin ? TIN : TILES),
+      wall: kind === "shop" ? dice.pick(SHOP_WALLS) : kind === "pub" || (kind === "house" && dice.roll() < 0.35) ? dice.pick(BRICKS) : dice.pick(HOME_WALLS),
+      trim: dice.pick(kind === "flats" ? ACCENTS : AWNINGS),
+      seed: Math.floor(dice.roll() * 65536),
+      near,
+      fronts,
+    });
+    for (const p of parts) {
+      solid.fill([cornersOf(p, turn)]);
+      taken.fill([cornersOf(p, turn, 0.6)]);
+    }
+  };
+  list.forEach(build);
+
+  // Shops the map knows about but has no building for: one goes up on the nearest street front.
+  for (const { at } of [...waiting]) {
+    if (!holds(box, ...at, -8)) continue;
+    const ours = site.gap(...at);
+    const on = site.road.at(ours.s);
+    const other = street(...at);
+    const [px, py, gap] = other && other.gap < ours.gap ? [other.x, other.y, other.gap] : [on.x, on.y, ours.gap];
+    const far = Math.hypot(px - at[0], py - at[1]);
+    if (gap > 30 || far < 1) continue;
+    const turn = Math.atan2(at[1] - py, at[0] - px) - Math.PI / 2; // its -y wall to the street
+    const [wide, deep] = [round(dice.between(7, 10)), round(dice.between(10, 14))];
+    const back = far - gap + Math.max(gap, 3.6) + deep / 2; // room for a footpath
+    const mid: Point = [px - Math.sin(turn) * back, py + Math.cos(turn) * back];
+    const shape = cornersOf([...mid, wide, deep], turn);
+    const clear = [mid, ...shape].every(([x, y]) => !solid.near(x, y, 1.2) && site.gap(x, y).gap > 3 && (street(x, y)?.gap ?? 9) > 2 && survey.seaward(x, y) < -4);
+    if (!clear) continue;
+    build({ outline: { shape, kind: "retail", height: 0, floors: 0 }, size: wide * deep, at: mid });
+  }
+  return out;
+}

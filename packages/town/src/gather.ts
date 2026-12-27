@@ -1,0 +1,235 @@
+// Fetches what is known about a place, straight from the open data into the browser: streets and
+// shops from OpenStreetMap, buildings and water from Overture, hills from Mapterhorn.
+
+import { VectorTile } from "@mapbox/vector-tile";
+import { PbfReader } from "pbf";
+import { PMTiles } from "pmtiles";
+import { Flat, area, lonLatOf, tileAt } from "./geo";
+import type { Area, Dot, Facts, Outline, Point, Way } from "./types";
+
+const OVERPASS = "https://overpass-api.de/api/interpreter";
+const OVERTURE = "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com";
+const HILLS = "https://tiles.mapterhorn.com";
+const SEARCH = "https://nominatim.openstreetmap.org/search";
+
+const REACH = 750; // metres of streets each way: enough for a lap anywhere near the middle
+const LOOK = 1800; // how far off the shops may be from where the search puts the town
+const VIEW = 1100; // metres of hills each way
+
+export interface Found {
+  name: string;
+  long: string; // with its state and country
+  where: [lat: number, lon: number];
+}
+
+/** Turns a picture file into its pixels. The browser and the tests each have their own way. */
+export type Decode = (file: Uint8Array<ArrayBuffer>) => Promise<{ size: number; rgba: ArrayLike<number> }>;
+
+/** Names matching what somebody typed. Ask once per search, not per key: it is a shared service. */
+export async function search(text: string): Promise<Found[]> {
+  const answer = await get(`${SEARCH}?${new URLSearchParams({ q: text, format: "jsonv2", limit: "5", featureType: "settlement" })}`);
+  const list = (await answer.json()) as Array<{ name: string; display_name: string; lat: string; lon: string }>;
+  return list.map((p) => ({ name: p.name, long: p.display_name, where: [Number(p.lat), Number(p.lon)] }));
+}
+
+async function get(url: string, init: RequestInit = {}): Promise<Response> {
+  const answer = await fetch(url, init);
+  if (!answer.ok) throw new Error(`${new URL(url).host} said ${answer.status}`);
+  return answer;
+}
+
+interface Element {
+  type: "node" | "way";
+  lat?: number;
+  lon?: number;
+  nodes?: number[];
+  geometry?: Array<{ lat: number; lon: number }>;
+  tags?: Record<string, string>;
+}
+
+async function overpass(query: string): Promise<Element[]> {
+  for (let go = 0; ; go++) {
+    try {
+      const answer = await get(OVERPASS, { method: "POST", body: new URLSearchParams({ data: `[out:json][timeout:25];${query}` }) });
+      return ((await answer.json()) as { elements: Element[] }).elements;
+    } catch (error) {
+      if (go === 2) throw error; // it turns people away for a moment when it is busy
+      await new Promise((done) => setTimeout(done, 1500 * (go + 1)));
+    }
+  }
+}
+
+/**
+ * The busiest spot nearby. A search gives the middle of the boundary, which for a small town
+ * is often out in the bush.
+ */
+async function mainStreet([lat, lon]: Found["where"]): Promise<Found["where"]> {
+  const near = `(around:${LOOK},${lat},${lon})`;
+  const shops = await overpass(`(node${near}[shop];node${near}[amenity~"^(cafe|pub|restaurant|bank|fast_food|post_office|pharmacy)$"];);out;`);
+  const flat = new Flat(lat, lon);
+  const dots = shops.map((n) => flat.xy(n.lon!, n.lat!));
+  let best = 0;
+  let at: Point = [0, 0];
+  for (const [x, y] of dots) {
+    const close = dots.filter(([px, py]) => Math.hypot(px - x, py - y) < 170);
+    // A knot of shops a long way off has to be much bigger to win.
+    const pull = close.length * (1 - Math.hypot(x, y) / (LOOK * 1.6));
+    if (pull > best) {
+      best = pull;
+      at = [close.reduce((t, p) => t + p[0], 0) / close.length, close.reduce((t, p) => t + p[1], 0) / close.length];
+    }
+  }
+  const [mx, my] = flat.lonlat(...at);
+  return [my, mx];
+}
+
+const TAGS = [
+  "highway", "junction", "tunnel", "bridge", "service", "access", "area", "surface", "crossing", "natural", "landuse", "leisure",
+  "man_made", "waterway", "amenity", "shop", "tourism", "historic", "parking", "layer",
+];
+
+async function streets(flat: Flat): Promise<{ ways: Way[]; dots: Dot[] }> {
+  const near = `(around:${REACH},${flat.lat},${flat.lon})`;
+  const ways = ["highway", 'natural~"^(coastline|beach|wood|scrub|tree_row)$"', "leisure", 'man_made~"^(pier|breakwater)$"', 'amenity~"^(parking|place_of_worship|school)$"'];
+  const nodes = ["natural=tree", "shop", "amenity", "tourism", "highway=crossing"];
+  const found = await overpass(`(${ways.map((t) => `way${near}[${t}];`).join("")}${nodes.map((t) => `node${near}[${t}];`).join("")});out geom;`);
+  // Only the tags the rules use come through. Shop names stay behind: nobody asked them.
+  const tidy = (tags: Record<string, string> = {}) => Object.fromEntries(TAGS.flatMap((k) => (tags[k] ? [[k, tags[k]]] : [])));
+  return {
+    ways: found.flatMap((e) =>
+      e.type === "way" && e.geometry ? [{ tags: tidy(e.tags), nodes: e.nodes!, line: e.geometry.map((p) => flat.xy(p.lon, p.lat)) }] : [],
+    ),
+    dots: found.flatMap((e) => (e.type === "node" ? [{ tags: tidy(e.tags), at: flat.xy(e.lon!, e.lat!) }] : [])),
+  };
+}
+
+/** Overture only keeps its last couple of releases, so ask which is the newest. */
+async function release(): Promise<string> {
+  const list = await (await get(`${OVERTURE}/?list-type=2&prefix=tiles/&delimiter=/`)).text();
+  const names = [...list.matchAll(/<Prefix>tiles\/([^/<]+)\/<\/Prefix>/g)].map((m) => m[1]!).sort();
+  if (!names.length) throw new Error("Overture has no map tiles up");
+  return `${OVERTURE}/tiles/${names[names.length - 1]}`;
+}
+
+type Seen = (layer: string, props: Record<string, unknown>, rings: Point[][], type: number) => void;
+
+/** Runs through everything within `reach` metres in one of Overture's big files. */
+async function tiles(url: string, zoom: number, flat: Flat, reach: number, see: Seen): Promise<void> {
+  const file = new PMTiles(url);
+  await Promise.all(
+    around(flat, zoom, reach).map(async ([tx, ty]) => {
+      const tile = await file.getZxy(zoom, tx, ty);
+      if (!tile) return;
+      const { layers } = new VectorTile(new PbfReader(new Uint8Array(tile.data)));
+      for (const [name, layer] of Object.entries(layers)) {
+        for (let i = 0; i < layer.length; i++) {
+          const thing = layer.feature(i);
+          const rings = thing.loadGeometry().map((ring) =>
+            ring.map((p): Point => flat.xy(...lonLatOf(zoom, tx + p.x / layer.extent, ty + p.y / layer.extent))),
+          );
+          see(name, thing.properties, rings, thing.type);
+        }
+      }
+    }),
+  );
+}
+
+function around(flat: Flat, zoom: number, reach: number): Point[] {
+  const [west, south] = tileAt(zoom, ...flat.lonlat(-reach, -reach)).map(Math.floor) as Point;
+  const [east, north] = tileAt(zoom, ...flat.lonlat(reach, reach)).map(Math.floor) as Point;
+  const out: Point[] = [];
+  for (let x = west; x <= east; x++) for (let y = north; y <= south; y++) out.push([x, y]);
+  return out;
+}
+
+async function buildings(base: string, flat: Flat): Promise<Outline[]> {
+  const out = new Map<string, Outline>();
+  await tiles(`${base}/buildings.pmtiles`, 14, flat, REACH, (layer, props, rings, type) => {
+    if (layer !== "building" || type !== 3 || props.is_underground) return;
+    const shape = rings[0]!.slice(0, -1);
+    const id = String(props.id);
+    // One that sits across two tiles turns up in both, cut off at the edge: keep the bigger.
+    const had = out.get(id);
+    if (shape.length < 3 || (had && Math.abs(area(had.shape)) >= Math.abs(area(shape)))) return;
+    out.set(id, {
+      shape,
+      kind: String(props.class ?? props.subtype ?? ""),
+      height: Number(props.height ?? 0),
+      floors: Number(props.num_floors ?? 0),
+    });
+  });
+  return [...out.values()].filter(({ shape }) => shape.some(([x, y]) => Math.hypot(x, y) < REACH));
+}
+
+async function land(base: string, flat: Flat): Promise<Area[]> {
+  const out: Area[] = [];
+  await tiles(`${base}/base.pmtiles`, 13, flat, VIEW, (layer, props, rings, type) => {
+    if (type !== 3 || !["water", "land", "land_use", "land_cover"].includes(layer)) return;
+    // A tile lists every outside ring together, each with its holes behind it.
+    let last: Area | null = null;
+    const way = Math.sign(area(rings[0]!));
+    for (const ring of rings) {
+      if (last && Math.sign(area(ring)) !== way) last.rings.push(ring);
+      else out.push((last = { kind: `${layer}:${props.class ?? props.subtype}`, rings: [ring] }));
+    }
+  });
+  return out;
+}
+
+/** Every metre of hill comes in pictures, with the height hidden in the colours. */
+async function hills(flat: Flat, decode: Decode): Promise<Pick<Facts, "height" | "coarse">> {
+  const load = async (zoom: number) => {
+    const held = new Map<string, { size: number; rgba: ArrayLike<number> }>();
+    await Promise.all(
+      around(flat, zoom, VIEW).map(async ([x, y]) => {
+        const answer = await fetch(`${HILLS}/${zoom}/${x}/${y}.webp`);
+        if (answer.ok) held.set(`${x} ${y}`, await decode(new Uint8Array(await answer.arrayBuffer())));
+        else if (answer.status !== 404) throw new Error(`${new URL(HILLS).host} said ${answer.status}`);
+      }),
+    );
+    return { zoom, held, whole: held.size === around(flat, zoom, VIEW).length };
+  };
+  // Lidar where there is some, the satellites' coarser map where there isn't.
+  let map = await load(14);
+  if (!map.whole) map = await load(12);
+  if (!map.held.size) throw new Error("No hills on the map there");
+  const { zoom, held } = map;
+  const pixel = (px: number, py: number, size: number): number | null => {
+    const tile = held.get(`${Math.floor(px / size)} ${Math.floor(py / size)}`);
+    if (!tile) return null;
+    const k = ((((py % size) + size) % size) * size + (((px % size) + size) % size)) * 4;
+    return tile.rgba[k]! * 256 + tile.rgba[k + 1]! + tile.rgba[k + 2]! / 256 - 32768;
+  };
+  const { size } = held.values().next().value!;
+  const metres = (40075017 * Math.cos((flat.lat * Math.PI) / 180)) / 2 ** zoom / size;
+  return {
+    coarse: metres,
+    height(x, y) {
+      const [tx, ty] = tileAt(zoom, ...flat.lonlat(x, y));
+      const [u, v] = [tx * size - 0.5, ty * size - 0.5];
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      const [a, b] = [u - i, v - j];
+      const at = (di: number, dj: number) => pixel(i + di, j + dj, size) ?? 0;
+      return (1 - b) * ((1 - a) * at(0, 0) + a * at(1, 0)) + b * ((1 - a) * at(0, 1) + a * at(1, 1));
+    },
+  };
+}
+
+/** Everything about a place, in one go. `tell` hears what is still to come. */
+export async function gather(place: Pick<Found, "name" | "where">, decode: Decode, tell: (step: string) => void = () => {}): Promise<Facts> {
+  tell("Finding the main street");
+  const [where, base] = await Promise.all([mainStreet(place.where), release()]);
+  const flat = new Flat(...where);
+  tell("Fetching streets, buildings and hills");
+  const [{ ways, dots }, outlines, areas, high] = await Promise.all([streets(flat), buildings(base, flat), land(base, flat), hills(flat, decode)]);
+  return {
+    name: place.name,
+    where,
+    ways,
+    dots,
+    areas,
+    outlines,
+    ...high,
+    credits: ["© OpenStreetMap contributors", "Overture Maps Foundation", "Terrain: Mapterhorn"],
+  };
+}

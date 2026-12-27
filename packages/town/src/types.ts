@@ -1,0 +1,115 @@
+import type { CourseFile } from "@beagle/protocol";
+
+export type Point = [x: number, y: number]; // metres east and north of the middle of town
+export type Box = [west: number, south: number, east: number, north: number];
+
+/** Whole hundredths on a square grid, row by row from the south-west corner. */
+export interface Grid {
+  x: number;
+  y: number;
+  cell: number;
+  across: number;
+  up: number[];
+}
+
+// ---- what the internet knows about a place ------------------------------------------------
+
+export interface Way {
+  tags: Record<string, string>;
+  line: Point[];
+  nodes: number[]; // the same number wherever two ways meet
+}
+
+export interface Dot {
+  tags: Record<string, string>;
+  at: Point;
+}
+
+/** A filled area. The first ring is the outside, any others are holes. */
+export interface Area {
+  kind: string; // which list it came from, then the most exact word for it: "land:beach", "water:ocean"
+  rings: Point[][];
+}
+
+export interface Outline {
+  shape: Point[];
+  kind: string; // what it is used for, or ""
+  height: number; // metres, 0 if nobody knows
+  floors: number; // 0 if nobody knows
+}
+
+/** Everything the builder starts from. All of it real, none of it tidied. */
+export interface Facts {
+  name: string;
+  where: [lat: number, lon: number];
+  ways: Way[];
+  dots: Dot[];
+  areas: Area[];
+  outlines: Outline[];
+  /** Height above the sea, and the size in metres of the squares it was measured in. */
+  height(x: number, y: number): number;
+  coarse: number;
+  credits: string[];
+}
+
+// ---- the finished town --------------------------------------------------------------------
+
+export type Kind = "shop" | "pub" | "flats" | "house" | "hall" | "shed" | "garage" | "church";
+
+export interface Building {
+  kind: Kind;
+  turn: number;
+  parts: Array<[x: number, y: number, w: number, d: number]>; // rectangles, biggest first
+  levels: number;
+  floor: number; // height of the ground floor
+  low: number; // height of the lowest ground it stands on
+  roof: string;
+  wall: string;
+  trim: string;
+  seed: number;
+  near: boolean; // close enough to the lap to need its small details
+  /** The walls to put a face on: which part, and which side of it (0 is -y, then anticlockwise). */
+  fronts: Array<[part: number, side: number, gap: number, signs: number[]]>;
+}
+
+/** What the ground is painted with. The game's shaders look for the greens and the sand. */
+export type Paint =
+  | "lawn" | "dry" | "scrub" | "sand" | "water" | "pool" | "pitch"
+  | "slab" | "path" | "kerb" | "lot" | "street" | "line" | "brick";
+
+export type Stroke =
+  | { paint: Paint; fill: Point[][] } // rings after the first are holes
+  | { paint: Paint; line: Point[]; width: number; dash?: [on: number, off: number] };
+
+/** One thing put down somewhere. Turns are anticlockwise from east. */
+export type Spot = [x: number, y: number, turn: number, scale: number, tint: number];
+
+/**
+ * A whole town, frozen. One person builds it and everyone else loads this, so nobody can end
+ * up racing on a different road. The game only has to put the pieces where it says.
+ */
+export interface TownFile {
+  version: 1;
+  course: CourseFile;
+  where: [lat: number, lon: number];
+  box: Box; // the part built in detail
+  road: number[]; // heights, evenly spaced round the lap
+  near: Grid;
+  far: Grid;
+  /** Metres out from the waterline, below 0 on land. Only there if there is sea. */
+  shore: { near: Grid; far: Grid } | null;
+  cover: Stroke[]; // what grows there, painted first
+  ground: Stroke[]; // then what people built, in this order, over the edge of the water
+  buildings: Building[];
+  things: Record<string, Spot[]>;
+  piers: Point[][];
+  rocks: Point[][]; // lengths of the water's edge with stones piled along them
+  hills: Array<[x: number, y: number, size: number, high: number]>; // far off, past the edge of the map
+  poles: number[]; // metres round the lap
+  crowds: Array<[s: number, side: 1 | -1, count: number]>;
+  gates: Array<[s: number, paint: string]>; // coloured posts over the road
+  bunting: number[];
+  names: Array<{ text: string; board: string }>; // all made up
+  marks: number; // how good a lap it is, out of 100
+  credits: string[];
+}

@@ -1,0 +1,100 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace } from "@beagle/kart";
+import { courseFingerprint } from "@beagle/protocol";
+import { describe, expect, test } from "vitest";
+import { geo, planTown, survey, type Facts, type Grid, type Survey } from "../src/index";
+
+/** What the internet said about a real town, saved so the tests don't have to ask it again. */
+function saved(town: string): Facts {
+  const raw = JSON.parse(gunzipSync(readFileSync(new URL(`facts/${town}.json.gz`, import.meta.url))).toString()) as Omit<Facts, "height"> & { height: Grid };
+  return { ...raw, height: (x, y) => geo.readGrid(raw.height, geo.clamp(x, -1100, 1100), geo.clamp(y, -1100, 1100))! };
+}
+
+const towns: Record<string, Survey> = { "nelson-bay": survey(saved("nelson-bay"), "nelson-bay"), temora: survey(saved("temora"), "temora") };
+
+describe.each(Object.keys(towns))("%s", (name) => {
+  const town = towns[name]!;
+
+  test("has a few laps to pick from, the best first", () => {
+    expect(town.laps.length).toBeGreaterThan(2);
+    const marks = town.laps.map((l) => l.marks);
+    expect(marks).toEqual([...marks].sort((a, b) => b - a));
+    expect(marks[0]).toBeGreaterThan(75);
+  });
+
+  test("every lap follows the plan's rules for a pack of karts", () => {
+    for (const { course } of town.laps) {
+      const road = new Road(course);
+      const line = course.gates[0]!;
+      expect(courseFingerprint(course)).toBe(course.fingerprint);
+      const [before, after] = [road.at(road.length - 0.01), road.at(0.01)];
+      expect(Math.hypot(before.x - after.x, before.y - after.y)).toBeLessThan(0.05);
+      let wide = 0;
+      let longest = 0;
+      for (let s = 0; s < road.length; s += 2) {
+        wide = road.at(s).width >= 12 ? wide + 2 : 0;
+        longest = Math.max(longest, wide);
+        expect(Math.abs(Math.sin(road.at(s + 2).heading - road.at(s - 2).heading)) / 4).toBeLessThan(1 / 13);
+      }
+      expect(longest).toBeGreaterThan(60);
+      expect(road.scents.length).toBeGreaterThan(1);
+      for (const { spots, start, width } of road.scents) {
+        expect(start).toBeGreaterThan(line + 60);
+        for (const { s, lateral } of spots) expect(Math.abs(lateral) + width / 2).toBeLessThan(road.at(s).width / 2 + 0.05);
+      }
+      for (const [x, y] of course.grid) expect(road.between(road.locate(x, y).s, line)).toBeGreaterThan(0);
+    }
+  });
+
+  test("eight dogs can race the best lap", () => {
+    const { road } = town.laps[0]!;
+    const race = lineUp(road, [..."abcdefgh"]);
+    for (let i = 0; i < 300 * STEP_HZ && race.phase !== "finished"; i++) {
+      stepRace(road, race, (kart) => dogDrives(road, kart));
+      for (const k of race.karts) expect(Math.abs(road.locate(k.x, k.y, k.s).lateral)).toBeLessThan(road.at(k.s).width / 2 + 1.2);
+    }
+    expect(race.phase).toBe("finished");
+    const times = placings(road, race).map((k) => (k.finishTick - race.greenTick) / STEP_HZ);
+    expect(times[0]).toBeGreaterThan(150);
+    expect(times[0]).toBeLessThan(240);
+    expect(times[7]! - times[0]!).toBeLessThan(25);
+  });
+
+  test("the plan is the same every time, small, and leaves the road clear", () => {
+    const lap = town.laps[0]!;
+    const file = planTown(town, lap);
+    const text = JSON.stringify(file);
+    expect(JSON.stringify(planTown(town, lap))).toBe(text);
+    expect(text.length).toBeLessThan(700_000);
+    expect(file.buildings.length).toBeGreaterThan(80);
+    const clear = (x: number, y: number) => {
+      const { s, lateral } = lap.road.locate(x, y);
+      return Math.abs(lateral) - lap.road.at(s).width / 2;
+    };
+    for (const { turn, parts } of file.buildings) {
+      const [c, n] = [Math.cos(turn), Math.sin(turn)];
+      for (const [x, y, w, d] of parts) {
+        for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0], [0, 0]] as const) {
+          const [across, along] = [(i * w) / 2, (j * d) / 2];
+          expect(clear(x + across * c - along * n, y + across * n + along * c)).toBeGreaterThan(1.2);
+        }
+      }
+    }
+    for (const [kind, spots] of Object.entries(file.things)) {
+      if (/^(tuft|flowers|yacht|cruiser|sailboat)$/.test(kind)) continue;
+      for (const [x, y] of spots) expect(clear(x, y), kind).toBeGreaterThan(0.8);
+    }
+  });
+});
+
+test("nobody's real shop name gets into the game", () => {
+  const facts = saved("temora");
+  for (const { tags } of [...facts.dots, ...facts.ways]) expect(Object.keys(tags).filter((k) => /name|brand|operator/.test(k))).toEqual([]);
+});
+
+test("the best lap of Nelson Bay runs beside the water", () => {
+  const { laps, seaward } = towns["nelson-bay"]!;
+  const beside = laps[0]!.course.centreline.filter(([x, y]) => seaward(x, y) > -90);
+  expect(beside.length / laps[0]!.course.centreline.length).toBeGreaterThan(0.2);
+});
