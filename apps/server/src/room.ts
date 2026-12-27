@@ -22,7 +22,7 @@ const SEND_EVERY = 3; // ticks: 20 times a second
 const MAX_ROOMS = 40;
 const EARLIEST = STEP_HZ * 2; // inputs further ahead than this are nonsense
 const PATIENCE = STEP_HZ / 2; // silence from a phone before the dog takes the wheel
-const STRAGGLERS = 20 * STEP_HZ; // after the first across the line
+const STRAGGLERS = 40 * STEP_HZ; // after the first across the line
 const COMING_BACK = 60; // seconds a seat is kept
 
 /** What one phone has pressed, for ticks the race has not reached yet. */

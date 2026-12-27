@@ -1,6 +1,6 @@
 import { courseFingerprint } from "@beagle/protocol";
 import { expect, test } from "vitest";
-import { course } from "./chip-van-bend";
+import { chipVanBend as course } from "./courses";
 import { Road } from "../src/index";
 
 const road = new Road(course);

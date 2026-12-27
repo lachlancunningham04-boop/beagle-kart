@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { FEEL, Road, STEP_HZ, dogDrives, followRoad, lineUp, placings, stepRace } from "../src/index";
-import { course } from "./chip-van-bend";
+import { chipVanBend as course } from "./courses";
 
 const road = new Road(course);
 const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
@@ -8,7 +8,7 @@ const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
 test("eight dogs all finish, in the order they are placed", () => {
   const race = lineUp(road, ids);
   for (let i = 0; i < 40 * STEP_HZ; i++) stepRace(road, race, (kart) => dogDrives(road, kart));
-  const times = placings(race).map((k) => k.finishTick);
+  const times = placings(road, race).map((k) => k.finishTick);
   expect(Math.min(...times)).toBeGreaterThan(race.greenTick);
   expect(times).toEqual([...times].sort((p, q) => p - q));
   expect(race.karts.every((k) => k.speed === 0)).toBe(true);

@@ -48,11 +48,22 @@ export function stepRace(
   if (race.karts.every((k) => k.finishTick >= 0)) race.phase = "finished";
 }
 
+/** Metres raced since the start line, over every lap so far. Below 0 on the grid. */
+export function progress(road: Road, kart: SimKart): number {
+  const { closed, gates } = road.course;
+  if (!closed) return kart.s - gates[0]!;
+  const lap = road.wrap(kart.s - gates[0]!);
+  // A kart just over the line whose lap has not ticked over yet, or one that rolled back.
+  const over = kart.nextGate === 0 && lap < road.length / 2 ? 1 : 0;
+  const back = kart.nextGate === 1 && lap > road.length / 2 ? 1 : 0;
+  return (kart.lap - 1 + over - back) * road.length + lap;
+}
+
 /** The karts from first to last. */
-export function placings(race: RaceState): SimKart[] {
+export function placings(road: Road, race: RaceState): SimKart[] {
   const done = (k: SimKart) => (k.finishTick >= 0 ? k.finishTick : Infinity);
   return [...race.karts].sort((a, b) =>
-    done(a) === done(b) ? b.lap - a.lap || b.s - a.s : done(a) - done(b),
+    done(a) === done(b) ? progress(road, b) - progress(road, a) : done(a) - done(b),
   );
 }
 

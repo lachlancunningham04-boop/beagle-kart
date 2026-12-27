@@ -5,11 +5,10 @@ import type { Road } from "./road";
 export function dogDrives(road: Road, kart: SimKart): Controls {
   const ahead = kart.s + 9;
   let lane = 0;
-  for (const { path } of road.course.scentLines) {
+  for (const { spots } of road.scents) {
     let nearest = 6; // metres along the road; further than this it has not smelt it yet
-    for (const [x, y] of path) {
-      const spot = road.locate(x, y, ahead);
-      const gap = Math.abs(spot.s - ahead);
+    for (const spot of spots) {
+      const gap = Math.abs(road.between(ahead, spot.s));
       if (gap >= nearest) continue;
       nearest = gap;
       lane = spot.lateral;

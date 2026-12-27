@@ -8,13 +8,14 @@ import { RaceRoom } from "./room";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-export const course = JSON.parse(
-  readFileSync(here("../../../tools/course-builder/courses/chip-van-bend.json"), "utf8"),
-) as CourseFile;
-if (courseFingerprint(course) !== course.fingerprint) throw new Error("the course file does not match its fingerprint");
+export function loadCourse(id: string): CourseFile {
+  const course = JSON.parse(readFileSync(here(`../../../tools/course-builder/courses/${id}.json`), "utf8")) as CourseFile;
+  if (courseFingerprint(course) !== course.fingerprint) throw new Error("the course file does not match its fingerprint");
+  return course;
+}
 
 /** The rooms, and the built game if there is one, on a single port. */
-export function createServer(site = here("../../client/dist")): Server {
+export function createServer(course = loadCourse("nelson-bay"), site = here("../../client/dist")): Server {
   const server = new Server({
     greet: false,
     transport: new WebSocketTransport({ maxPayload: 4096, pingInterval: 3000, pingMaxRetries: 2 }),

@@ -6,16 +6,17 @@ import { Road, STEP_HZ, dogDrives } from "@beagle/kart";
 import { PROTOCOL_VERSION, ROOM, type RaceState, type RoomInfo } from "@beagle/protocol";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { LiveRace } from "../../client/src/race/live";
-import { course, createServer } from "../src/server";
+import { createServer, loadCourse } from "../src/server";
 
 const PORT = 25671;
+const course = loadCourse("chip-van-bend"); // one short run, so a whole race fits in a test
 const road = new Road(course);
 const ask = (name: string, ready = true) => ({ version: PROTOCOL_VERSION, fingerprint: course.fingerprint, name, ready });
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 let server: Server;
 
 beforeAll(async () => {
-  server = createServer("/nowhere");
+  server = createServer(course, "/nowhere");
   await server.listen(PORT, "127.0.0.1");
 });
 afterAll(() => server.gracefullyShutdown(false));

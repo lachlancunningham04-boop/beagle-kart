@@ -68,8 +68,8 @@ export function spawn(id: string, slot: number, road: Road): SimKart {
 }
 
 /**
- * Advance one kart by one fixed step. The kart passed in is left untouched. Sprint
- * courses only for now. A finished kart ignores `input` and brakes itself to a stop.
+ * Advance one kart by one fixed step. The kart passed in is left untouched. A finished kart
+ * ignores `input`: the dog pulls up after a sprint, and takes a lap of honour on a loop.
  */
 export function step(
   before: SimKart,
@@ -78,21 +78,27 @@ export function step(
   tick: number,
   hotScents: readonly HotScent[] = [],
 ): StepResult {
-  if (road.course.closed) throw new Error("loop courses are not supported yet");
   const kart: SimKart = { ...before, scent: [...before.scent] };
   const done = kart.finishTick >= 0;
-  drive(kart, done ? pullUp(road, kart) : input, road, done);
+  drive(kart, done ? afterFlag(road, kart) : input, road, done);
   if (done) return { kart, lit: [] };
-  passGates(kart, road, tick);
+  passGates(kart, road, before.s, tick);
   return { kart, lit: sniff(kart, road, tick, hotScents) };
 }
 
-/** Steer towards a lane on the road ahead. For the run-off, tests and later the bots. */
+/** Steer towards a lane on the road ahead, slowing for bends too tight to take flat out. */
 export function followRoad(road: Road, kart: KartState, lateral: number): Controls {
   const aim = road.beside(kart.s + 5 + kart.speed * 0.35, lateral);
   const want = atan2(aim.y - kart.y, aim.x - kart.x);
   const steer = Math.min(1, Math.max(-1, -wrapAngle(want - kart.heading) * 3.5));
-  return { steer, brake: false, drift: false, item: false };
+  return { steer, brake: kart.speed > cornering(road, kart), drift: false, item: false };
+}
+
+/** The speed a kart can carry into the road just ahead without sliding wide. */
+function cornering(road: Road, kart: KartState): number {
+  const from = kart.s + 2 + kart.speed * 0.3;
+  const bend = Math.abs(wrapAngle(road.at(from + 6).heading - road.at(from).heading)) / 6;
+  return Math.max(9, (FEEL.gripTurn * 1.02) / Math.max(0.001, bend));
 }
 
 function drive(kart: SimKart, input: Controls, road: Road, done: boolean): void {
@@ -174,7 +180,7 @@ export function coast(before: SimKart, road: Road): SimKart {
   const next = road.beside(s, lateral);
   kart.x = next.x;
   kart.y = next.y;
-  kart.s = s;
+  kart.s = road.wrap(s);
   kart.heading = wrapAngle(next.heading + across * 0.96);
   return kart;
 }
@@ -202,29 +208,35 @@ export function scrape(kart: SimKart, road: Road): void {
   }
 }
 
-function passGates(kart: SimKart, road: Road, tick: number): void {
-  const { gates } = road.course;
-  while (kart.nextGate < gates.length && kart.s >= gates[kart.nextGate]!) {
-    kart.nextGate++;
-    if (kart.nextGate === 1) kart.lap = 1;
+/** Gates count when they are driven over forwards, so going backwards never scores a lap. */
+function passGates(kart: SimKart, road: Road, from: number, tick: number): void {
+  const { gates, closed, laps } = road.course;
+  const moved = road.between(from, kart.s);
+  for (let gate = gates[kart.nextGate]; gate !== undefined; gate = gates[kart.nextGate]) {
+    const ahead = road.between(from, gate);
+    if (ahead <= 0 || ahead > moved) return;
+    const first = kart.nextGate === 0;
+    const last = closed ? first && kart.lap === laps : kart.nextGate === gates.length - 1;
     // Part of a tick matters: karts side by side often cross in the same one.
-    const past = (kart.s - gates[gates.length - 1]!) / Math.max(0.01, kart.speed * DT);
-    if (kart.nextGate === gates.length) kart.finishTick = tick - Math.min(1, past);
+    if (last) kart.finishTick = tick - Math.min(1, (moved - ahead) / Math.max(0.01, kart.speed * DT));
+    if (last && closed) return;
+    if (first) {
+      kart.lap++;
+      kart.scent.fill(0); // fresh scents every lap
+    }
+    kart.nextGate++;
+    if (closed && kart.nextGate === gates.length) kart.nextGate = 0;
   }
 }
 
 /** Follow a scent line for most of its length and still be on it at the end. */
 function sniff(kart: SimKart, road: Road, tick: number, hotScents: readonly HotScent[]): number[] {
   const lit: number[] = [];
-  road.course.scentLines.forEach((line, i) => {
-    const [startX, startY] = line.path[0]!;
-    const [endX, endY] = line.path[line.path.length - 1]!;
-    const start = road.locate(startX, startY).s;
-    const end = road.locate(endX, endY).s;
+  road.scents.forEach(({ start, end, width, path }, i) => {
     const followed = kart.scent[i]!;
     if (kart.s < start || followed < 0) return;
-    const off = Math.min(...line.path.map(([x, y]) => length(x - kart.x, y - kart.y)));
-    const on = off <= line.width / 2;
+    const off = Math.min(...path.map(([x, y]) => length(x - kart.x, y - kart.y)));
+    const on = off <= width / 2;
     const total = on ? followed + kart.speed * DT : followed;
     kart.scent[i] = total;
     if (kart.s < end) return;
@@ -238,8 +250,12 @@ function sniff(kart: SimKart, road: Road, tick: number, hotScents: readonly HotS
   return lit;
 }
 
-/** After the flag the dog brings it to a stop in the run-off, on the side it came in on. */
-function pullUp(road: Road, kart: SimKart): Controls {
+/**
+ * After the flag the dog takes over, on the side it came in on. A loop still has karts racing
+ * on it, so there it keeps going round. A sprint has run-off to stop in.
+ */
+function afterFlag(road: Road, kart: SimKart): Controls {
   const { lateral } = road.locate(kart.x, kart.y, kart.s);
-  return { ...followRoad(road, kart, Math.min(3, Math.max(-3, lateral))), brake: road.length - kart.s < 30 };
+  const controls = followRoad(road, kart, Math.min(3, Math.max(-3, lateral)));
+  return road.course.closed ? controls : { ...controls, brake: road.length - kart.s < 30 };
 }

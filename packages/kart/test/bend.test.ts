@@ -1,6 +1,6 @@
 import type { KartState } from "@beagle/protocol";
 import { expect, test } from "vitest";
-import { course } from "./chip-van-bend";
+import { chipVanBend as course } from "./courses";
 import { FEEL, Road, STEP_HZ, followRoad, lineUp, stepRace, type Controls } from "../src/index";
 
 const road = new Road(course);
