@@ -2,7 +2,7 @@
 parks, paths and beach from OpenStreetMap, and the bits nobody mapped (driveways, yards,
 undergrowth) from what colour they are in the aerial photo.
 
-    python3 paint.py      writes art/nelson-bay/ground.png"""
+    python3 paint.py      writes art/nelson-bay/ground.webp"""
 
 import json
 import math
@@ -200,6 +200,6 @@ for _, line in tagged(leisure={"swimming_pool"}):
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     small = sheet.resize((WIDE * PER, HIGH * PER), Image.BOX)
-    small.quantize(64, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE).save(OUT / "ground.png", optimize=True)
+    small.quantize(64, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE).convert("RGB").save(OUT / "ground.webp", lossless=True, quality=100, method=6)
     (HERE / "parking.json").write_text(json.dumps(parking, separators=(",", ":")) + "\n")
-    print("ground.png", (OUT / "ground.png").stat().st_size // 1024, "KB,", len(parking), "parking bays")
+    print("ground.webp", (OUT / "ground.webp").stat().st_size // 1024, "KB,", len(parking), "parking bays")

@@ -1,15 +1,14 @@
 """What every model goes through on its way out of Blender: soft shade painted into its corners,
 then a small tidy file."""
 
-import gzip
-import json
 import math
-import struct
 
 import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+
+import pack
 
 RAYS, REACH = 28, 7.0
 
@@ -87,39 +86,11 @@ def dress(things):
 
 
 def export(path):
-    """Everything in the scene, zipped, to `path` with .gz on the end."""
+    """Everything in the scene, in our own small format (pack.py)."""
+    glb = path.with_name("export.glb")
     bpy.ops.export_scene.gltf(
-        filepath=str(path), export_format="GLB", export_yup=True, export_attributes=True, export_vertex_color="ACTIVE",
+        filepath=str(glb), export_format="GLB", export_yup=True, export_attributes=True, export_vertex_color="ACTIVE",
         export_all_vertex_colors=False, export_texcoords=False, export_animations=False, export_materials="PLACEHOLDER",
     )
-    round_off(path)
-
-
-def round_off(path):
-    """Rounds every number to something sensible, which is what lets gzip halve the file."""
-    data = bytearray(path.read_bytes())
-    size = struct.unpack_from("<I", data, 12)[0]
-    head = json.loads(data[20 : 20 + size])
-    start = 20 + size + 8
-    names = {}
-    for mesh in head["meshes"]:
-        for part in mesh["primitives"]:
-            for name, index in part["attributes"].items():
-                names[index] = name
-    for index, name in names.items():
-        spec = head["accessors"][index]
-        if spec["componentType"] != 5126:
-            continue
-        view = head["bufferViews"][spec["bufferView"]]
-        wide = {"VEC2": 2, "VEC3": 3, "VEC4": 4}[spec["type"]]
-        at = start + view.get("byteOffset", 0) + spec.get("byteOffset", 0)
-        values = np.frombuffer(data, "<f4", spec["count"] * wide, at)
-        values[:] = np.round(values * (64 if name == "NORMAL" else 128)) / (64 if name == "NORMAL" else 128)
-        if name == "POSITION":
-            spec["min"], spec["max"] = (getattr(values.reshape(-1, 3), f)(0).tolist() for f in ("min", "max"))
-    text = json.dumps(head, separators=(",", ":")).encode()
-    text += b" " * (-len(text) % 4)
-    body = bytes(data[20 + size :])
-    whole = struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + len(body)) + struct.pack("<I4s", len(text), b"JSON") + text + body
-    path.unlink()
-    path.with_name(f"{path.name}.gz").write_bytes(gzip.compress(whole, 9, mtime=0))
+    pack.write(path, pack.from_glb(glb.read_bytes()))
+    glb.unlink()

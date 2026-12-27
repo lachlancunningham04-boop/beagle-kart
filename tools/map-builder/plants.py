@@ -2,19 +2,17 @@
 gums, pines and cars come across from the Nelson Bay model, so run build.py first if those
 have changed.
 
-    python plants.py              writes art/kit/plants.glb.gz
+    python plants.py              writes art/kit/plants.model.gz
 
 Kinds are single words: the game splits "oak near" to find out which model it has. What grows
 where is decided in packages/town/src/environment.ts."""
 
-import gzip
-import json
 import math
-import struct
 
 import bpy
 import numpy as np
 
+import pack
 from bake import dress, export, planted
 from kit import BARK, DARK_BARK, PALE_BARK
 from place import HERE, RAW
@@ -275,62 +273,15 @@ PLANTS = {
 }
 
 
-def gathered(files):
-    """The trees and cars out of several models, in one. Whichever file has a kind first wins."""
-    body, views, accessors, meshes, nodes = b"", [], [], [], []
-    for whole in files:
-        size = struct.unpack_from("<I", whole, 12)[0]
-        head = json.loads(whole[20 : 20 + size])
-        data = whole[20 + size + 8 :]
-        have = {n["name"] for n in nodes}
-        moved = {}
-
-        def take(i):
-            """Brings one list of numbers across, on its own."""
-            if i not in moved:
-                nonlocal body
-                old = head["accessors"][i]
-                view = head["bufferViews"][old["bufferView"]]
-                start = view.get("byteOffset", 0)
-                body += b"\0" * (-len(body) % 4)
-                views.append({**view, "buffer": 0, "byteOffset": len(body)})
-                body += data[start : start + view["byteLength"]]
-                accessors.append({**old, "bufferView": len(views) - 1})
-                moved[i] = len(accessors) - 1
-            return moved[i]
-
-        for node in head["nodes"]:
-            if "mesh" not in node or node["name"] in have or node["name"].startswith(("block", "detail")):
-                continue
-            parts = []
-            for part in head["meshes"][node["mesh"]]["primitives"]:
-                parts.append({"attributes": {k: take(v) for k, v in part["attributes"].items()}, "indices": take(part["indices"])})
-            meshes.append({"primitives": parts})
-            nodes.append({**node, "mesh": len(meshes) - 1})
-    body += b"\0" * (-len(body) % 4)
-    out = {
-        **{k: head[k] for k in ("asset", "extensionsUsed", "extensionsRequired") if k in head},
-        "scene": 0,
-        "scenes": [{"nodes": list(range(len(nodes)))}],
-        "nodes": nodes,
-        "meshes": meshes,
-        "accessors": accessors,
-        "bufferViews": views,
-        "buffers": [{"byteLength": len(body)}],
-    }
-    text = json.dumps(out, separators=(",", ":")).encode()
-    text += b" " * (-len(text) % 4)
-    return struct.pack("<4sIIII", b"glTF", 2, 28 + len(text) + len(body), len(text), 0x4E4F534A) + text + struct.pack("<II", len(body), 0x004E4942) + body
-
-
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     things = planted(PLANTS)
     dress(things)
-    export(RAW / "plants.glb")
-    files = [gzip.decompress(path.read_bytes()) for path in (ART / "nelson-bay" / "town.glb.gz", RAW / "plants.glb.gz")]
-    path = ART / "kit" / "plants.glb.gz"
-    path.write_bytes(gzip.compress(gathered(files), 9, mtime=0))
+    export(RAW / "plants.model.gz")
+    # The trees and cars out of both files, in one. Whichever has a kind first wins.
+    town = {name: m for name, m in pack.read(ART / "nelson-bay" / "town.model.gz").items() if not name.startswith(("block", "detail"))}
+    path = ART / "kit" / "plants.model.gz"
+    pack.write(path, {**pack.read(RAW / "plants.model.gz"), **town})
     for near, far in zip(things[::2], things[1::2]):
         count = lambda t: sum(len(p.vertices) - 2 for p in t.data.polygons)
         print(near.name, count(near), "triangles,", count(far), "far away")

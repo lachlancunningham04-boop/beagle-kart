@@ -1,7 +1,7 @@
 """Builds Nelson Bay in Blender from survey.json, bakes soft shade into it and exports it for
 the game.
 
-    python build.py               writes art/nelson-bay/town.glb.gz and place.json
+    python build.py               writes art/nelson-bay/town.model.gz and place.json
     python build.py --blend       also saves raw/town.blend, to open in Blender and look round
 
 Needs Blender as a Python module (pip install bpy)."""
@@ -95,7 +95,7 @@ def main():
     dress(things)
     if "--blend" in sys.argv:
         bpy.ops.wm.save_as_mainfile(filepath=str(RAW / "town.blend"), compress=True)
-    export(OUT / "town.glb")
+    export(OUT / "town.model.gz")
 
     dice = random.Random(9)
     parked = [spot for spot in json.loads((HERE / "parking.json").read_text()) if dice.random() < 0.42]

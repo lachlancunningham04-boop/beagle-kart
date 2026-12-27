@@ -33,7 +33,7 @@ export function inside(x: number, y: number, shape: readonly Point[]): boolean {
   return within;
 }
 
-/** What art/nelson-bay/ground.png covers: west, south, east, north. */
+/** What art/nelson-bay/ground.webp covers: west, south, east, north. */
 export const TOWN = [-300, -360, 520, 310] as const;
 
 const WATERLINE = 21.5; // the sea shader draws its foam at this distance

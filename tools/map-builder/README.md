@@ -6,8 +6,8 @@ what the last one wrote:
 | Step | Reads | Writes | Takes |
 |---|---|---|---|
 | `survey.py` | hill heights, streets, building outlines, the aerial photo, `traced.json` | `survey.json` | 80 s |
-| `paint.py` | the survey and the photo | `art/nelson-bay/ground.png`, `parking.json` | 15 s |
-| `build.py` | all of the above, with the shapes in `shapes.py`, `kit.py` and `town.py` | `art/nelson-bay/town.glb.gz`, `place.json` | 100 s |
+| `paint.py` | the survey and the photo | `art/nelson-bay/ground.webp`, `parking.json` | 15 s |
+| `build.py` | all of the above, with the shapes in `shapes.py`, `kit.py` and `town.py` | `art/nelson-bay/town.model.gz`, `place.json` | 100 s |
 
 ```
 python3.11 -m venv ~/.venvs/blender
@@ -22,9 +22,12 @@ cd tools/map-builder
   footbridge, shade sails and so on) are made by hand there; everything else is grown from
   its real outline and height.
 - **To change or add a tree for the built towns**, edit `plants.py` and run it. It writes
-  `art/kit/plants.glb.gz` in about 10 s, bringing Nelson Bay's gums and cars along. Say where
+  `art/kit/plants.model.gz` in about 10 s, bringing Nelson Bay's gums and cars along. Say where
   the tree grows in `packages/town/src/environment.ts`, and what colour the map maker draws
   it in `apps/client/src/maker/map.ts`.
+- **Model files are our own format**, `.model.gz`. Blender exports a `.glb`, `pack.py` rounds it to
+  whole numbers and lays them out so they zip small, and `apps/client/src/scene/unpack.ts` reads
+  them back. Change the numbers at the top of one and you must change the other.
 - **`climate.py`** makes `packages/town/src/climate.ts`, the squeezed climate map behind the
   environments. It only needs running again if the rules in it change.
 - **To add a building the data missed**, trace it into `traced.json` in metres (x east,
