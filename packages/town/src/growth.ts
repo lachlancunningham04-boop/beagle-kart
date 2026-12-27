@@ -2,6 +2,7 @@
 // Each has its own rule for where it may go, and nothing goes where something already is.
 
 import { GROWS, type Growing } from "./environment";
+import { blocks } from "./blocks";
 import { furnish, type Laid } from "./infrastructure";
 import { clamp, holds, round, walk } from "./geo";
 import { Mask } from "./mask";
@@ -28,6 +29,7 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
     put("van", van.x, van.y, van.heading);
     taken.disc(van.x, van.y, 9);
   }
+  landmarks(site, shores, put);
   seaside(site, shores, put);
   for (const stand of [...laid.stands, ...furnish(site, laid, buildings, painting.bays)]) put(...stand);
 
@@ -157,6 +159,79 @@ function trees(site: Site, kinds: Growing, buildings: Building[], { islands, gar
   }
 }
 
+/** What this part of the world puts on its beaches. It gets first pick of the sand. */
+function landmarks(site: Site, shores: Shores, put: Put): void {
+  const { survey, box, kit, taken } = site;
+  if (!survey.sea) return;
+  const { seaward } = survey;
+  const has = (what: string) => kit.beach.includes(what);
+  const spots = shores.beach
+    .flatMap((line) => [...walk(line, 1)])
+    .map(([x, y, along]) => {
+      const inland = seaward(x - Math.sin(along) * 4, y + Math.cos(along) * 4) < seaward(x, y) ? 1 : -1;
+      const back: Point = [-Math.sin(along) * inland, Math.cos(along) * inland];
+      return { x, y, back, far: site.gap(x, y).gap, turn: Math.atan2(-back[1], -back[0]) + Math.PI / 2 }; // facing the sea
+    })
+    .filter(({ x, y }) => holds(box, x, y, -4));
+  const behind = ({ x, y, back }: (typeof spots)[number], b: number): Point => [x + back[0] * b, y + back[1] * b];
+  const sandy = (p: Point, r: number) => site.beach.near(...p, 1) && site.free(...p, r) && !taken.near(...p, r);
+  const nearest = [...spots].sort((a, b) => a.far - b.far);
+
+  if (has("guardtower")) {
+    const up: Point[] = [];
+    for (const spot of nearest) {
+      if (up.length >= 3 || spot.far > 200) break;
+      const p = behind(spot, 13);
+      if (up.some(([x, y]) => Math.hypot(x - p[0], y - p[1]) < 220) || !sandy(p, 2.6)) continue;
+      up.push(p);
+      put("guardtower", ...p, spot.turn);
+      taken.disc(...p, 3);
+      const wet = behind(spot, 3);
+      put("swimflags", ...wet, spot.turn);
+    }
+  }
+  if (has("stingernet")) {
+    // The corners have to be in the water, so not where the beach curls round.
+    const spot = nearest.find((s) => {
+      const out = (a: number, b: number): Point => [s.x - s.back[0] * b - s.back[1] * a, s.y - s.back[1] * b + s.back[0] * a];
+      return s.far < 200 && [-17, 0, 17].every((a) => seaward(...out(a, 26)) > 12 && Math.abs(seaward(...out(a, 0))) < 7);
+    });
+    if (spot) {
+      put("stingernet", spot.x, spot.y, spot.turn);
+      const p = behind(spot, 12);
+      if (sandy(p, 1)) put("stingersign", ...p, spot.turn + Math.PI); // for whoever is walking down to it
+    }
+  }
+  if (has("bathingbox")) {
+    // One long row at the top of the sand, as close together as they go.
+    let count = 0;
+    const row: Point[] = [];
+    for (const spot of spots) {
+      if (count >= 48) break;
+      if (spot.far > 170) continue;
+      const b = [22, 19, 16, 13].find((b) => sandy(behind(spot, b), 1.7));
+      if (!b) continue;
+      const p = behind(spot, b);
+      if (row.some(([x, y]) => Math.hypot(x - p[0], y - p[1]) < 2.95)) continue;
+      row.push(p);
+      put("bathingbox", ...p, spot.turn, 1, ((count++ * 37) % 97) / 97);
+    }
+    for (const p of row) taken.disc(...p, 1.8);
+  }
+  if (has("oceanpool")) {
+    // Only where the map has one: a pool right on the edge of the sea.
+    for (const a of survey.facts.areas) {
+      if (a.kind !== "water:swimming_pool") continue;
+      const { turn, parts } = blocks(a.rings[0]!, 6);
+      const [x, y, w, d] = parts[0] ?? [0, 0, 0, 0];
+      const long = Math.max(w, d);
+      if (long < 14 || long > 110 || !holds(box, x, y, -4) || seaward(x, y) < -12 || site.gap(x, y).gap < long / 2 + 4) continue;
+      put("oceanpool", x, y, w >= d ? turn : turn + Math.PI / 2, long / 30);
+      taken.disc(x, y, long / 2);
+    }
+  }
+}
+
 /** Umbrellas along the sand and boats on the water. */
 function seaside(site: Site, shores: Shores, put: Put): void {
   const { survey, dice, box } = site;
@@ -172,7 +247,7 @@ function seaside(site: Site, shores: Shores, put: Put): void {
       const face = inland > 0 ? along + Math.PI : along; // looking at the sea
       const set = (what: string, a: number, b: number, turn: number, tint = 0, scale = 1) => {
         const p = spot(a, b);
-        if (site.free(...p, 0.8) && site.beach.near(...p, 3)) put(what, ...p, turn, scale, tint);
+        if (site.free(...p, 0.8) && !site.taken.at(...p) && site.beach.near(...p, 3)) put(what, ...p, turn, scale, tint);
       };
       set("umbrella", 0, 10, dice.roll(), i % 6);
       set("chair", -1.6, 9, face + 0.3, i % 6);

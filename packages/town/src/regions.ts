@@ -17,6 +17,7 @@ export interface Kit {
   gauge: number; // metres between the rails
   carriages: boolean; // whether people still go by train
   train: string; // the colour of it
+  tram: string;
   cane: boolean; // sugar cane trains
   kerb: string | null; // null leaves it to the environment
   beach: string[]; // what is put along the sand
@@ -51,7 +52,7 @@ const MURRAY = line(
 );
 
 const PLAIN: Kit = {
-  houses: [], flats: [], shops: [], churches: [], gauge: 1.435, carriages: true, train: "#2f7fd6", cane: false, kerb: null, beach: [], flags: [],
+  houses: [], flats: [], shops: [], churches: [], gauge: 1.435, carriages: true, train: "#2f7fd6", tram: "#d9483b", cane: false, kerb: null, beach: [], flags: [],
 };
 
 const QUEENSLAND: Layer = {
@@ -97,7 +98,7 @@ const NEW_SOUTH_WALES: Layer = {
     shops: [["parapet", 2], ["verandah", 1]],
     churches: [["chapel", 2], ["timber", 1]],
     train: "#e8662c",
-    beach: ["guardtower"],
+    beach: ["guardtower", "oceanpool"],
   },
   within: [
     {
@@ -137,7 +138,7 @@ const VICTORIA: Layer = {
     {
       id: "melbourne",
       covers: round(-37.83, 145.0, 28),
-      kit: { houses: [["creambrick", 4], ["bungalow", 4], ["cottage", 1]], shops: [["parapet", 1]] },
+      kit: { houses: [["creambrick", 4], ["bungalow", 4], ["cottage", 1]], shops: [["parapet", 1]], tram: "#2f8a57" },
       within: [
         { id: "inner-melbourne", covers: round(-37.81, 144.97, 6), kit: { houses: [["terrace", 6], ["cottage", 2]] } },
       ],
@@ -206,8 +207,8 @@ export function regionOf([lat, lon]: readonly [number, number]): { path: string[
 export function regionFile(where: readonly [number, number]): Region | null {
   const { path, kit } = regionOf(where);
   if (!path.length) return null;
-  const { gauge, train, kerb, flags } = kit;
-  return { path, gauge, train, kerb, flags };
+  const { gauge, train, tram, kerb, flags } = kit;
+  return { path, gauge, train, tram, kerb, flags };
 }
 
 export const pickStyle = (mix: Mix, roll: number): Style | null => {

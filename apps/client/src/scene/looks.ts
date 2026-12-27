@@ -232,8 +232,10 @@ const LOOKS: Record<Environment, Look> = {
 };
 
 /** Towns from before there were environments all looked like the coast. */
-export function lookOf({ environment = "coast", winter = "cool" }: Pick<TownFile, "environment" | "winter">): Look {
-  const look = LOOKS[environment];
+export function lookOf({ environment = "coast", winter = "cool", region }: Pick<TownFile, "environment" | "winter" | "region">): Look {
+  const plain = LOOKS[environment];
+  const kerb = region?.kerb; // some places cut theirs from the local stone
+  const look = kerb ? { ...plain, kerb, paints: { ...plain.paints, kerb } } : plain;
   if (environment !== "green") return look;
   // Green covers everywhere from Bogotá to Berlin.
   return { ...look, cold: winter === "mild" ? 0 : look.cold, weather: winter === "snowy" ? [...look.weather, "snow"] : look.weather };

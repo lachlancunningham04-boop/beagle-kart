@@ -5,7 +5,7 @@ import { FINISH } from "./environment";
 import { area, away, clamp, holds, inside, middle, round } from "./geo";
 import { Mask } from "./mask";
 import type { Names } from "./names";
-import { COATS, pickStyle, regionOf, worship } from "./regions";
+import { COATS, pickStyle, worship } from "./regions";
 import { VERGE, type Site } from "./site";
 import { fronted, paved, widthOf } from "./streets";
 import type { Building, Kind, Outline, Point, Style, Way } from "./types";
@@ -160,7 +160,7 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
   const { survey, dice, box, solid, taken } = site;
   const { facts } = survey;
   const finish = FINISH[survey.environment];
-  const { kit } = regionOf(facts.where);
+  const { kit } = site;
   const zones = (words: RegExp) => {
     const mask = new Mask(box, 2);
     for (const a of facts.areas) if (words.test(a.kind)) mask.fill(a.rings);

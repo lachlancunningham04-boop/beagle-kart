@@ -74,10 +74,10 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     names.push({ row: file.names.length, frame, size: [2.7, 0.55], up: 1.3, out: 1.28 });
   }
   await breathe();
-  railways(big, small, lines, look);
+  railways(big, small, lines, look, file.region);
   bridges(big, lines, road, look);
   await breathe();
-  furniture(big, small, things);
+  furniture(big, small, things, file.region);
   litter(small, things, look);
   await breathe();
   const blocks = big.blocks(75);

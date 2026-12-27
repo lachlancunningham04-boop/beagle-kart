@@ -8,15 +8,18 @@ import { TOYS } from "./bay";
 import { Batch, PAINT } from "./kit";
 import type { Look } from "./looks";
 import { ground as height, under } from "./relief";
-import { HELD, LITTLE, TALL } from "./works";
+import { SEA_LEVEL } from "./sea";
+import { HELD, LITTLE, TALL, pole } from "./works";
 
 type Lines = NonNullable<TownFile["lines"]>;
 type Things = (kind: string) => Put[];
 
-const GAUGE = 1.435 / 2;
+const GAUGE = 1.435; // metres between the rails, where nobody says otherwise
+const CANE = 0.61;
 const SLEEPERS = 1.3; // metres apart: further than real ones, so they still read at speed
 const HOP = 6; // metres of rail in one piece, to follow the hills
-const STOCK = new Set(["engine", "carriage", "hopper", "flatcar"]);
+const STOCK = new Map([["engine", 4.6], ["carriage", 4.6], ["hopper", 4.6], ["flatcar", 4.6], ["tram", 3.9], ["caneloco", 2], ["canebin", 1]]); // and how far its wheels are from the middle
+const AFLOAT = new Set(["stingernet", "oceanpool"]);
 
 /** One of the toy colours, from a number between 0 and 1. */
 const toy = (tint: number) => TOYS[Math.min(TOYS.length - 1, Math.floor(Math.abs(tint) * TOYS.length))]!;
@@ -31,19 +34,23 @@ function lying(x: number, y: number, turn: number, reach: number, lift = 0): THR
 }
 
 /** The big things and the small ones, each into the batch that suits how far off it matters. */
-export function furniture(big: Batch, small: Batch, things: Things): void {
+export function furniture(big: Batch, small: Batch, things: Things, region: TownFile["region"]): void {
+  const livery: Partial<Record<string, string>> = region ? { engine: region.train, carriage: region.train, tram: region.tram } : {};
+  const flags = region?.flags ?? [];
   for (const [batch, shapes] of [[big, TALL], [small, LITTLE]] as const) {
     for (const [kind, shape] of Object.entries(shapes)) {
       for (const [x, y, turn, scale, tint] of things(kind)) {
-        const frame = STOCK.has(kind) ? lying(x, y, turn, 4.6) : new THREE.Matrix4().makeRotationY(turn).setPosition(x, height(x, y), -y);
-        batch.within(frame.scale(new THREE.Vector3(scale, scale, scale)), () => shape(batch, toy(tint), tint));
+        const frame = STOCK.has(kind) ? lying(x, y, turn, STOCK.get(kind)!) : new THREE.Matrix4().makeRotationY(turn).setPosition(x, AFLOAT.has(kind) ? SEA_LEVEL : height(x, y), -y);
+        const flown = kind === "flagpole" && flags[Math.floor(tint * flags.length)];
+        batch.within(frame.scale(new THREE.Vector3(scale, scale, scale)), () => (flown ? pole(batch, flown) : shape(batch, livery[kind] ?? toy(tint), tint)));
       }
     }
   }
 }
 
-export function railways(big: Batch, small: Batch, { rails, platforms }: Lines, { paints }: Look): void {
+export function railways(big: Batch, small: Batch, { rails, platforms }: Lines, { paints }: Look, region: TownFile["region"]): void {
   for (const { line, sort, over } of rails) {
+    const gauge = sort === "cane" ? CANE : (region?.gauge ?? GAUGE);
     const paint = sort === "old" ? "#b9785a" : "#c3ccdb";
     // Set in the road where there is one, so nothing trips over it.
     const flush = over !== undefined || sort === "tram";
@@ -64,13 +71,13 @@ export function railways(big: Batch, small: Batch, { rails, platforms }: Lines, 
         .makeRotationFromEuler(new THREE.Euler(0, Math.atan2(by - ay, bx - ax), Math.atan2(to - from, flat), "YXZ"))
         .setPosition((ax + bx) / 2, (from + to) / 2 + lift, -(ay + by) / 2);
       big.within(frame, () => {
-        for (const z of [-GAUGE, GAUGE]) big.box(Math.hypot(flat, to - from) + 0.08, high, 0.13, paint, { at: [0, 0, z] });
+        for (const z of [-gauge / 2, gauge / 2]) big.box(Math.hypot(flat, to - from) + 0.08, high, 0.13, paint, { at: [0, 0, z] });
       });
     }
     if (flush) continue;
     const wood = sort === "old" ? PAINT.timberDark : "#9a6b4c";
     for (const [x, y, along] of geo.walk(line, SLEEPERS)) {
-      small.within(lying(x, y, along, 1.5, 0.12), () => small.box(0.34, 0.16, 2.5, wood));
+      small.within(lying(x, y, along, 1.5, 0.12), () => small.box(0.34, 0.16, gauge + 1.06, wood));
     }
   }
   for (const [x, y, w, d, turn] of platforms) {

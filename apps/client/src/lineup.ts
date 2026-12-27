@@ -4,6 +4,8 @@
 import * as THREE from "three";
 import { COATS, type Building, type Kind, type Style } from "@beagle/town";
 import { putUp } from "./scene/buildings";
+import { Batch } from "./scene/kit";
+import { LITTLE, TALL, pole } from "./scene/works";
 import { sky } from "./scene/sky";
 import { painted } from "./scene/skins";
 
@@ -28,7 +30,11 @@ const SIZES: Partial<Record<Style, [kind: Kind, w: number, d: number, levels: nu
   gurdwara: ["church", 17, 14, 1, "Gurdwara"],
   temple: ["church", 14, 11, 1, "Chinese temple"],
 };
-const show = (query.get("show")?.split(",") ?? Object.keys(SIZES)) as Style[];
+const PIECES: Record<string, [w: number, name: string, tint: number]> = {
+  bathingbox: [3, "", 0], guardtower: [6, "Lifeguard tower", 0], swimflags: [20, "Swim between the flags", 0], stingernet: [38, "Stinger net", 0], stingersign: [4, "Stinger sign", 0],
+  oceanpool: [34, "Ocean pool", 0], caneloco: [7, "Cane train", 0], canebin: [4.1, "", 0.4], tram: [15, "Melbourne tram", 0], engine: [15, "Engine", 0], carriage: [15, "Carriage", 0],
+};
+const show = (query.get("show")?.split(",") ?? Object.keys(SIZES)) as string[];
 const seed = Number(query.get("seed") ?? 4);
 
 const scene = new THREE.Scene();
@@ -53,7 +59,18 @@ let x = 0;
 const spots: Array<[x: number, name: string]> = [];
 const row = new THREE.Group();
 const material = painted();
-for (const style of show) {
+for (const [i, piece] of show.entries()) {
+  const [what, paint] = piece.split("~");
+  if (what === "flag" || PIECES[what!]) {
+    const [w, name, tint] = PIECES[what!] ?? [5, `${paint} flag`, 0];
+    const batch = new Batch(i + 1);
+    batch.within({ at: [x + w / 2, 0, 0] }, () => (what === "flag" ? pole(batch, paint!) : (TALL[what!] ?? LITTLE[what!])!(batch, paint ? `#${paint}` : "#d9483b", tint || ((i * 37) % 97) / 97)));
+    row.add(batch.mesh());
+    if (name) spots.push([x + w / 2, name]);
+    x += w + (name && what !== "caneloco" ? 2 : 0);
+    continue;
+  }
+  const style = piece as Style;
   const [kind, w, d, levels, name] = SIZES[style]!;
   const coat = COATS[style] ?? {};
   const of = (list: string[] | undefined, other: string) => (list ? list[seed % list.length]! : other);

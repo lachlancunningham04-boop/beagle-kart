@@ -69,6 +69,7 @@ export interface Region {
   path: string[]; // the biggest first: australasia, australia, tasmania, hobart
   gauge: number;
   train: string;
+  tram: string;
   kerb: string | null;
   flags: string[];
 }
@@ -113,7 +114,7 @@ export type Stroke =
 /** Whatever runs right across town rather than standing in one place. */
 export interface Lines {
   /** Where it goes over a road there are no sleepers, and over ours it sits up on the tarmac. */
-  rails: Array<{ line: Point[]; sort: "rail" | "old" | "tram"; over?: "lap" | "street" }>;
+  rails: Array<{ line: Point[]; sort: "rail" | "old" | "tram" | "cane"; over?: "lap" | "street" }>;
   platforms: Array<[x: number, y: number, w: number, d: number, turn: number]>;
   /** Gaps in the fence round the lap, `reach` metres each way: a railway or some water goes through. */
   gaps: Array<[s: number, side: 1 | -1, reach: number, what: "rail" | "creek"]>;

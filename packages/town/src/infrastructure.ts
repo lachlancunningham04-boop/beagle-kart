@@ -18,6 +18,7 @@ import { pieces } from "./water";
 const TRACK = 3.6; // metres of stones under one railway
 const TRUCK = 14.6; // from the middle of one carriage to the middle of the next
 const LONGEST = 7; // carriages
+const BIN = 4.1; // the same for a bin of sugar cane
 const MOST = 60; // of any one small thing
 const VIEW = 130; // metres from the road that small things are worth having
 
@@ -69,11 +70,13 @@ export function lay(site: Site): Laid {
     busy.disc(x, y, r + 0.6);
   };
 
-  // Railways.
+  // Railways. Sugar cane goes on its own, half the width of the real one.
+  const { kit } = site;
+  const cane = ({ tags }: Way) => kit.cane && (tags.gauge ? Number.parseInt(tags.gauge) < 800 : tags.railway === "narrow_gauge");
   const rails: Rail[] = facts.ways
     .filter((w) => /^(rail|light_rail|narrow_gauge|preserved|disused|tram)$/.test(w.tags.railway ?? "") && !w.tags.tunnel)
     .flatMap((w) =>
-      within(w.line, box).map((line): Rail => ({ line, sort: w.tags.railway === "tram" ? "tram" : w.tags.railway === "disused" ? "old" : "rail", siding: !!w.tags.service })),
+      within(w.line, box).map((line): Rail => ({ line, sort: w.tags.railway === "tram" ? "tram" : w.tags.railway === "disused" ? "old" : cane(w) ? "cane" : "rail", siding: !!w.tags.service })),
     );
   const crossed: Array<{ s: number; side: 1 | -1; reach: number; gates: boolean }> = [];
   for (const { line, sort } of rails) {
@@ -187,27 +190,64 @@ export function lay(site: Site): Laid {
     })
     .sort((a, b) => b.marks - a.marks);
   let trains = 0;
+  const park = (what: string, x: number, y: number, turn: number, tint: number, long: number, wide: number) => {
+    put(what, x, y, turn, 1, tint);
+    const shape = cornersOf([x, y, long, wide], turn);
+    stock.fill([shape]);
+    solid.fill([shape]);
+  };
+  /** `count` things in a row along a line, `pitch` apart, with the middle of them `at` metres along. */
+  const string = (line: Point[], at: number, count: number, pitch: number) => {
+    const all = [...walk(line, 1, 0.5)];
+    return Array.from({ length: count }, (_, i) => {
+      const d = at + (i - (count - 1) / 2) * pitch;
+      const [a, b] = [all[clamp(Math.round(d - pitch * 0.31), 0, all.length - 1)]!, all[clamp(Math.round(d + pitch * 0.31), 0, all.length - 1)]!];
+      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+    });
+  };
   for (const { line, siding, stop, best, long } of runs) {
     if (trains >= 3) break;
     const count = Math.min(stop ? 4 : LONGEST, Math.floor((long - 2) / TRUCK));
-    const all = [...walk(line, 1, 0.5)];
     const middleAt = clamp(best * 3, (count * TRUCK) / 2 + 1, long - (count * TRUCK) / 2 - 1);
-    const cars = Array.from({ length: count }, (_, i) => {
-      const d = middleAt + (i - (count - 1) / 2) * TRUCK;
-      const [a, b] = [all[clamp(Math.round(d - 4.5), 0, all.length - 1)]!, all[clamp(Math.round(d + 4.5), 0, all.length - 1)]!];
-      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) };
-    });
+    const cars = string(line, middleAt, count, TRUCK);
     if (count < 2 || cars.some((c) => stock.near(c.x, c.y, 1.9))) continue;
     const goods = grain ? "hopper" : "flatcar";
     const paint = dice.roll();
     for (const [i, { x, y, turn }] of cars.entries()) {
-      const what = i === 0 && !(siding && trains) ? "engine" : stop ? "carriage" : grain || dice.roll() < 0.7 ? goods : "hopper";
-      put(what, x, y, turn + (i ? 0 : Math.PI), 1, what === "flatcar" ? dice.roll() : paint);
-      const shape = cornersOf([x, y, TRUCK, 3.2], turn);
-      stock.fill([shape]);
-      solid.fill([shape]);
+      const what = i === 0 && !(siding && trains) ? "engine" : stop && kit.carriages ? "carriage" : grain || dice.roll() < 0.7 ? goods : "hopper";
+      park(what, x, y, turn + (i ? 0 : Math.PI), what === "flatcar" ? dice.roll() : paint, TRUCK, 3.2);
     }
     trains++;
+  }
+  // A little loco and a long string of bins, and a tram or two in the streets we don't race on.
+  const closest = (sort: Rail["sort"], room: number, off: boolean) =>
+    rails
+      .filter((r) => r.sort === sort)
+      .flatMap(({ line }) => pieces(line, 3, (x, y) => (site.gap(x, y).gap > 5 && !(off && tar.near(x, y, 2)) && holds(box, x, y, -4) ? true : null)))
+      .map(({ line }) => {
+        const spots = line.map(([x, y]) => site.gap(x, y).gap);
+        const least = Math.min(...spots);
+        return { line, least, best: spots.indexOf(least) * 3, long: lengthOf(line) };
+      })
+      .filter(({ long, least }) => long > room && least < VIEW)
+      .sort((a, b) => a.least - b.least);
+  for (const { line, best, long } of closest("cane", 26, true).slice(0, 2)) {
+    const count = Math.min(16, Math.floor((long - 2) / BIN));
+    const cars = string(line, clamp(best, (count * BIN) / 2 + 1, long - (count * BIN) / 2 - 1), count, BIN);
+    if (cars.some((c) => stock.near(c.x, c.y, 1.5))) continue;
+    // The loco takes up the first two places.
+    const [a, b] = [cars[0]!, cars[1]!];
+    park("caneloco", (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.y - a.y, b.x - a.x) + Math.PI, 0, BIN * 2, 2.4);
+    for (const { x, y, turn } of cars.slice(2)) park("canebin", x, y, turn, dice.roll(), BIN, 2.2);
+  }
+  let trams = 0;
+  for (const { line, best, long } of closest("tram", 24, false)) {
+    if (trams >= 3) break;
+    const [car] = string(line, clamp(best, 9, long - 9), 1, 14);
+    if (!car || stock.near(car.x, car.y, 14)) continue;
+    park("tram", car.x, car.y, car.turn, 0, 15, 3);
+    taken.fill([cornersOf([car.x, car.y, 16, 3.6], car.turn)]);
+    trams++;
   }
 
   // Creeks and drains, with a bridge wherever a street or a path goes over.
@@ -447,7 +487,23 @@ export function furnish(site: Site, laid: Laid, buildings: Building[], bays: Rea
     const p = site.beside(s, side, r + 1.8);
     const from: Point = gap < r + 1.8 ? [p.x, p.y] : at;
     const spot = around(from, 6, 1.5).find((q) => clear(...q, r));
-    if (spot) put(what, spot, r, facing(look(spot)));
+    if (spot) put(what, spot, r, facing(look(spot)), 1, what === "flagpole" && site.kit.flags.length ? 0 : undefined);
+  }
+  // Flags out the front of the big public halls, the nation's on the left as you look at them.
+  const { flags } = site.kit;
+  let flown = 0;
+  for (const b of flags.length ? buildings : []) {
+    const [x, y, w, d] = b.parts[0]!;
+    if (b.kind !== "hall" || w * d < 260 || flown >= 4 || site.gap(x, y).gap > 90) continue;
+    const { s, side } = site.gap(x, y);
+    const p = site.beside(s, side, 4.5);
+    const poles = flags.map((_, i): Point => {
+      const along = (i - (flags.length - 1) / 2) * 3.4 * side;
+      return [p.x + Math.cos(p.heading) * along, p.y + Math.sin(p.heading) * along];
+    });
+    if (!poles.every((q) => clear(...q, 0.5))) continue;
+    for (const [i, q] of poles.entries()) put("flagpole", q, 0.4, facing(look(q)), 1, i / flags.length);
+    flown++;
   }
   const lit: number[] = [];
   for (const { tags, at } of facts.dots) {

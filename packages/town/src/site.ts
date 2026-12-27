@@ -2,6 +2,7 @@ import type { Road } from "@beagle/kart";
 import { Dice, clamp, ease, holds, makeGrid, readGrid, round } from "./geo";
 import type { Lap } from "./lap";
 import { Mask } from "./mask";
+import { regionOf, type Kit } from "./regions";
 import { creeksOf, type Creek } from "./water";
 import { EDGE, type Survey } from "./survey";
 import type { Box, Grid, Point } from "./types";
@@ -30,6 +31,7 @@ export class Site {
   readonly lines: Mask; // railways and creeks, which nobody builds across
   readonly dice: Dice;
   readonly start: number;
+  readonly kit: Kit; // how things are done round here
   private readonly base: number; // what counts as height 0
   private readonly pieces: Array<[x: number, y: number, dx: number, dy: number, long: number, s: number]> = [];
   private readonly bank: Float32Array; // metres to the nearest creek, for every square of `lines`
@@ -37,6 +39,7 @@ export class Site {
 
   constructor(readonly survey: Survey, readonly lap: Lap) {
     this.road = lap.road;
+    this.kit = regionOf(survey.facts.where).kit;
     this.start = lap.course.gates[0]!;
     const { centreline } = lap.course;
     let along = 0;

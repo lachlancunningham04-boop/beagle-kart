@@ -2,7 +2,9 @@
 // Everything stands on y = 0 with its front to +z, and trains and pumps run along x.
 
 import * as THREE from "three";
+import { flag } from "./flags";
 import { Batch, PAINT } from "./kit";
+import { bathingbox, guardtower, oceanpool, stingernet, stingersign, swimflags } from "./seaside";
 
 type Shape = (batch: Batch, paint: string, tint: number) => void;
 
@@ -82,6 +84,62 @@ function box(batch: Batch, paint: string, [x, y, z]: [number, number, number]): 
   batch.box(6.1, 2.6, 2.44, paint, { at: [x, y + 1.3, z], skin: "metal" });
   for (const side of [-3.02, 3.02]) for (const up of [0.1, 2.5]) batch.box(0.16, 0.2, 2.5, PAINT.white, { at: [x + side, y + up, z] });
 }
+
+/** A sugar cane loco: all bonnet, with a cab at the back and a beacon on top. */
+const caneloco: Shape = (batch) => {
+  batch.box(6.6, 0.5, 1.7, PAINT.rubber, { at: [0, 0.75, 0] });
+  for (const x of [-2, -0.65, 0.65, 2]) batch.add(cylinder(0.36, 0.36, 1.1, 10), STEEL, { at: [x, 0.62, 0], turn: [HALF, 0, 0] });
+  batch.soft(4, 1.25, 1.5, "#ffd23f", { at: [1.1, 1.6, 0] }, 0.2);
+  batch.soft(2.1, 2.1, 1.95, "#ffd23f", { at: [-1.9, 2, 0] }, 0.2);
+  batch.box(2.5, 0.14, 2.2, "#2f8a57", { at: [-1.9, 3.1, 0] });
+  batch.box(4.05, 0.3, 1.54, "#2f8a57", { at: [1.1, 1.3, 0] });
+  batch.box(0.08, 0.8, 1.5, PAINT.white, { at: [-0.84, 2.45, 0], skin: "glass" });
+  for (const z of [-0.99, 0.99]) batch.box(1.3, 0.8, 0.06, PAINT.white, { at: [-1.9, 2.4, z], skin: "glass" });
+  for (const x of [0.2, 1, 1.8, 2.6]) for (const z of [-0.77, 0.77]) batch.box(0.5, 0.55, 0.05, PAINT.rubber, { at: [x, 1.75, z] });
+  batch.add(cylinder(0.13, 0.13, 0.6, 8), PAINT.rubber, { at: [1.6, 2.4, 0] });
+  batch.add(blob(0.17), PAINT.orange, { at: [-1.9, 3.3, 0] });
+  batch.add(blob(0.2), PAINT.lemon, { at: [3.15, 1.8, 0] });
+  batch.box(0.3, 0.6, 1.8, "#e8463c", { at: [3.35, 0.85, 0] });
+};
+
+/** A wire cage of cut cane. */
+const canebin: Shape = (batch, _, tint) => {
+  const [w, h, d] = [3.6, 1.5, 1.7];
+  batch.box(w, 0.2, 1.3, PAINT.rubber, { at: [0, 0.8, 0] });
+  for (const x of [-1, 1]) batch.add(cylinder(0.32, 0.32, 1, 8), STEEL, { at: [x, 0.58, 0], turn: [HALF, 0, 0] });
+  batch.box(w - 0.12, h - 0.1, d - 0.12, "#a8894a", { at: [0, 0.95 + h / 2, 0], skin: "leaf" });
+  for (let i = 0; i < 6; i++) {
+    const paint = ["#c9a24e", "#8fae4a", "#7a5a78"][(i + Math.floor(tint * 3)) % 3]!;
+    batch.box(1.5 + ((i * 7) % 4) * 0.3, 0.16, 0.2, paint, { at: [((i * 5) % 7) * 0.32 - 1, 0.98 + h, (i - 2.5) * 0.25], turn: [0, ((i * 3) % 5) * 0.2 - 0.4 + tint * 0.2, 0.06] });
+  }
+  for (const x of [-1, 1]) for (const z of [-1, 1]) batch.box(0.1, h, 0.1, STEEL, { at: [(x * w) / 2, 0.95 + h / 2, (z * d) / 2] });
+  for (const z of [-1, 1]) for (const y of [0.05, h / 2, h]) batch.box(w, 0.08, 0.06, STEEL, { at: [0, 0.95 + y, (z * d) / 2] });
+  for (const z of [-1, 1]) for (const x of [-0.9, 0, 0.9]) batch.box(0.06, h, 0.06, STEEL, { at: [x, 0.95 + h / 2, (z * d) / 2] });
+};
+
+/** An old drop-centre tram, with its pole up. */
+const tram: Shape = (batch, paint) => {
+  for (const x of [-3.9, 3.9]) {
+    batch.box(2.6, 0.4, 2, PAINT.rubber, { at: [x, 0.5, 0] });
+    for (const wheel of [-0.8, 0.8]) batch.add(cylinder(0.38, 0.38, 1.7, 10), STEEL, { at: [x + wheel, 0.4, 0], turn: [HALF, 0, 0] });
+  }
+  batch.soft(13.8, 1.35, 2.6, paint, { at: [0, 1.25, 0] }, 0.3);
+  batch.box(13.3, 1.1, 2.5, PAINT.cream, { at: [0, 2.4, 0] });
+  batch.box(13.5, 0.13, 2.66, PAINT.mustard, { at: [0, 1.9, 0] });
+  batch.soft(14, 0.5, 2.7, PAINT.cream, { at: [0, 3.15, 0] }, 0.22);
+  batch.box(9, 0.25, 1.5, STEEL, { at: [0, 3.48, 0] });
+  for (const z of [-1.27, 1.27]) {
+    for (const x of [-5.6, -4.2, -2.8, 2.8, 4.2, 5.6]) batch.box(1.15, 0.8, 0.06, PAINT.white, { at: [x, 2.45, z], skin: "glass" });
+    for (const x of [-1.1, 1.1]) batch.box(1.5, 1.9, 0.08, "#5a4a44", { at: [x, 1.85, z] });
+    batch.box(0.4, 2, 0.2, paint, { at: [0, 1.85, z] });
+  }
+  for (const x of [-6.68, 6.68]) {
+    batch.box(0.06, 0.85, 1.9, PAINT.white, { at: [x, 2.45, 0], skin: "glass" });
+    batch.add(blob(0.2), PAINT.lemon, { at: [x * 1.035, 1.4, 0] });
+    batch.box(0.1, 0.32, 1.2, PAINT.navy, { at: [x * 1.02, 3.1, 0] });
+  }
+  bar(batch, [-0.5, 3.6, 0], [-4.6, 5.3, 0], 0.05, PAINT.rubber);
+};
 
 const container: Shape = (batch, paint) => box(batch, paint, [0, 0, 0]);
 
@@ -413,6 +471,13 @@ const cannon: Shape = (batch) => {
   batch.box(0.35, 0.22, 2.1, PAINT.timberDark, { at: [0, 0.55, -0.9], turn: [-0.25, 0, 0] });
 };
 
+/** What goes up on one, where we know whose flag it is. */
+export const pole = (batch: Batch, name: string) => {
+  batch.add(cylinder(0.05, 0.09, 8, 8), PAINT.white, { at: [0, 4, 0] });
+  batch.add(blob(0.15), PAINT.mustard, { at: [0, 8.1, 0] });
+  flag(batch, name, 0.08, 6.4, 1.5);
+};
+
 const flagpole: Shape = (batch, paint) => {
   batch.add(cylinder(0.05, 0.09, 8, 8), PAINT.white, { at: [0, 4, 0] });
   batch.add(blob(0.15), PAINT.mustard, { at: [0, 8.1, 0] });
@@ -487,12 +552,12 @@ const duck: Shape = (batch, _, tint) => {
 
 /** Seen from a long way off. */
 export const TALL: Record<string, Shape> = {
-  engine, carriage, hopper, flatcar, silo, tank, watertower, chimney, mast, lighthouse, pylon, powerpole, transformer, servo,
+  engine, carriage, hopper, flatcar, caneloco, canebin, tram, bathingbox, guardtower, stingernet, oceanpool, silo, tank, watertower, chimney, mast, lighthouse, pylon, powerpole, transformer, servo,
   floodlight, container, shelter, toilets, rotunda, playset, swings, goal, posts, crossing, lights,
 };
 
 /** Gone from sight a street away. */
 export const LITTLE: Record<string, Shape> = {
   hoop, net, bench, bin, bbq, bubbler, fountain, postbox, phonebox, bikes, memorial, cannon, flagpole, busstop, lamp, pallets,
-  drums, forklift, skip, trolleys, reeds, duck,
+  drums, forklift, skip, trolleys, reeds, duck, swimflags, stingersign,
 };
