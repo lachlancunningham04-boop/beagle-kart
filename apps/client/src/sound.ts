@@ -9,6 +9,8 @@ export class Sound {
   private engine!: { low: OscillatorNode; high: OscillatorNode; tone: BiquadFilterNode; gain: GainNode };
   private tyres!: { tone: BiquadFilterNode; gain: GainNode };
   private wind!: GainNode;
+  private rain!: GainNode;
+  private gale!: ReturnType<Sound["noise"]>;
   private muted = false;
 
   /** Browsers only allow sound after a tap, so call this from one. */
@@ -52,6 +54,8 @@ export class Sound {
 
     this.tyres = this.noise("bandpass", 900, 2.5);
     this.wind = this.noise("lowpass", 520, 0.4).gain;
+    this.rain = this.noise("bandpass", 2400, 0.3).gain;
+    this.gale = this.noise("bandpass", 380, 1.6);
   }
 
   mute(muted: boolean): void {
@@ -62,7 +66,7 @@ export class Sound {
   /** Silence while the tab is hidden or the title is up. */
   rest(): void {
     if (!this.ctx) return;
-    for (const gain of [this.engine.gain, this.tyres.gain, this.wind]) {
+    for (const gain of [this.engine.gain, this.tyres.gain, this.wind, this.rain, this.gale.gain]) {
       gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
     }
   }
@@ -84,6 +88,29 @@ export class Sound {
     this.tyres.tone.frequency.setTargetAtTime(760 + kart.driftCharge * 520 + Math.sin(time * 23) * 60, now, 0.03);
     this.tyres.gain.gain.setTargetAtTime(sliding * 0.2, now, 0.05);
     this.wind.gain.setTargetAtTime(pace * pace * 0.09 + boost * 0.1, now, 0.12);
+  }
+
+  /** Rain on the bonnet and wind round the houses, once a frame. */
+  weather(rain: number, gale: number, time: number): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const gust = 0.5 + 0.3 * Math.sin(time * 0.9) + 0.2 * Math.sin(time * 2.3);
+    this.rain.gain.setTargetAtTime(rain * 0.13, now, 0.2);
+    this.gale.tone.frequency.setTargetAtTime(260 + gust * 320, now, 0.2);
+    this.gale.gain.gain.setTargetAtTime(gale * gale * (0.08 + gust * 0.14), now, 0.2);
+  }
+
+  /** The further away it is, the later and softer. */
+  thunder(away: number): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + away;
+    const { tone, gain } = this.noise("lowpass", 240, 0.7, away + 3.6);
+    tone.frequency.setValueAtTime(240, at);
+    tone.frequency.exponentialRampToValueAtTime(60, at + 3);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(1 / (1 + away), at + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.4 / (1 + away), at + 0.9);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 3.5);
   }
 
   light(go: boolean): void {

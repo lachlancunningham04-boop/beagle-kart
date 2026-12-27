@@ -8,6 +8,7 @@ import { dimmed } from "./hours";
 import { coast, type Look } from "./looks";
 import { rise } from "./relief";
 import { PAINT, brush, paintedTexture, ribbon, seeded, toWorld, type Batch } from "./kit";
+import { outdoors } from "./weather";
 
 export const halfWidth = (road: Road) => (s: number) => road.at(s).width / 2;
 
@@ -112,7 +113,7 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
     const piece = ribbon(road, a, b, (s) => ({ lateral: half(s), up: 0 }), (s) => ({ lateral: -half(s), up: 0 }), whole(12));
     lengths.set(of, [...(lengths.get(of) ?? []), piece]);
   }
-  const out = [...lengths].map(([of, pieces]) => receive(mergeGeometries(pieces), new THREE.MeshLambertMaterial({ map: surface(of, look) })));
+  const out = [...lengths].map(([of, pieces]) => receive(mergeGeometries(pieces), outdoors(new THREE.MeshLambertMaterial({ map: surface(of, look) }), 1)));
   // Verge between kerb and barrier: pavers in town, boardwalk along the bay.
   const pavers = new THREE.MeshLambertMaterial({
     map: paintedTexture(64, 128, (g) => {
@@ -168,7 +169,7 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
       strips.get(wet ? boards : plain)!.push(strip(a, b, [2.6, 0.02], [2.75, -0.8], 3.2, 1.5)); // down to the ground
     }
   }
-  for (const [material, parts] of strips) if (parts.length) out.push(receive(mergeGeometries(parts), material));
+  for (const [material, parts] of strips) if (parts.length) out.push(receive(mergeGeometries(parts), outdoors(material, 0.5)));
   return out;
 }
 

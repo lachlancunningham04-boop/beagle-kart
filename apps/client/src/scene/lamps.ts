@@ -55,7 +55,7 @@ export function lamps(road: Road, clear: Clear, taken: Taken, others: THREE.Vect
     glow.add(patches(pools));
   }
   if (bulbs.length) glow.add(halos(bulbs));
-  return { root, update: () => void (glow.visible = hour.dusk.value > 0.02) }; // nothing to draw in daylight
+  return { root, update: () => void (glow.visible = hour.lamps.value > 0.02) }; // nothing to draw in daylight
 }
 
 /** A piece of road, with how far across and along each corner is from the lamp in its uv. */
@@ -79,7 +79,7 @@ function patches(pools: THREE.BufferGeometry[]): THREE.Mesh {
     polygonOffset: true,
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4,
-    uniforms: { dusk: hour.dusk },
+    uniforms: { lamps: hour.lamps },
     vertexShader: /* glsl */ `
       varying vec3 vAt;
       void main() {
@@ -88,11 +88,11 @@ function patches(pools: THREE.BufferGeometry[]): THREE.Mesh {
         gl_Position = projectionMatrix * seen;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float dusk;
+      uniform float lamps;
       varying vec3 vAt;
       void main() {
         float near = max(0.0, 1.0 - length(vAt.xy));
-        gl_FragColor = vec4(vec3(1.0, 0.62, 0.24) * near * near * (0.72 * dusk) * exp(-vAt.z / 190.0), 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.62, 0.24) * near * near * (0.72 * lamps) * exp(-vAt.z / 190.0), 1.0);
       }`,
   });
   return new THREE.Mesh(mergeGeometries(pools), material);
@@ -102,7 +102,7 @@ function patches(pools: THREE.BufferGeometry[]): THREE.Mesh {
 function halos(bulbs: THREE.Vector3[]): THREE.Points {
   const material = new THREE.ShaderMaterial({
     ...GLOWING,
-    uniforms: { dusk: hour.dusk, tall: { value: 1 } },
+    uniforms: { lamps: hour.lamps, tall: { value: 1 } },
     vertexShader: /* glsl */ `
       uniform float tall;
       varying float vFar;
@@ -113,13 +113,13 @@ function halos(bulbs: THREE.Vector3[]): THREE.Points {
         gl_PointSize = clamp(tall * projectionMatrix[1][1] * 1.7 / vFar, 5.0, tall * 0.4);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float dusk;
+      uniform float lamps;
       varying float vFar;
       void main() {
         float far = length(gl_PointCoord - 0.5) * 2.0;
         float haze = max(0.0, 1.0 - far);
         vec3 c = vec3(1.0, 0.68, 0.3) * haze * haze * 0.55 + vec3(1.6, 1.3, 0.8) * (1.0 - smoothstep(0.12, 0.2, far));
-        gl_FragColor = vec4(c * dusk * exp(-vFar / 260.0), 1.0);
+        gl_FragColor = vec4(c * lamps * exp(-vFar / 260.0), 1.0);
       }`,
   });
   const points = new THREE.Points(new THREE.BufferGeometry().setFromPoints(bulbs), material);

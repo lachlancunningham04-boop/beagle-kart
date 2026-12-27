@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { hour } from "./hours";
+import { air, outdoors } from "./weather";
 import { SUN, seeded } from "./kit";
 import type { Look } from "./looks";
 
@@ -298,21 +299,34 @@ function wear(shader: Shader): void {
     "#include <begin_vertex>\nvSkin = skin;",
   );
   shader.uniforms.dusk = hour.dusk;
-  shader.fragmentShader = `uniform float dusk;\nuniform sampler2DArray skins;\nvarying vec3 vSkin;\n${shader.fragmentShader}`
+  shader.uniforms.lamps = hour.lamps;
+  shader.fragmentShader = `uniform float dusk, lamps;\nuniform sampler2DArray skins;\nvarying vec3 vSkin;\n${shader.fragmentShader}`
     .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 worn = texture(skins, vSkin).rgb;\ndiffuseColor.rgb *= worn;")
     .replace(
       "#include <emissivemap_fragment>",
       // A window somebody is in, see windows.ts. Only the glass glows: it is the blue part.
       `#include <emissivemap_fragment>
        float home = step(0.1, vSkin.z - floor(vSkin.z + 0.5)) * smoothstep(0.04, 0.3, worn.b - worn.r);
-       totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * dusk;`,
+       totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * lamps;`,
     );
+}
+
+/** Snow on whatever faces up. */
+function snowy(shader: Shader): void {
+  shader.uniforms.white = air.white;
+  shader.fragmentShader = `uniform float white;\n${shader.fragmentShader}`.replace(
+    "#include <emissivemap_fragment>",
+    "#include <emissivemap_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 1.0), smoothstep(0.35, 0.75, dot(normal, viewMatrix[1].xyz)) * min(1.0, white * 1.3) * 0.92);",
+  );
 }
 
 /** Painted and matt: buildings, trees, timber. */
 export function painted(): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  material.onBeforeCompile = wear;
+  material.onBeforeCompile = (shader) => {
+    wear(shader);
+    snowy(shader);
+  };
   return material;
 }
 
@@ -321,12 +335,14 @@ export function leafy(time: { value: number }): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
     wear(shader);
+    snowy(shader);
     shader.uniforms.time = time;
-    shader.vertexShader = `uniform float time;\n${shader.vertexShader}`.replace(
+    shader.uniforms.gale = air.gale;
+    shader.vertexShader = `uniform float time, gale;\n${shader.vertexShader}`.replace(
       "vSkin = skin;",
       `vSkin = skin;
        float gust = time * 1.7 + batchingMatrix[3].x * 0.13 + batchingMatrix[3].z * 0.09;
-       transformed.xz += smoothstep(2.2, 8.0, transformed.y) * 0.13 * vec2(sin(gust + position.y * 0.5), cos(gust * 0.8 + position.x));`,
+       transformed.xz += smoothstep(2.2, 8.0, transformed.y) * (0.13 + 0.3 * gale) * vec2(sin(gust + position.y * 0.5), cos(gust * 0.8 + position.x));`,
     );
   };
   return material;
@@ -432,7 +448,7 @@ export function painting(
          diffuseColor.rgb = mix(bush * ${layer(look?.wilds ?? "meadow")}, paint, smoothstep(0.0, 0.004, min(edge.x, edge.y)));`,
       );
   };
-  return material;
+  return outdoors(material, 0.25);
 }
 
 /** A colour the way a shader writes it. */

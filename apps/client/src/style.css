@@ -1347,3 +1347,10 @@ input::placeholder {
     animation: none;
   }
 }
+
+/* The smallest phones on their side: just the two keys nobody would guess, and the switches. */
+@media (orientation: landscape) and (max-height: 350px) {
+  .keys > :nth-last-child(2) {
+    display: none;
+  }
+}

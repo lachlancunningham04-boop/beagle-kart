@@ -14,17 +14,19 @@ import { LiveRace } from "./race/live";
 import { SoloRace } from "./race/solo";
 import type { RaceSource } from "./race/source";
 import { fetchTown, findRace } from "./race/towns";
-import { lookOf } from "./scene/looks";
 import { buildBay, sunlight, type Scenery } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
+import { falling } from "./scene/falling";
 import { Field, type Driver } from "./scene/field";
-import { lighting, nextHours, savedHours, timeOf } from "./scene/hours";
-import { PAINT, toWorld } from "./scene/kit";
+import { lighting, nextHours, savedHours, timeOf, type Light } from "./scene/hours";
+import { PAINT, seeded, toWorld } from "./scene/kit";
+import { lookOf } from "./scene/looks";
 import { loadKit, loadModels } from "./scene/models";
 import { Picture, nextGrain, savedGrain } from "./scene/picture";
 import { Puffs } from "./scene/puffs";
 import { layOut, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
+import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
 import { take } from "./shelf";
 import { Sound } from "./sound";
 
@@ -62,7 +64,8 @@ scene.fog = new THREE.Fog(look.haze, 70, 700);
 const picture = new Picture(renderer, look.cold);
 let grain = savedGrain();
 let hours = savedHours();
-let held = false; // for checking the game from a script
+let skies = savedWeather();
+let held: Light | null = null; // for checking the game from a script
 const light = new THREE.HemisphereLight();
 const sun = new THREE.DirectionalLight();
 const daylight = lighting(scene.fog as THREE.Fog, light, sun, look);
@@ -75,8 +78,10 @@ scene.add(light, sun, sun.target);
 const chase = new ChaseCamera();
 const field = new Field();
 const puffs = new Puffs();
+const above = weather((away) => mode !== "title" && sound.thunder(away));
+const drops = falling();
 const scent = course.scentLines.map((line) => new ScentTrail(line));
-scene.add(field.root, puffs.points, ...scent.map((s) => s.root));
+scene.add(field.root, puffs.points, drops.root, ...scent.map((s) => s.root));
 
 const alone: Driver[] = [{ id: "me", name: "Otto", slot: 0 }];
 let race: RaceSource = new SoloRace(road);
@@ -90,6 +95,7 @@ let frozen = false;
 let owed = 0;
 let astray = 0; // ticks spent driving the wrong way
 const smoke = new Map<string, number>();
+let coming: [Weather, Weather] = ["sunny", "sunny"];
 
 function mine(karts: KartState[]): KartState {
   return karts.find((k) => k.id === race.myId)!;
@@ -110,6 +116,8 @@ function begin(next: RaceSource, drivers: Driver[]): void {
   hud.title.hidden = hud.result.hidden = true;
   hud.root.hidden = hud.pad.hidden = false;
   document.body.classList.toggle("mates", live !== null);
+  // Everyone in a race knows when its green light is, so they all get the same weather.
+  coming = forecast(look, live ? seeded(next.state.greenTick) : Math.random);
   hud.hush();
   input.release();
   chase.cut();
@@ -274,6 +282,7 @@ function blend(a: KartState, b: KartState, t: number): KartState {
 
 const SMOKE = new THREE.Color("#ffffff");
 const DUST = new THREE.Color("#ffe3a6");
+const SPRAY = new THREE.Color("#c3d6e6");
 const FLAME = new THREE.Color("#ff9d2e");
 const at = new THREE.Vector3();
 const push = new THREE.Vector3();
@@ -282,7 +291,8 @@ function trails(kart: KartState, dt: number): void {
   const spot = road.locate(kart.x, kart.y, kart.s);
   const onVerge = Math.abs(spot.lateral) > road.at(spot.s).width / 2 && kart.speed > 4;
   const boosting = kart.boostLeft > 0;
-  if (kart.driftDir === 0 && !onVerge && !boosting) return;
+  const splashing = air.wet.value > 0.5 && kart.speed > 8;
+  if (kart.driftDir === 0 && !onVerge && !boosting && !splashing) return;
   let due = (smoke.get(kart.id) ?? 0) + dt * (kart.id === race.myId ? 42 : 24);
   const facing = kart.heading + kart.slip;
   const floor = under(kart.x, kart.y, kart.s);
@@ -296,6 +306,7 @@ function trails(kart: KartState, dt: number): void {
     push.z += Math.random() - 0.5;
     push.y = 0.6 + Math.random() * 0.8;
     if (kart.driftDir !== 0) puffs.puff(at, push, SMOKE, 0.35, 1.7, 0.7, 0.42);
+    else if (splashing) puffs.puff(at, push, SPRAY, 0.2, 0.9, 0.45, 0.3);
     else if (onVerge) puffs.puff(at, push, DUST, 0.3, 1.5, 0.6, 0.5);
     if (boosting) {
       at.y = floor + 0.4;
@@ -362,6 +373,7 @@ function frame(now: number): void {
   } else {
     chase.update(kart, clock, dt);
     sound.drive(kart, clock);
+    sound.weather(air.rain.value, air.gale.value, clock);
     for (const each of shown) trails(each, dt);
     const place = shown.length > 1 ? placings(road, race.state).findIndex((k) => k.id === race.myId) + 1 : 0;
     hud.update({ ...race.state, karts: shown }, kart, course.laps, place);
@@ -375,7 +387,16 @@ function frame(now: number): void {
     trail.update(Math.min(1, Math.max(0, (until - race.state.tick) / STEP_HZ)), clock, dt);
   });
   scenery.update(clock, chase.camera.position);
-  if (!held) daylight.drift(timeOf(mode === "title" ? 0 : progress(road, kart) / road.raceLength, hours), dt);
+  const done = mode === "title" ? 0 : progress(road, kart) / road.raceLength;
+  if (!held) {
+    // It changes gently on the way round, and straight away for a new race or a press of the button.
+    const turned = done > 0.42;
+    if (skies !== "as it comes") above.drift(skies, dt, 1.5);
+    else above.drift(coming[turned ? 1 : 0], dt, turned ? 0.3 : 1.5);
+  }
+  above.update(clock, dt, chase.camera);
+  drops.update(dt, chase.camera.position);
+  daylight.drift(held ?? timeOf(done, hours), held ? Infinity : dt);
   picture.draw(scene, chase.camera);
 }
 
@@ -418,6 +439,14 @@ function listen(): void {
     sound.blip(true);
     hours = nextHours(hours);
     clocks.textContent = `Time: ${hours}`;
+  });
+  const vane = document.querySelector<HTMLElement>("[data-weather]")!;
+  vane.textContent = `Weather: ${skies}`;
+  vane.addEventListener("click", () => {
+    sound.wake();
+    sound.blip(true);
+    skies = nextWeather(skies);
+    vane.textContent = `Weather: ${skies}`;
   });
   const mutes = document.querySelectorAll<HTMLElement>("[data-mute]");
   for (const mute of mutes) {
@@ -549,9 +578,12 @@ Object.assign(window, {
     scene,
     road,
     chase,
-    hour: (gold: number, dusk: number) => {
-      held = true;
-      daylight.drift({ gold, dusk }, Infinity);
+    air,
+    hour: (gold: number, dusk: number, dawn = 0) => void (held = { gold, dusk, dawn }),
+    weather: (kind: Weather, flash = false) => {
+      held ??= timeOf(0, "daytime");
+      above.drift(kind, 0, Infinity);
+      above.hold(flash);
     },
     draws: () => ({ ...renderer.info.render }),
   },

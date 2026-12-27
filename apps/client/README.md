@@ -36,12 +36,19 @@ npm run serve                      # with the race server, for "Race a mate"
 - `src/scene/picture.ts` draws the 3D small (256 rows for chunky, 420 for fine), does the
   colours in one pass, and lets the browser enlarge it with hard edges. The HUD is ordinary HTML
   on top, so it stays sharp. The Controls card has the switch.
-- `cold` in `looks.ts` slides that pass from summer (0) to frost (1). `snowfall.ts` is the falling snow.
+- `cold` in `looks.ts` slides that pass from summer (0) to frost (1).
 - `src/scene/hours.ts` is the time of day. `dusk` is shared by every shader, so anything new that takes
   no notice of the lights has to use it too, or it will glow at night. `windows.ts` picks which windows
   are lit and `lamps.ts` puts up the street lights. Neither uses real lights: they are glowing shapes
-  and bright patches, about three extra draws. In the console, `__bk.hour(0, 1)` holds it at night
-  and `__bk.hour(1, 0)` at sunset.
+  and bright patches, about three extra draws. In the console, `__bk.hour(0, 1)` holds it at night,
+  `__bk.hour(1, 0.14)` at sunset and `__bk.hour(1, 0.08, 1)` at sunrise.
+- `src/scene/weather.ts` has every kind of weather as a row of numbers (cloud, rain, wind, wet ground
+  and so on). Shaders read those numbers, so a new kind is one more row. `falling.ts` is the rain, snow
+  and dust: one small box of it that follows the camera. `outdoors()` lets a ground material get wet
+  and snowed on. Which weather a town gets is the `weather` list in `looks.ts`. In the console,
+  `__bk.weather("storm")` holds one; add `true` for a bolt of lightning.
+- Lightning is one soft flash at least eight seconds apart, never a flicker, and there is none at all
+  when the device asks for less motion. Keep it that way.
 - `src/scene/skins.ts` has the swaying leaves, the leaf-gap shadows and the worn lawns.
   `garden.ts` puts washing lines and sprinklers on open lawn by the road.
 - `src/scene/distant.ts` skips what is behind the camera or too small to see, and swaps far

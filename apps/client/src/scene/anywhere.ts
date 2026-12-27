@@ -21,7 +21,6 @@ import { ground as height, rise } from "./relief";
 import { SEA_LEVEL, buildSea } from "./sea";
 import { signs, wires, type Sign } from "./signs";
 import { sky } from "./sky";
-import { snowfall } from "./snowfall";
 import { painting } from "./skins";
 import { banner, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
 import * as town from "./town";
@@ -100,8 +99,6 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, s)) < reach + 1);
   const lit = lamps(road, (x, y, r) => clear(x, y, r) && !on(x, y, "street", "lot", "water"), taken, things("lamp").map(([x, y]) => new THREE.Vector3(x, height(x, y) + LAMP_HIGH, -y)));
   root.add(lit.root);
-  const snow = file.environment === "snow" ? snowfall() : null;
-  if (snow) root.add(snow.points);
   const harbour = marina(file, things, look);
   root.add(growing.root, harbour, horizon(file, things, look));
   if (file.poles.length) root.add(wires(road, file.poles));
@@ -149,7 +146,6 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
       blockwise(eye);
       summer.update(time);
       lit.update();
-      snow?.update(time);
       growing.update(time, eye, !drawn);
       harbour.visible = !drawn || boats.length === 0 || boats.some(([x, y]) => Math.hypot(eye.x - x, eye.z + y) < BOATS * 0.7);
       drawn = true;

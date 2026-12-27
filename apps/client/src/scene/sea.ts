@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { gridIndex, gridLines } from "./ground";
 import { MOONLIT, hour } from "./hours";
 import { seeded } from "./kit";
+import { air } from "./weather";
 
 export const SEA_LEVEL = -0.75;
 
@@ -72,6 +73,8 @@ export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       time: { value: 0 },
       dusk: hour.dusk,
+      cover: air.cover,
+      gloom: air.gloom,
       net: { value: lightNet() },
       pale: { value: new THREE.Color("#a5f7e6") },
       shallow: { value: new THREE.Color("#2fdcd6") },
@@ -92,7 +95,7 @@ export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
-      uniform float time, dusk;
+      uniform float time, dusk, cover, gloom;
       uniform sampler2D net;
       uniform vec3 pale, shallow, deep, far;
       varying float vShore;
@@ -110,6 +113,8 @@ export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
         float lines = texture2D(net, vAt / 15.0 + time * vec2(0.014, 0.02) + push * 0.05 + 0.02 * sin(vAt.yx * 0.6 + time)).r;
         colour += vec3(0.8, 1.0, 0.95) * lines * mix(0.75, 0.16, smoothstep(26.0, 150.0, d));
         colour *= 1.0 - 0.07 * smoothstep(0.1, 0.9, sin(d * 0.3 + time * 0.5)) * smoothstep(30.0, 60.0, d);
+        // No sun, no colour: it goes the grey of whatever is over it.
+        colour = mix(colour, mix(vec3(0.24, 0.42, 0.46), vec3(0.05, 0.1, 0.14), gloom) * (0.6 + 0.8 * dot(colour, vec3(0.3, 0.5, 0.2))), cover * 0.92);
         // Bubbly foam at the sand, and a thinner line following it in.
         float roll = sin(time * 0.9) * 1.1;
         float scallop = abs(sin(vAt.x * 0.55 + vAt.y * 0.4)) * 0.9 + abs(sin(vAt.x * 0.31 - vAt.y * 0.5 + 1.0)) * 0.9;
@@ -157,7 +162,7 @@ function glints(seaward: Waters["seaward"], [west, south, east, north]: Waters["
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { time: { value: 0 }, dusk: hour.dusk, tall: { value: 1 } },
+    uniforms: { time: { value: 0 }, dusk: hour.dusk, cover: air.cover, tall: { value: 1 } },
     vertexShader: /* glsl */ `
       attribute float phase;
       uniform float time, tall;
@@ -169,12 +174,12 @@ function glints(seaward: Waters["seaward"], [west, south, east, north]: Waters["
         gl_PointSize = vGlow * tall * clamp(1.1 / -at.z, 0.012, 0.04);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float dusk;
+      uniform float dusk, cover;
       varying float vGlow;
       void main() {
         vec2 q = abs(gl_PointCoord - 0.5) * 2.0;
         float star = max(0.0, 1.0 - sqrt(q.x) - sqrt(q.y)) * 3.0 + max(0.0, 0.35 - length(q)) * 2.0;
-        gl_FragColor = vec4(vec3(min(1.0, star) * vGlow) * mix(vec3(1.0), vec3(0.45, 0.6, 0.85), dusk), 1.0);
+        gl_FragColor = vec4(vec3(min(1.0, star) * vGlow * (1.0 - cover)) * mix(vec3(1.0), vec3(0.45, 0.6, 0.85), dusk), 1.0);
       }`,
   });
   const points = new THREE.Points(geo, material);

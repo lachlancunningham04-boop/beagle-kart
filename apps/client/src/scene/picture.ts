@@ -4,6 +4,7 @@
 
 import * as THREE from "three";
 import { hour } from "./hours";
+import { air } from "./weather";
 
 /** Rows of blocks down the short side of the screen. Smooth uses every pixel it can. */
 export const GRAINS = { chunky: 256, fine: 420, smooth: 0 } as const;
@@ -37,11 +38,11 @@ export class Picture {
   private readonly paint = new THREE.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
-    uniforms: { seen: { value: this.small.texture }, gold: hour.gold, dusk: hour.dusk, cold: { value: 0 }, steps: { value: 0 } },
+    uniforms: { seen: { value: this.small.texture }, gold: hour.gold, dusk: hour.dusk, dawn: hour.dawn, chill: { value: 0 }, steps: { value: 0 }, ...air },
     vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
     fragmentShader: `
       uniform sampler2D seen;
-      uniform float gold, dusk, cold, steps;
+      uniform float gold, dusk, dawn, chill, steps, cover, gloom, rain, dust, white, flash, time;
       vec3 at(ivec2 spot) { return texelFetch(seen, clamp(spot, ivec2(0), textureSize(seen, 0) - 1), 0).rgb; }
       vec3 glare(ivec2 spot) { return max(min(at(spot), 1.5) - 0.8, 0.0); }
       float bayer(ivec2 p) {
@@ -55,6 +56,21 @@ export class Picture {
       }
       void main() {
         ivec2 spot = ivec2(gl_FragCoord.xy);
+        float cold = max(chill, white * 0.7); // it can snow anywhere
+        vec2 size = vec2(textureSize(seen, 0));
+        vec2 off = gl_FragCoord.xy / size * 2.0 - 1.0;
+        float edge = length(off * vec2(0.86, 0.8));
+        vec2 grown = gl_FragCoord.xy / min(size.x, size.y);
+        // Drops on the lens, bending what's behind them. They keep off the middle too.
+        float drop = 0.0;
+        if (rain > 0.01 && edge > 0.5) {
+          vec2 grid = grown * 8.0, cell = floor(grid);
+          float beat = time * 0.35 + luck(cell) * 7.0, t = fract(beat), go = floor(beat) * 3.0;
+          vec2 out_ = grid - cell - vec2(0.3 + 0.4 * luck(cell + go), 0.62 - 0.24 * t * t);
+          float round_ = 0.1 + 0.13 * luck(cell + go + 1.0);
+          drop = step(length(out_ * vec2(1.0, 0.85)), round_) * step(luck(cell + go + 2.0), rain * 0.5) * step(t, 0.85) * step(0.6, edge);
+          spot = clamp(spot - ivec2(out_ / round_ * drop * size.y * 0.07), ivec2(0), ivec2(size) - 1);
+        }
         vec3 c = at(spot);
         // Bright things spill a little light over whatever is next to them.
         vec3 spill = vec3(0.0);
@@ -75,18 +91,19 @@ export class Picture {
         icy = mix(icy, icy * icy * (3.0 - 2.0 * icy), 0.3);
         icy *= mix(mix(vec3(0.68, 0.88, 1.22), vec3(0.95, 1.02, 1.1), sunny), vec3(0.92, 1.0, 1.08), dusk);
         c = mix(warm, icy, cold);
+        // Bad weather takes the colour out, except dust, which puts its own in.
+        c = mix(c, light * vec3(0.88, 0.98, 1.1), (cover * 0.2 + gloom * 0.25) * (1.0 - dust));
+        c *= mix(vec3(1.0), vec3(1.08, 0.9, 0.7), dust);
         // Late in the day the sun gets low. Warm towns go to honey, cold ones to pink and lilac.
         float low = smoothstep(0.2, 0.75, light);
-        c = mix(c, c * mix(mix(vec3(0.66, 0.74, 0.8), vec3(1.14, 0.95, 0.66), low), mix(vec3(0.68, 0.68, 0.98), vec3(1.12, 0.88, 0.96), low), cold), gold);
+        c = mix(c, c * mix(mix(vec3(0.66, 0.74, 0.8), vec3(1.14, 0.95, 0.66), low), mix(vec3(0.68, 0.68, 0.98), vec3(1.12, 0.88, 0.96), low), max(cold, dawn * 0.75)), gold * (1.0 - 0.6 * cover));
         // Round the edges, a haze of heat or a rim of frost. The middle stays clear to drive by.
-        vec2 size = vec2(textureSize(seen, 0));
-        vec2 off = gl_FragCoord.xy / size * 2.0 - 1.0;
-        float edge = length(off * vec2(0.86, 0.8));
-        vec2 grown = gl_FragCoord.xy / min(size.x, size.y);
         float rime = patchy(grown * 11.0) * 0.5 + patchy(grown * 29.0) * 0.32 + patchy(grown * 73.0) * 0.18;
         float frost = smoothstep(0.72, 1.18, edge + (rime - 0.5) * 0.5) * cold;
-        c *= mix(vec3(1.0), vec3(1.0, 0.86, 0.62), smoothstep(0.6, 1.25, edge) * 0.6 * (1.0 - cold) * (1.0 - 0.6 * dusk));
+        c *= mix(vec3(1.0), vec3(1.0, 0.86, 0.62), smoothstep(0.6, 1.25, edge) * 0.6 * (1.0 - cold) * (1.0 - 0.6 * dusk) * (1.0 - cover * (1.0 - dust)));
         c = mix(c, mix(vec3(0.88, 0.95, 1.0), vec3(0.36, 0.5, 0.82), dusk), frost * 0.9);
+        c += drop * 0.07;
+        c += (1.0 - c) * vec3(0.7, 0.76, 1.0) * flash * 0.1;
         if (steps > 0.0) c = floor(c * steps + 0.5 + bayer(spot) * 0.8) / steps;
         gl_FragColor = vec4(c, 1.0);
       }`,
@@ -96,7 +113,7 @@ export class Picture {
 
   /** `cold` is 0 for somewhere warm and 1 for somewhere that snows. */
   constructor(private readonly renderer: THREE.WebGLRenderer, cold: number) {
-    this.paint.uniforms.cold!.value = cold;
+    this.paint.uniforms.chill!.value = cold;
     // One triangle, big enough to cover the lot.
     this.wall.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.wall.frustumCulled = false;

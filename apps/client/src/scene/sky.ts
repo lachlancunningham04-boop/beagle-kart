@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { hour, nightAir } from "./hours";
 import { SUN, paintedTexture, seeded } from "./kit";
 import { coast, type Look } from "./looks";
+import { BLOTCH, air } from "./weather";
 
 const WIDE = 2048;
 const HIGH = 512;
@@ -48,13 +49,14 @@ export function sky({ sky: [top, high, middle, low], haze, cold }: Pick<Look, "s
   return mesh;
 }
 
-/** Puts the moon where the sun was, some stars round it, and a band of colour while the sun goes down. */
+/** The sun, which sinks out of the way for the moon and some stars, and whatever the weather puts in front of them. */
 function night(cold: number): THREE.Material["onBeforeCompile"] {
   const moon = new THREE.Vector3(...SUN).normalize();
   return (shader) => {
-    Object.assign(shader.uniforms, { dusk: hour.dusk, gold: hour.gold, night: { value: nightAir(cold) }, moon: { value: moon } });
+    const { cover, gloom, murk, wet, flash, bolt, time, far } = air;
+    Object.assign(shader.uniforms, { cover, gloom, murk, wet, flash, bolt, now: time, far, dusk: hour.dusk, gold: hour.gold, dawn: hour.dawn, night: { value: nightAir(cold) }, moon: { value: moon } });
     shader.vertexShader = `varying vec3 vWay;\n${shader.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\nvWay = mat3(modelMatrix) * position;");
-    shader.fragmentShader = `uniform float dusk, gold;\nuniform vec3 night, moon;\nvarying vec3 vWay;\n${shader.fragmentShader}`.replace(
+    shader.fragmentShader = `uniform float dusk, gold, dawn, cover, gloom, murk, wet, flash, bolt, now;\nuniform vec3 night, moon, far;\nvarying vec3 vWay;\n${BLOTCH}\n${shader.fragmentShader}`.replace(
       "#include <map_fragment>",
       `#include <map_fragment>
        vec3 way = normalize(vWay);
@@ -70,8 +72,37 @@ function night(cold: number): THREE.Material["onBeforeCompile"] {
        float off = acos(clamp(dot(way, moon), -1.0, 1.0));
        dark += vec3(0.1, 0.16, 0.34) * exp(-off * 7.0);
        dark = mix(dark, vec3(1.25, 1.2, 1.0), 1.0 - smoothstep(0.052, 0.058, off));
-       float low = exp(-up * 7.0) * (gold * 0.5 + 4.0 * dusk * (1.0 - dusk));
-       diffuseColor.rgb = mix(diffuseColor.rgb, dark, dusk) + ${cold > 0 ? "vec3(0.42, 0.16, 0.34)" : "vec3(0.62, 0.2, 0.02)"} * min(low, 1.0);`,
+       // A low sun paints the whole sky: orange up through pink to violet at night, peach and pale blue in the morning.
+       vec3 late = mix(mix(vec3(1.0, 0.4, 0.09), vec3(0.8, 0.26, 0.36), smoothstep(0.02, 0.22, up)), vec3(0.17, 0.14, 0.5), smoothstep(0.15, 0.62, up));
+       vec3 early = mix(mix(vec3(1.0, 0.66, 0.4), vec3(0.95, 0.52, 0.56), smoothstep(0.02, 0.2, up)), vec3(0.26, 0.44, 0.88), smoothstep(0.12, 0.55, up));
+       vec3 lit = mix(late, early, max(dawn, ${(cold * 0.5).toFixed(2)}));
+       diffuseColor.rgb = mix(diffuseColor.rgb, lit + cloud * mix(vec3(0.42, 0.2, 0.1), vec3(0.34, 0.26, 0.24), dawn), gold * 0.85);
+       vec3 sun = normalize(vec3(moon.x, mix(mix(moon.y, 0.12, gold), -0.3, smoothstep(0.2, 0.7, dusk)), moon.z));
+       float from = acos(clamp(dot(way, sun), -1.0, 1.0));
+       diffuseColor.rgb += mix(vec3(0.5, 0.45, 0.3), vec3(0.8, 0.36, 0.1), gold) * exp(-from * 5.0);
+       diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.7, 1.6, 1.2), vec3(1.7, 0.95, 0.4), gold), 1.0 - smoothstep(0.0, 0.007, from - mix(0.05, 0.1, gold)));
+       float low = exp(-up * 7.0) * 4.0 * dusk * (1.0 - dusk);
+       diffuseColor.rgb = mix(diffuseColor.rgb, dark, dusk) + ${cold > 0 ? "vec3(0.42, 0.16, 0.34)" : "vec3(0.62, 0.2, 0.02)"} * min(low, 1.0);
+       // Sun on what's left of the rain.
+       float bow = (acos(clamp(dot(way, normalize(vec3(-moon.x, -0.25, -moon.z))), -1.0, 1.0)) - 0.66) / 0.09;
+       if (bow > 0.0 && bow < 1.0) diffuseColor.rgb += (0.5 + 0.5 * cos(6.2832 * (vec3(0.95, 0.62, 0.28) - bow * 0.8))) * sin(bow * 3.1416) * 0.34 * wet * (1.0 - cover) * (1.0 - dusk);
+       if (cover + murk > 0.01) {
+         vec2 over = way.xz / (up + 0.14) * 0.8 + now * vec2(0.02, 0.012);
+         float heap = blotch(over) * 0.5 + blotch(over * 2.3 + 7.0) * 0.32 + blotch(over * 5.1 - now * 0.03) * 0.18;
+         vec3 deck = mix(vec3(0.6, 0.67, 0.77), vec3(0.055, 0.075, 0.125), gloom * 0.92) * mix(0.55, 1.4, heap);
+         deck = mix(deck, deck * mix(vec3(1.5, 0.8, 0.6), vec3(1.35, 0.95, 0.85), dawn), gold);
+         deck *= mix(vec3(1.0), vec3(0.07, 0.1, 0.22), dusk);
+         deck += vec3(0.42, 0.46, 0.7) * flash * heap;
+         vec3 c = mix(diffuseColor.rgb, deck, smoothstep(0.0, 0.2, heap - (1.0 - cover) * 0.75) * smoothstep(0.0, 0.3, cover));
+         c = mix(c, far, max(murk * (0.45 + 0.55 * exp(-up * 3.0)), cover * exp(-up * 9.0)));
+         // One bolt, forked near the ground, somewhere we can see it.
+         float turn = atan(way.x, way.z) - bolt;
+         turn = atan(sin(turn), cos(turn)) + (blotch(vec2(up * 13.0, bolt * 9.0)) - 0.5) * 0.11 + (blotch(vec2(up * 47.0, bolt * 5.0)) - 0.5) * 0.05;
+         float fork = abs(turn - 0.6 * max(0.0, 0.2 - up));
+         float strike = max(1.0 - smoothstep(0.003, 0.008, abs(turn)), 0.8 - smoothstep(0.002, 0.006, fork)) + 0.3 * exp(-abs(turn) * 22.0);
+         c += vec3(1.3, 1.35, 1.7) * max(strike, 0.0) * flash * gloom * (1.0 - smoothstep(0.42, 0.55, up));
+         diffuseColor.rgb = c;
+       }`,
     );
   };
 }

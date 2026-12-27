@@ -3,6 +3,7 @@
 
 import type { Environment, Paint, TownFile } from "@beagle/town";
 import { PAINT } from "./kit";
+import type { Weather } from "./weather";
 
 export interface Look {
   paints: Record<Paint, string>;
@@ -23,6 +24,7 @@ export interface Look {
   haze: string;
   bounce: string; // light coming back up off the ground
   cold: number; // 0 for honey-coloured afternoons, 1 for frost
+  weather: Weather[]; // what it does here; put one in twice to get it twice as often
 }
 
 const COAST: Look = {
@@ -48,6 +50,7 @@ const COAST: Look = {
   haze: PAINT.haze,
   bounce: "#f2e4cf",
   cold: 0,
+  weather: ["sunny", "sunny", "sunny", "cloudy", "rain", "storm", "fog"],
 };
 
 const LOOKS: Record<Environment, Look> = {
@@ -73,6 +76,7 @@ const LOOKS: Record<Environment, Look> = {
     kerb: "#f1ece2",
     haze: "#dcefee",
     bounce: "#f6e2b4",
+    weather: ["sunny", "sunny", "sunny", "cloudy", "rain", "storm", "fog", "dust storm"],
   },
 
   /** Red dirt over everything, the road included. */
@@ -99,6 +103,7 @@ const LOOKS: Record<Environment, Look> = {
     sky: ["#1450cf", "#1a60df", "#3c8cf0", "#94cdfb"],
     haze: "#ffdcc0",
     bounce: "#ffc59a",
+    weather: ["sunny", "sunny", "sunny", "cloudy", "storm", "dust storm", "dust storm"],
   },
 
   /** Pale sand, orange rock and concrete roads. */
@@ -125,6 +130,7 @@ const LOOKS: Record<Environment, Look> = {
     sky: ["#1c62d8", "#2a7ae8", "#58a8f6", "#aeddfb"],
     haze: "#ffe8c8",
     bounce: "#ffdcab",
+    weather: ["sunny", "sunny", "sunny", "cloudy", "storm", "dust storm"],
   },
 
   /** Everything green and wet, the road nearly black. */
@@ -146,6 +152,7 @@ const LOOKS: Record<Environment, Look> = {
     sky: ["#0f55cf", "#1670e0", "#36a2f2", "#8fe0f7"],
     haze: "#c6f5ee",
     bounce: "#dcf0c0",
+    weather: ["sunny", "sunny", "cloudy", "rain", "rain", "storm"],
   },
 
   /** Wet winters and gold summers: olive trees, terracotta and white walls. */
@@ -169,6 +176,7 @@ const LOOKS: Record<Environment, Look> = {
     sky: ["#1356d8", "#1c6fe8", "#42a0f7", "#9bdafc"],
     haze: "#e2f3fa",
     bounce: "#fbe6b8",
+    weather: ["sunny", "sunny", "sunny", "sunny", "cloudy", "rain", "storm"],
   },
 
   /** Cool and damp: deep green, dark road, grey stone. */
@@ -192,6 +200,7 @@ const LOOKS: Record<Environment, Look> = {
     haze: "#dcebf4",
     bounce: "#dfe6cc",
     cold: 0.55,
+    weather: ["sunny", "sunny", "cloudy", "cloudy", "rain", "rain", "storm", "fog", "snow"],
   },
 
   /** Snow on the ground and the road swept clear of it. */
@@ -218,6 +227,7 @@ const LOOKS: Record<Environment, Look> = {
     haze: "#e6f2fc",
     bounce: "#dfeaff",
     cold: 1,
+    weather: ["sunny", "snow", "snow", "snow", "snowstorm", "cloudy", "fog"],
   },
 };
 
