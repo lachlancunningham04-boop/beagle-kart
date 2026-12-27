@@ -17,6 +17,11 @@ export const WIDTHS: Record<string, number> = {
 /** Anything with tarmac on it that shows from above. */
 export const paved = ({ tags }: Way) => tags.highway! in WIDTHS && !/yes|building_passage/.test(tags.tunnel ?? "") && tags.area !== "yes";
 
+/** Shops open on to these. Nobody puts a shop window on a driveway or a back lane. */
+export const fronted = (way: Way) => way.tags.highway === "pedestrian" ? way.tags.area !== "yes" : paved(way) && !/service|motorway/.test(way.tags.highway!);
+
+export const widthOf = ({ tags }: Way) => WIDTHS[tags.highway!] ?? 5;
+
 /** What the map says a street is made of. Most of them don't say, and most of those are asphalt. */
 export function surfaceOf({ tags: { surface = "" } }: Way): Surface {
   if (/^concrete/.test(surface)) return "concrete";

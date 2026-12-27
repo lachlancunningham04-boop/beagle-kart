@@ -6,10 +6,11 @@ import { area, away, clamp, holds, inside, middle, round } from "./geo";
 import { Mask } from "./mask";
 import type { Names } from "./names";
 import { VERGE, type Site } from "./site";
-import { WIDTHS, paved } from "./streets";
-import type { Building, Kind, Outline, Point } from "./types";
+import { fronted, paved, widthOf } from "./streets";
+import type { Building, Kind, Outline, Point, Way } from "./types";
 
 const CLOSE = 32; // metres from the road that need all their small details
+const SET_BACK = 45; // as far as a shop can be from the street, with only its car park in front
 
 const SHOP_WALLS = ["#fff3cf", "#bff0de", "#ffc2cb", "#c4e2ff", "#ffeaa0", "#ffffff", "#ffd3b0"];
 const AWNINGS = ["#f4483f", "#3aa0f2", "#19b8ac", "#ff8b2b", "#ffbf2e", "#f56ba0"];
@@ -31,13 +32,19 @@ interface Facing {
   towards: number; // 1 when it looks straight at the street
 }
 
-/** The streets round here that aren't part of the lap. */
-function otherStreets(site: Site): (x: number, y: number) => { gap: number; x: number; y: number } | null {
+interface Nearest {
+  gap: number;
+  x: number;
+  y: number;
+  along: number; // which way the street runs there
+}
+
+/** The nearest of some streets, not counting the lap. */
+export function nearestOf(ways: Way[]): (x: number, y: number) => Nearest | null {
   const cell = 40;
   const near = new Map<string, Array<[Point, Point, number]>>();
-  for (const way of site.survey.facts.ways) {
-    if (!paved(way)) continue;
-    const half = WIDTHS[way.tags.highway!]! / 2;
+  for (const way of ways) {
+    const half = widthOf(way) / 2;
     for (let i = 1; i < way.line.length; i++) {
       const [a, b] = [way.line[i - 1]!, way.line[i]!];
       const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (cell / 2)) || 1;
@@ -51,7 +58,7 @@ function otherStreets(site: Site): (x: number, y: number) => { gap: number; x: n
     }
   }
   return (x, y) => {
-    let best: { gap: number; x: number; y: number } | null = null;
+    let best: Nearest | null = null;
     const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
     for (let di = -1; di <= 1; di++) {
       for (let dj = -1; dj <= 1; dj++) {
@@ -60,7 +67,7 @@ function otherStreets(site: Site): (x: number, y: number) => { gap: number; x: n
           const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
           const [px, py] = [ax + dx * t, ay + dy * t];
           const far = Math.hypot(px - x, py - y) - half;
-          if (!best || far < best.gap) best = { gap: far, x: px, y: py };
+          if (!best || far < best.gap) best = { gap: far, x: px, y: py, along: Math.atan2(dy, dx) };
         }
       }
     }
@@ -109,6 +116,38 @@ export const cornersOf = ([x, y, w, d]: Slab, turn: number, room = 0): Point[] =
   });
 };
 
+interface Wall {
+  wide: number;
+  mx: number; // the middle of it, and which way is out
+  my: number;
+  ox: number;
+  oy: number;
+  lap: Facing;
+  other: Facing | null; // any street at all
+  shops: Facing | null; // one with shops on it
+}
+
+/**
+ * The walls of a shop that get windows and a sign. Right on a street, every wall that looks at
+ * one. Further back, just the best of them. Failing that, whichever looks over a car park. A
+ * back lane only counts for a shop the map says is really there.
+ */
+function shopWalls<W extends Wall>(walls: W[], real: boolean, parking: (x: number, y: number) => boolean) {
+  const looks = walls.flatMap((wall) => {
+    if (wall.lap.gap < SET_BACK && wall.lap.towards > 0.6) return [{ wall, gap: wall.lap.gap, ours: true }];
+    if (wall.shops && wall.shops.gap < SET_BACK && wall.shops.towards > 0.75) return [{ wall, gap: wall.shops.gap, ours: false }];
+    return [];
+  });
+  const close = looks.filter(({ gap, ours }) => gap < (ours ? 16 : 9));
+  if (close.length) return close;
+  const best = (from: typeof looks) => (from.length ? [from.reduce((a, b) => (b.wall.wide - b.gap > a.wall.wide - a.gap ? b : a))] : []);
+  const ours = looks.filter((look) => look.ours);
+  if (looks.length) return best(ours.length ? ours : looks); // the lap first, where you'll see it
+  const lots = walls.filter(({ mx, my, ox, oy }) => [3, 6, 10].some((d) => parking(mx + ox * d, my + oy * d)));
+  if (lots.length) return best(lots.map((wall) => ({ wall, gap: 12, ours: false })));
+  return real ? best(walls.map((wall) => ({ wall, gap: Math.min(wall.other?.gap ?? 12, 12), ours: false }))) : [];
+}
+
 export function putBuildings(site: Site, names: Names): Building[] {
   const { survey, dice, box, solid, taken } = site;
   const { facts } = survey;
@@ -120,7 +159,21 @@ export function putBuildings(site: Site, names: Names): Building[] {
   };
   const trade = zones(/^land_use:(retail|commercial)$/);
   const works = zones(/^land_use:(industrial|school|hospital|military|farmyard)$/);
-  const street = otherStreets(site);
+  const street = nearestOf(facts.ways.filter(paved));
+  const parade = nearestOf(facts.ways.filter(fronted));
+  const parking = new Mask(box, 2);
+  for (const w of facts.ways) if (w.tags.amenity === "parking") parking.fill([w.line]);
+  const built = new Mask(box, 1);
+  for (const { shape, kind } of facts.outlines) if (kind !== "roof") built.fill([shape]);
+  /** Whether you can see from one spot to another without somebody else's building in the way. */
+  const sees = ([ax, ay]: Point, [bx, by]: Point, far: number, own: Point[]) => {
+    const long = Math.hypot(bx - ax, by - ay) || 1;
+    for (let d = 1.6; d < far; d += 1.5) {
+      const [x, y] = [ax + ((bx - ax) * d) / long, ay + ((by - ay) * d) / long];
+      if (built.at(x, y) && !inside(x, y, own)) return false;
+    }
+    return true;
+  };
   const waiting = new Set(survey.shops); // for a building to go in
 
   /** Whatever is sold in here, or right outside where the map has put it on the footpath. */
@@ -166,7 +219,7 @@ export function putBuildings(site: Site, names: Names): Building[] {
     const found = sold(outline.shape, 6);
     for (const shop of found) waiting.delete(shop);
     const sells = found.map((f) => f.sells);
-    const kind = kindOf(outline, size, ...at, sells);
+    let kind = kindOf(outline, size, ...at, sells);
 
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const near = parts.some((p) => site.gap(p[0], p[1]).gap < CLOSE + Math.max(p[2], p[3]) / 2);
@@ -184,23 +237,30 @@ export function putBuildings(site: Site, names: Names): Building[] {
         const lap = site.gap(mx, my);
         const on = site.road.at(lap.s);
         const other = street(mx, my);
-        return [{ part, side, wide, s: lap.s, mx, my, lap: facing(on.x, on.y, lap.gap), other: other && facing(other.x, other.y, other.gap) }];
+        const shops = kind === "shop" || kind === "pub" ? parade(mx, my) : null;
+        const open = (x: number, y: number, gap: number) => gap < SET_BACK && sees([mx, my], [x, y], gap, outline.shape);
+        return [{
+          part, side, wide, s: lap.s, mx, my, ox, oy,
+          lap: facing(on.x, on.y, open(on.x, on.y, lap.gap) ? lap.gap : 99),
+          other: other && facing(other.x, other.y, other.gap),
+          shops: shops && facing(shops.x, shops.y, open(shops.x, shops.y, shops.gap) ? shops.gap : 99),
+        }];
       }),
     );
     const fronts: Building["fronts"] = [];
     const face = (wall: (typeof walls)[number], gap: number, signs: number[]) => fronts.push([wall.part, wall.side, round(gap), signs]);
     let onRoad: number | null = null; // where it opens straight on to our footpath
     if (kind === "shop" || kind === "pub") {
-      for (const wall of walls) {
-        const ours = wall.lap.gap < 16 && wall.lap.towards > 0.6;
-        const theirs = !ours && wall.other !== null && wall.other.gap < 9 && wall.other.towards > 0.75;
-        if (!ours && !theirs) continue;
-        const gap = ours ? wall.lap.gap : wall.other!.gap;
+      const looks = shopWalls(walls, sells.length > 0, (x, y) => parking.at(x, y));
+      // Nobody opens a shop where nobody can see it, so it must be somebody's workshop.
+      if (!looks.length) kind = size > 90 ? "hall" : "shed";
+      for (const { wall, gap, ours } of looks) {
         const count = kind === "pub" ? 1 : Math.max(1, Math.round(wall.wide / 7.5));
         face(wall, gap, Array.from({ length: count }, () => names.sign(sells.length ? sells[fronts.length % sells.length] : kind === "pub" ? "pub" : "")));
         if (ours && gap < 7) onRoad = onRoad === null ? wall.s : onRoad;
       }
-    } else if (walls.length) {
+    }
+    if (kind !== "shop" && kind !== "pub" && walls.length) {
       // One front door, on the side nearest a street.
       const score = (w: (typeof walls)[number]) =>
         Math.max(w.lap.towards - w.lap.gap / 40, w.other ? w.other.towards - w.other.gap / 40 : -9) + Math.min(w.wide, 9) / 18;
@@ -241,7 +301,7 @@ export function putBuildings(site: Site, names: Names): Building[] {
     if (!holds(box, ...at, -8)) continue;
     const ours = site.gap(...at);
     const on = site.road.at(ours.s);
-    const other = street(...at);
+    const other = parade(...at);
     const [px, py, gap] = other && other.gap < ours.gap ? [other.x, other.y, other.gap] : [on.x, on.y, ours.gap];
     const far = Math.hypot(px - at[0], py - at[1]);
     if (gap > 30 || far < 1) continue;

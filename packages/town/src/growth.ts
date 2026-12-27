@@ -30,7 +30,7 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   seaside(site, shores, put);
 
   const kinds = GROWS[site.survey.environment];
-  trees(site, kinds, buildings, put);
+  trees(site, kinds, buildings, painting, put);
 
   for (const [i, [x, y, turn]] of painting.bays.entries()) if (holds(site.box, x, y)) put("car", x, y, turn + (dice.roll() < 0.5 ? Math.PI : 0), 1, (i * 7) % 6);
 
@@ -38,7 +38,7 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   const paved = new Mask(site.box, 2);
   for (const s of [...painting.cover, ...painting.ground]) {
     const hard = /slab|brick|street|kerb|lot|path|sand|water|pool|pitch|concrete|setts|dirt/.test(s.paint);
-    if ("fill" in s) hard ? paved.fill(s.fill) : (s.paint === "lawn" || s.paint === "park") && unfill(paved, s.fill);
+    if ("fill" in s) hard ? paved.fill(s.fill) : (s.paint === "lawn" || s.paint === "park") && paved.fill(s.fill, 0);
     else if (hard && s.paint !== "sand") paved.line(s.line, s.width);
   }
   const verge = (r: number, reach: number, bias: number): Point | null => {
@@ -64,11 +64,6 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   return things;
 }
 
-function unfill(mask: Mask, rings: Point[][]): void {
-  const hole = new Mask(mask.box, mask.cell).fill(rings);
-  hole.on.forEach((v, i) => v && (mask.on[i] = 0));
-}
-
 type Put = (what: string, x: number, y: number, turn?: number, scale?: number, tint?: number) => void;
 
 function firstRoom(site: Site, wide: number, deep: number) {
@@ -81,20 +76,26 @@ function firstRoom(site: Site, wide: number, deep: number) {
   return null;
 }
 
-function trees(site: Site, kinds: Growing, buildings: Building[], put: Put): void {
+function trees(site: Site, kinds: Growing, buildings: Building[], { islands, gardens }: Painting, put: Put): void {
   const { survey, box, road, dice, taken } = site;
   const { facts } = survey;
   const spots: Array<{ x: number; y: number; kind: string; scale: number; far: number }> = [];
   const crowns = new Mask(box, 1); // so no two trees stand in each other
   const plant = (x: number, y: number, from: string[], size: [number, number], room = 1.6) => {
-    const { gap } = site.gap(x, y);
     const scale = dice.between(...size);
-    if (gap < FENCE + scale * 1.5 || !site.free(x, y, room) || crowns.near(x, y, 1.6)) return false;
+    if (!site.free(x, y, room) || crowns.near(x, y, 1.6)) return false;
+    const { gap } = site.gap(x, y);
+    if (gap < FENCE + scale * 1.5) return false;
     if (survey.seaward(x, y) > -3) return false;
     crowns.disc(x, y, 1.6);
     spots.push({ x, y, kind: dice.pick(from), scale, far: gap });
     return true;
   };
+
+  for (const [x, y] of islands) {
+    crowns.disc(x, y, 1.6);
+    spots.push({ x, y, kind: dice.pick(kinds.street), scale: dice.between(0.6, 0.8), far: site.gap(x, y).gap });
+  }
 
   const needles = [kinds.wild.find((k) => k.endsWith("fir")) ?? "pine"];
   for (const { tags, at } of facts.dots) if (tags.natural === "tree") plant(...at, tags.leaf_type === "needleleaved" ? needles : kinds.wild, [0.8, 1.2], 0.8);
@@ -144,6 +145,7 @@ function trees(site: Site, kinds: Growing, buildings: Building[], put: Put): voi
   const open = () => kinds.thick === 1 || dice.roll() < kinds.thick; // a dry place is mostly gaps
   every(15, (x, y) => parks.at(x, y), (x, y) => plant(x, y, kinds.wild, [0.8, 1.3]));
   every(13, (x, y) => homes.at(x, y) && !parks.at(x, y) && open(), (x, y) => plant(x, y, kinds.wild, [0.5, 0.95]));
+  every(9, (x, y) => gardens.at(x, y) && open(), (x, y) => plant(x, y, kinds.wild, [0.6, 1], 1.8));
   every(24, (x, y) => !homes.at(x, y) && !parks.at(x, y) && !woods.at(x, y) && open() && (!bare.at(x, y) || dice.roll() < 0.12), (x, y) => plant(x, y, kinds.wild, [0.6, 1.15]));
 
   spots.sort((a, b) => a.far - b.far);

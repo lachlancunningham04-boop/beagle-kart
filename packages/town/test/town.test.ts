@@ -4,6 +4,8 @@ import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace } from "@beagle/ka
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
 import { GROWS, environmentOf, geo, planTown, survey, type Facts, type Grid, type Survey } from "../src/index";
+import { cornersOf } from "../src/buildings";
+import { Mask } from "../src/mask";
 
 /** What the internet said about a real town, saved so the tests don't have to ask it again. */
 function saved(town: string): Facts {
@@ -84,6 +86,45 @@ describe.each(Object.keys(towns))("%s", (name) => {
     for (const [kind, spots] of Object.entries(file.things)) {
       if (/^(tuft|flowers|yacht|cruiser|sailboat)$/.test(kind)) continue;
       for (const [x, y] of spots) expect(clear(x, y), kind).toBeGreaterThan(0.8);
+    }
+  });
+});
+
+describe("placement rules", () => {
+  const town = towns["temora"]!; // a country town with a big main street
+  const lap = town.laps[0]!;
+  const file = planTown(town, lap);
+  const near = (x: number, y: number) => Math.abs(lap.road.locate(x, y).lateral) < 110;
+
+  test.each(Object.keys(towns))("every shop in %s has a front", (name) => {
+    const { buildings } = planTown(towns[name]!, towns[name]!.laps[0]!);
+    const shops = buildings.filter((b) => b.kind === "shop" || b.kind === "pub");
+    expect(shops.length).toBeGreaterThan(30);
+    expect(shops.filter((b) => !b.fronts.length)).toEqual([]);
+  });
+
+  test("a block of shops isn't one big slab", () => {
+    const [cover, paint] = [new Mask(file.box, 2), new Mask(file.box, 2)];
+    for (const a of town.facts.areas) if (/^land_use:(retail|commercial)$/.test(a.kind)) cover.fill(a.rings);
+    for (const s of [...file.cover, ...file.ground]) if (s.paint === "slab") "fill" in s ? paint.fill(s.fill) : paint.line(s.line, s.width);
+    let [trade, slab] = [0, 0];
+    cover.on.forEach((v, i) => {
+      if (!v || !near(file.box[0] + ((i % cover.across) + 0.5) * 2, file.box[1] + (Math.floor(i / cover.across) + 0.5) * 2)) return;
+      trade++;
+      slab += paint.on[i]!;
+    });
+    expect(trade).toBeGreaterThan(5000);
+    expect(slab / trade).toBeLessThan(0.75); // that counts what is under the shops and streets
+  });
+
+  test("cars are parked off the road and out of the buildings", () => {
+    const solid = new Mask(file.box, 1);
+    for (const { turn, parts } of file.buildings) for (const p of parts) solid.fill([cornersOf(p, turn)]);
+    expect(file.things.car!.length).toBeGreaterThan(60);
+    for (const [x, y] of file.things.car!) {
+      expect(solid.at(x, y)).toBe(false);
+      const { s, lateral } = lap.road.locate(x, y);
+      expect(Math.abs(lateral) - lap.road.at(s).width / 2).toBeGreaterThan(3);
     }
   });
 });

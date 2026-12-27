@@ -33,8 +33,8 @@ export class Mask {
     return false;
   }
 
-  /** The first ring is the outside and the rest are holes. */
-  fill(rings: readonly (readonly Point[])[]): this {
+  /** The first ring is the outside and the rest are holes. A `mark` of 0 rubs it out again. */
+  fill(rings: readonly (readonly Point[])[], mark: 0 | 1 = 1): this {
     const { box, cell, across, down, on } = this;
     let [low, high] = [Infinity, -Infinity];
     for (const [, y] of rings[0] ?? []) [low, high] = [Math.min(low, y), Math.max(high, y)];
@@ -55,7 +55,7 @@ export class Mask {
       for (let c = 0; c + 1 < cuts.length; c += 2) {
         const from = Math.max(0, Math.ceil((cuts[c]! - box[0]) / cell - 0.5));
         const to = Math.min(across - 1, Math.floor((cuts[c + 1]! - box[0]) / cell - 0.5));
-        if (to >= from) on.fill(1, j * across + from, j * across + to + 1);
+        if (to >= from) on.fill(mark, j * across + from, j * across + to + 1);
       }
     }
     return this;

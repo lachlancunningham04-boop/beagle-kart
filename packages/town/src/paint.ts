@@ -5,13 +5,17 @@ import { cornersOf } from "./buildings";
 import { area, away, inside, lengthOf, middle, round, simplify } from "./geo";
 import type { Shores } from "./shore";
 import { clip, within, type Site } from "./site";
-import { WIDTHS, paved, surfaceOf } from "./streets";
+import { paved, surfaceOf, widthOf } from "./streets";
 import type { Box, Building, Paint, Point, Stroke, Surface, Way } from "./types";
+import { yards } from "./yards";
+import { Mask } from "./mask";
 
 export interface Painting {
   cover: Stroke[];
   ground: Stroke[];
   bays: Array<[x: number, y: number, turn: number]>; // to park a car in
+  islands: Point[]; // a tree between the cars
+  gardens: Mask; // round the back of the shops
 }
 
 /** What each sort of land is painted, the broadest first. Whatever is left is lawn. */
@@ -25,10 +29,11 @@ const COVER: Array<[RegExp, Paint]> = [
   [/^land_use:(school|park|golf_course|cemetery|grave_yard|recreation_ground|grass|green|garden|playground)$/, "park"],
   [/^land:grass$/, "park"],
   [/^land:(wood|forest)$/, "scrub"],
-  [/^land_use:(retail|commercial|pedestrian)$/, "slab"],
-  [/^land_use:(industrial|railway)$/, "lot"],
+  [/^land_use:pedestrian$/, "slab"],
+  [/^land_use:(industrial|railway)$/, "dry"],
   [/^land:riverbed$/, "sand"],
 ];
+const CARS = 340;
 const PATCH = 8; // metres of our lap at a time
 const PAVED = /paving|concrete|sett|brick|cobble/;
 
@@ -65,21 +70,39 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
 
   const ground: Stroke[] = [];
   const bays: Painting["bays"] = [];
+  const islands: Point[] = [];
   const ways = facts.ways.filter((w) => !/yes|building_passage/.test(w.tags.tunnel ?? "") && w.tags.area !== "yes");
   const streets = ways.filter(paved);
-  const widthOf = (w: Way) => WIDTHS[w.tags.highway!]!;
   const loop: Point[] = [...site.lap.course.centreline, site.lap.course.centreline[0]!].map(([x, y]) => [x, y]);
 
   for (const a of facts.areas) if (/^land_use:(pitch|track)$/.test(a.kind)) fill(ground, "pitch", a.rings, 0.5);
   for (const w of streets) if (w.tags.highway !== "service") line(ground, "kerb", w.line, widthOf(w) + 3.4);
 
-  // Paving outside anything with a shopfront, and right along our own street wherever there are any.
+  const lots = facts.ways.filter((w) => w.tags.amenity === "parking" && !/underground|multi-storey/.test(w.tags.parking ?? "") && w.line.length > 3).map((w) => w.line);
+  const plan = yards(site, buildings, (full) => {
+    for (const lot of lots) full.fill([lot]);
+    for (const w of ways) if (/^(pedestrian|footway|path|cycleway|steps|track|bridleway)$/.test(w.tags.highway ?? "")) full.line(w.line, 4);
+    for (const a of facts.areas) if (/^(water:|land_use:(pitch|track|pedestrian|park|garden|playground)|land:(beach|sand|riverbed))/.test(a.kind)) full.fill(a.rings);
+    for (const w of facts.ways) if (w.tags.highway === "pedestrian" && w.tags.area === "yes") full.fill([w.line]);
+    for (const b of buildings) for (const [part, side, gap] of b.fronts) {
+      const [a, c] = apron(b, part, side, gap > 16 ? 5 : gap + 0.6);
+      full.fill([[...a, ...c]]);
+    }
+  });
+  lots.push(...plan.lots.map((lot) => [...lot, lot[0]!]));
+
+  // Paving outside anything with a shopfront, and right along the street wherever there are any.
+  for (const { line: walk, width } of plan.walks) line(ground, "slab", walk, width);
+  for (const b of buildings) {
+    if (b.kind === "shop" || b.kind === "pub" || b.kind === "house") continue;
+    const [x, y] = b.parts[0]!;
+    if (plan.works.at(x, y) || plan.trade.at(x, y)) for (const p of b.parts) ground.push({ paint: "lot", fill: [cornersOf(p, b.turn, 3).map(dot)] });
+  }
   for (const b of buildings) {
     if (b.kind !== "shop" && b.kind !== "pub") continue;
     for (const p of b.parts) ground.push({ paint: "slab", fill: [cornersOf(p, b.turn, 2.6).map(dot)] });
     for (const [part, side, gap] of b.fronts) {
-      if (gap > 16) continue;
-      const [a, c] = apron(b, part, side, gap + 0.6);
+      const [a, c] = apron(b, part, side, gap > 16 ? 4 : gap + 0.6);
       ground.push({ paint: "slab", fill: [[...a, ...c].map(dot)] });
     }
   }
@@ -102,15 +125,24 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
     ground.push({ paint: b.kind === "garage" || b.seed % 3 ? "lot" : "path", line: [dot(at(p, q)), dot(at(s, r))], width: 2.8 });
   }
 
-  const lots = facts.ways.filter((w) => w.tags.amenity === "parking" && !/underground|multi-storey/.test(w.tags.parking ?? "") && w.line.length > 3);
-  for (const lot of lots) fill(ground, "lot", [lot.line], 0.3);
+  for (const drive of plan.drives) line(ground, "lot", drive, 4.6);
+  for (const lot of lots) fill(ground, "lot", [lot], 0.3);
   for (const w of streets) if (w.tags.highway === "service") line(ground, "lot", w.line, widthOf(w));
   for (const w of streets) if (w.tags.highway !== "service") line(ground, STREET[surfaceOf(w)], w.line, widthOf(w));
-  const free = (x: number, y: number) => !site.solid.near(x, y, 2.2) && site.gap(x, y).gap > 5 && streets.every((w) => away(x, y, w.line) > widthOf(w) / 2 + 2.2);
+  const tar = new Mask(box, 1);
+  for (const w of streets) for (const run of within(w.line, box)) tar.line(run, widthOf(w));
+  const free = (x: number, y: number) => !site.solid.near(x, y, 2.2) && !tar.near(x, y, 2.2) && site.gap(x, y).gap > 5;
   for (const lot of lots) {
-    for (const row of park(lot.line, free)) {
+    for (const row of park(lot, free)) {
       ground.push({ paint: "line", line: row.line.map(dot), width: 5, dash: [0.15, 2.55] });
-      bays.push(...row.bays);
+      for (const [i, bay] of row.bays.entries()) {
+        // Now and then a tree instead of a car.
+        if (row.bays.length < 7 || i % 8 !== 3) bays.push(bay);
+        else {
+          islands.push([bay[0], bay[1]]);
+          ground.push({ paint: "kerb", fill: [cornersOf([bay[0], bay[1], 5, 2.6], bay[2]).map(dot)] }, { paint: "park", fill: [cornersOf([bay[0], bay[1], 4.4, 2], bay[2]).map(dot)] });
+        }
+      }
     }
   }
   for (const w of streets) {
@@ -139,10 +171,12 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores): Pa
   for (const w of streets) for (const run of within(w.line, box)) taken.line(run, widthOf(w) + 1.4);
   taken.line(loop, 0.1);
   for (const [x, y, width] of site.lap.course.centreline) taken.disc(x, y, width / 2 + 2.9);
-  for (const lot of lots) taken.fill([lot.line]);
+  for (const lot of lots) taken.fill([lot]);
   for (const s of ground) if (s.paint === "path" || s.paint === "brick" || s.paint === "sand" || s.paint === "dirt" || s.paint === "lot") "line" in s ? taken.line(s.line, s.width + 0.4) : taken.fill(s.fill);
   for (const a of facts.areas) if (/^land_use:(pitch|track|railway)$/.test(a.kind) || /^water:/.test(a.kind)) taken.fill(a.rings);
-  return { cover, ground, bays: bays.filter(() => dice.roll() < 0.42) };
+  // As many cars as a phone will draw, the ones you'll drive past first.
+  const parked = bays.filter(() => dice.roll() < 0.42).map((bay) => ({ bay, far: site.gap(bay[0], bay[1]).gap }));
+  return { cover, ground, bays: parked.sort((a, b) => a.far - b.far).slice(0, CARS).map((p) => p.bay), islands, gardens: plan.spare };
 }
 
 const dot = ([x, y]: Point | readonly [number, number, ...number[]]): Point => [round(x), round(y)];

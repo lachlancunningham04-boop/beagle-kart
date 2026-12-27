@@ -10,6 +10,7 @@ const SEA = -0.75; // where the game draws the water
 const STEEPEST = 0.14;
 const CELL = 5;
 const FAR_CELL = 40;
+const PATCH = 24; // metres across: squares that share a list of which bits of road are close
 const ROOM = 140; // metres built in detail either side of the lap
 
 /** The block of land one lap is built on, and what is already standing where. */
@@ -25,10 +26,20 @@ export class Site {
   readonly dice: Dice;
   readonly start: number;
   private readonly base: number; // what counts as height 0
+  private readonly pieces: Array<[x: number, y: number, dx: number, dy: number, long: number, s: number]> = [];
+  private readonly close = new Map<number, Site["pieces"]>();
 
   constructor(readonly survey: Survey, readonly lap: Lap) {
     this.road = lap.road;
     this.start = lap.course.gates[0]!;
+    const { centreline } = lap.course;
+    let along = 0;
+    for (const [i, [ax, ay]] of centreline.entries()) {
+      const [bx, by] = centreline[(i + 1) % centreline.length]!;
+      const long = Math.hypot(bx - ax, by - ay);
+      this.pieces.push([ax, ay, bx - ax, by - ay, long, along]);
+      along += long;
+    }
     const xs = lap.course.centreline.map((p) => p[0]);
     const ys = lap.course.centreline.map((p) => p[1]);
     const snap = (v: number, way: 1 | -1) => clamp(way * Math.ceil((way * v + ROOM) / FAR_CELL) * FAR_CELL, -EDGE, EDGE);
@@ -64,8 +75,39 @@ export class Site {
 
   /** Metres from the edge of the road, less than 0 on it, and where along it that is. */
   gap(x: number, y: number): { gap: number; s: number; side: 1 | -1 } {
-    const { s, lateral } = this.road.locate(x, y);
-    return { gap: Math.abs(lateral) - this.road.at(s).width / 2, s, side: lateral < 0 ? -1 : 1 };
+    let [least, s, side]: [number, number, 1 | -1] = [Infinity, 0, 1];
+    for (const [ax, ay, dx, dy, long, along] of this.closeTo(x, y)) {
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / (long * long), 0, 1);
+      const ex = x - ax - dx * t;
+      const ey = y - ay - dy * t;
+      const far = ex * ex + ey * ey;
+      if (far >= least) continue;
+      least = far;
+      s = along + long * t;
+      side = dx * ey - dy * ex >= 0 ? 1 : -1;
+    }
+    s = this.road.wrap(s);
+    return { gap: Math.sqrt(least) - this.road.at(s).width / 2, s, side };
+  }
+
+  /** The only bits of road that could be the nearest one to here. This gets asked a lot. */
+  private closeTo(x: number, y: number): Site["pieces"] {
+    const [i, j] = [Math.floor(x / PATCH), Math.floor(y / PATCH)];
+    const key = i * 100003 + j;
+    let list = this.close.get(key);
+    if (!list) {
+      const [mx, my] = [(i + 0.5) * PATCH, (j + 0.5) * PATCH];
+      const far = new Float64Array(this.pieces.length);
+      let least = Infinity;
+      for (const [k, [ax, ay, dx, dy, long]] of this.pieces.entries()) {
+        const t = clamp(((mx - ax) * dx + (my - ay) * dy) / (long * long), 0, 1);
+        far[k] = Math.sqrt((mx - ax - dx * t) ** 2 + (my - ay - dy * t) ** 2);
+        least = Math.min(least, far[k]!);
+      }
+      list = this.pieces.filter((_, k) => far[k]! <= least + PATCH * 1.42);
+      this.close.set(key, list);
+    }
+    return list;
   }
 
   beside(s: number, side: 1 | -1, gap: number): { x: number; y: number; heading: number } {
