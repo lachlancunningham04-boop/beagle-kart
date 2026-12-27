@@ -14,9 +14,11 @@ import {
   type JoinRequest,
   type KartState,
   type Player,
+  type RaceNotice,
   type RaceState,
   type RoomInfo,
 } from "@beagle/protocol";
+import type { Towns } from "./towns";
 
 const SEND_EVERY = 3; // ticks: 20 times a second
 const MAX_ROOMS = 40;
@@ -61,7 +63,7 @@ const cleanName = (name: unknown): string =>
     .slice(0, NAME_LENGTH) || "Mate";
 
 export class RaceRoom extends Room {
-  private static readonly codes = new Set<string>();
+  private static readonly open = new Map<string, RaceNotice>(); // by code
 
   override maxClients = 8;
   override maxMessagesPerSecond = 240;
@@ -71,16 +73,27 @@ export class RaceRoom extends Room {
   private readonly players = new Map<string, Player>();
   private readonly hands = new Map<string, Hands>();
   private races = 0;
+  private letGo: () => void = () => undefined;
 
-  override onCreate({ course }: { course: CourseFile }): void {
-    if (RaceRoom.codes.size >= MAX_ROOMS) throw new ServerError(503, "Too many races on right now. Try again soon.");
+  /** Which road the race with this code is on. */
+  static find(code: string): RaceNotice | null {
+    return RaceRoom.open.get(code) ?? null;
+  }
+
+  override onCreate({ course: usual, towns, town }: { course: CourseFile; towns: Towns; town?: unknown }): void {
+    if (RaceRoom.open.size >= MAX_ROOMS) throw new ServerError(503, "Too many races on right now. Try again soon.");
+    const key = typeof town === "string" ? town : null;
+    const course = key === null ? usual : towns.get(key)?.course;
+    if (!course) throw new ServerError(409, "The server has lost that town. Try again.");
+    this.road = new Road(course);
+    if (key !== null) towns.hold(key);
     let code: string;
     do {
       code = Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
-    } while (RaceRoom.codes.has(code));
-    RaceRoom.codes.add(code);
+    } while (RaceRoom.open.has(code));
+    RaceRoom.open.set(code, { fingerprint: course.fingerprint, town: key });
     this.roomId = code;
-    this.road = new Road(course);
+    if (key !== null) this.letGo = () => towns.letGo(key);
     void this.setPrivate(true);
 
     this.onMessage("input", (client: Client, input: InputPacket) =>
@@ -134,7 +147,8 @@ export class RaceRoom extends Room {
   }
 
   override onDispose(): void {
-    RaceRoom.codes.delete(this.roomId);
+    RaceRoom.open.delete(this.roomId);
+    this.letGo();
   }
 
   private setReady(id: string, ready: boolean): void {

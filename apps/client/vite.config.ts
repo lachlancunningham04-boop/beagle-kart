@@ -33,6 +33,8 @@ export default defineConfig(({ mode }) => ({
     chunkSizeWarningLimit: 900,
     ...(mode === "single" ? { assetsInlineLimit: () => true, cssCodeSplit: false } : { rollupOptions: { input: ["index.html", "maker.html"] } }),
   },
+  // While developing, the race server is on its own port.
+  server: { proxy: { "/towns": "http://127.0.0.1:2567", "/races": "http://127.0.0.1:2567" } },
   worker: { format: "es" },
   plugins: mode === "single" ? [oneFile()] : [],
 }));

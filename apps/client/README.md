@@ -27,6 +27,7 @@ npm run serve                      # with the race server, for "Race a mate"
 - `src/race/solo.ts` runs `packages/kart` on its own. `src/race/live.ts` is a race on the
   server: it predicts every kart, then eases towards what the server says.
 - `src/mates.ts`: the room screen: code, link, square code, names, ready.
+- `src/race/towns.ts`: hands a built town to the race server, and fetches the one a mate is racing in.
 - `src/scene/`: Nelson Bay (`bay.ts` says what stands where, `town.ts` has the pieces), kart,
   ears, scent trail, smoke and camera.
 

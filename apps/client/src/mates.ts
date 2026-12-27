@@ -1,6 +1,8 @@
-import { CODE_LENGTH, CODE_LETTERS, type Player, type RaceState, type RoomInfo } from "@beagle/protocol";
+import { CODE_LENGTH, CODE_LETTERS, type CourseFile, type Player, type RaceState, type RoomInfo } from "@beagle/protocol";
+import type { TownFile } from "@beagle/town";
 import qrcode from "qrcode-generator";
 import { Link, type Ears as LinkEars } from "./race/link";
+import { findRace, shareTown } from "./race/towns";
 import { liveryOf } from "./scene/livery";
 
 const NAME_KEY = "beagle-kart:name";
@@ -14,6 +16,9 @@ export const invitation = (): string | null => {
   const asked = code(location.hash.slice(1));
   return asked.length === CODE_LENGTH ? asked : null;
 };
+
+/** The address to send. It never says `?town=`, because that town is only on the phone that built it. */
+const linkTo = (asked: string) => new URL(`./#${asked}`, location.href).href;
 
 interface Ears {
   /** Someone came, went, got ready or changed their name. */
@@ -41,7 +46,8 @@ export class Mates {
   private readonly share = find<HTMLButtonElement>("[data-share]");
 
   constructor(
-    private readonly fingerprint: string,
+    private readonly course: CourseFile,
+    private readonly town: TownFile | null, // the one we are in, unless it is Nelson Bay
     private readonly ears: Ears,
   ) {
     try {
@@ -86,14 +92,20 @@ export class Mates {
 
   /** Open a fresh room. */
   async make(): Promise<void> {
-    await this.connect("Setting up your race", (name, ears) => Link.make(name, this.fingerprint, ears));
+    await this.connect("Setting up your race", async (name, ears) =>
+      Link.make(name, this.course.fingerprint, this.town && (await shareTown(this.town)), ears),
+    );
   }
 
   /** Someone sent us a link: show it, and wait for a tap. A refreshed page goes straight back in. */
   async invited(asked: string): Promise<void> {
     this.asked = asked;
     this.render();
-    await this.connect("Finding the race", (_, ears) => Link.resume(asked, ears));
+    await this.connect("Finding the race", async (_, ears) => {
+      const link = await Link.resume(asked, ears);
+      if (!link) await findRace(asked); // says so straight away if it has packed up
+      return link;
+    });
   }
 
   /** The big green button. */
@@ -138,7 +150,14 @@ export class Mates {
     this.link?.leave();
     this.reset();
     this.asked = asked;
-    await this.connect("Joining", (name, ears) => Link.join(asked, name, this.fingerprint, ears));
+    await this.connect("Joining", async (name, ears) => {
+      const { fingerprint } = await findRace(asked);
+      if (fingerprint === this.course.fingerprint) return Link.join(asked, name, fingerprint, ears);
+      // It is in another town, so start the page again there.
+      history.replaceState(null, "", linkTo(asked));
+      location.reload();
+      return new Promise<null>(() => undefined);
+    });
   }
 
   private reset(): void {
@@ -202,14 +221,14 @@ export class Mates {
   }
 
   private async sendLink(): Promise<void> {
-    const url = location.href;
+    const url = linkTo(this.info!.code);
     const done = (text: string) => {
       this.share.textContent = text;
       setTimeout(() => (this.share.textContent = "Send the link"), 2000);
     };
     try {
       if (navigator.share && matchMedia("(pointer: coarse)").matches) {
-        await navigator.share({ title: "Beagle Kart", text: "Race you round the bend.", url });
+        await navigator.share({ title: "Beagle Kart", text: `Race you round ${this.course.name}.`, url });
       } else {
         await navigator.clipboard.writeText(url);
         done("Copied");
@@ -228,7 +247,7 @@ export class Mates {
     qr.hidden = !info;
     if (info && qr.dataset.for !== info.code) {
       const square = qrcode(0, "M");
-      square.addData(location.href);
+      square.addData(linkTo(info.code));
       square.make();
       qr.innerHTML = square.createSvgTag({ scalable: true, margin: 2 });
       qr.dataset.for = info.code;
@@ -267,7 +286,7 @@ export class Mates {
       word ??
       (!info
         ? this.asked
-          ? "Your mate wants to race you."
+          ? `Your mate wants to race you round ${this.course.name}.`
           : ""
         : this.racing
           ? "They're racing now. You're in the next one."

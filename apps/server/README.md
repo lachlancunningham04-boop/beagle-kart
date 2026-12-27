@@ -20,5 +20,17 @@ browser. `BK_PORT` (2567) and `BK_HOST` (127.0.0.1) change where it listens.
 - If a phone goes quiet for half a second the dog drives. The seat is held for 60 seconds,
   and reopening or refreshing the page takes the kart back.
 - At most 40 rooms at once.
+
+## Racing in a built town
+
+- The phone that built the town sends it to `POST /towns` and gets a key. The room is made with
+  that key and races on that file's road.
+- A mate with only the code asks `GET /races/<code>` which town it is, then gets the file from
+  `GET /towns/<key>`. The fingerprint check on joining still has the last word.
+- `src/towns.ts` checks every file before keeping it, because anybody can send one. Towns are
+  only in memory, 60 at most, and one being raced on is never dropped.
+
+## Testing
+
 - A room can add 50, 100, 150 or 200 ms of delay for testing: triple-tap the clock (or press
   P), then tap the panel (or press L).

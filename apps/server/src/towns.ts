@@ -1,0 +1,135 @@
+// Towns built on somebody's phone, held here so their mates can race on exactly the same one.
+// They only live in memory: a town goes when nobody is racing on it and newer ones need the room.
+
+import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { gunzip } from "node:zlib";
+import { courseFingerprint, type CourseFile } from "@beagle/protocol";
+
+/** Real towns come to about 170 KB zipped and 600 KB not. */
+export const BIGGEST = 500_000;
+const UNZIPPED = 2_500_000;
+const MOST = 60; // more than there can be rooms
+const PER_MINUTE = 40;
+const FURTHEST = 5000; // metres from the middle of town
+
+export class BadTown extends Error {}
+export class TooBusy extends Error {}
+
+interface Town {
+  course: CourseFile;
+  zipped: Buffer;
+  races: number; // rooms on it right now
+}
+
+const unzip = promisify(gunzip);
+
+export class Towns {
+  private readonly kept = new Map<string, Town>(); // longest unused first
+  private recent: number[] = [];
+
+  /** Checks a town and keeps it. Gives back its key, the same one every time for the same town. */
+  async take(zipped: Buffer): Promise<string> {
+    const now = Date.now();
+    this.recent = this.recent.filter((t) => now - t < 60_000);
+    if (this.recent.length >= PER_MINUTE) throw new TooBusy();
+    this.recent.push(now);
+
+    let text: Buffer;
+    let file: unknown;
+    try {
+      text = await unzip(zipped, { maxOutputLength: UNZIPPED });
+      file = JSON.parse(text.toString("utf8"));
+    } catch {
+      throw new BadTown("not a town file");
+    }
+    const course = checkTown(file);
+    const key = createHash("sha256").update(text).digest("hex").slice(0, 32);
+    if (!this.get(key)) this.kept.set(key, { course, zipped, races: 0 });
+    for (const [old, { races }] of this.kept) {
+      if (this.kept.size <= MOST) break;
+      if (!races && old !== key) this.kept.delete(old);
+    }
+    return key;
+  }
+
+  get(key: string): Town | null {
+    const town = this.kept.get(key);
+    if (!town) return null;
+    this.kept.delete(key);
+    this.kept.set(key, town); // to the back of the queue for clearing out
+    return town;
+  }
+
+  /** A room is racing on it, so it stays until `letGo`. */
+  hold(key: string): void {
+    const town = this.kept.get(key);
+    if (town) town.races++;
+  }
+
+  letGo(key: string): void {
+    const town = this.kept.get(key);
+    if (town) town.races--;
+  }
+}
+
+/**
+ * Makes sure a file from a phone can't trip up the race, or the phones of whoever joins.
+ * It checks the road closely, because the race runs on it, and the rest for its shape and size.
+ * Gives back only the parts of the course a race needs, so nothing extra stays in memory.
+ */
+export function checkTown(file: unknown): CourseFile {
+  const need = (ok: boolean, what: string) => {
+    if (!ok) throw new BadTown(what);
+  };
+  const thing = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const list = (v: unknown, least: number, most: number): v is unknown[] => Array.isArray(v) && v.length >= least && v.length <= most;
+  const number = (v: unknown, least: number, most: number): v is number => typeof v === "number" && v >= least && v <= most;
+  const place = (v: unknown, size: number): v is number[] =>
+    list(v, size, size) && number(v[0], -FURTHEST, FURTHEST) && number(v[1], -FURTHEST, FURTHEST);
+
+  if (!thing(file) || file.version !== 1 || !thing(file.course)) throw new BadTown("not a town file");
+  const course = file.course as unknown as CourseFile;
+  need(typeof course.id === "string" && /^[\w-]{1,80}$/.test(course.id), "its id");
+  need(typeof course.name === "string" && course.name.length > 0 && course.name.length <= 60, "its name");
+  need(course.closed === true && Number.isInteger(course.laps) && number(course.laps, 1, 9), "its laps");
+
+  const line = course.centreline;
+  need(list(line, 50, 2500) && line.every((p) => place(p, 3) && number(p[2], 6, 30)), "its road");
+  let long = 0;
+  line.forEach(([x, y], i) => {
+    const [nx, ny] = line[(i + 1) % line.length]!;
+    const gap = Math.hypot(nx - x, ny - y);
+    need(gap > 0.5 && gap < 4, "a gap in its road");
+    long += gap;
+  });
+  need(list(course.barriers, 0, 8) && course.barriers.every((b) => list(b, 2, 3000) && b.every((p) => place(p, 2))), "its fences");
+  const { gates } = course;
+  need(list(gates, 2, 12) && gates.every((s, i) => number(s, i ? gates[i - 1]! + 10 : 0, long)), "its gates");
+  need(
+    list(course.scentLines, 0, 12) &&
+      course.scentLines.every((l) => thing(l) && number(l.width, 1, 10) && list(l.path, 2, 200) && l.path.every((p) => place(p, 2))),
+    "its scent lines",
+  );
+  need(list(course.grid, 8, 8) && course.grid.every((p) => place(p, 3) && number(p[2], -10, 10)), "its grid");
+  need(courseFingerprint(course) === course.fingerprint, "its fingerprint");
+
+  need(list(file.box, 4, 4) && file.box.every((v) => number(v, -FURTHEST, FURTHEST)), "its edges");
+  for (const part of ["road", "cover", "ground", "buildings", "piers", "rocks", "hills", "poles", "crowds", "gates", "bunting", "names", "credits"]) {
+    need(list(file[part], 0, 20_000), `its ${part}`);
+  }
+  need(thing(file.things) && Object.values(file.things).every((spots) => list(spots, 0, 5000)), "its things");
+  const { id, name, fingerprint, closed, laps, centreline, barriers, scentLines, grid } = course;
+  return {
+    id,
+    name,
+    fingerprint,
+    closed,
+    laps,
+    centreline,
+    barriers,
+    gates,
+    scentLines: scentLines.map(({ path, width }) => ({ path, width })),
+    grid,
+  };
+}

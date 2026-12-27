@@ -13,6 +13,7 @@ import { canRaceMates } from "./race/link";
 import { LiveRace } from "./race/live";
 import { SoloRace } from "./race/solo";
 import type { RaceSource } from "./race/source";
+import { fetchTown, findRace } from "./race/towns";
 import { lookOf } from "./scene/looks";
 import { buildBay, sunlight, type Scenery } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
@@ -25,7 +26,7 @@ import { ScentTrail } from "./scene/scent";
 import { take } from "./shelf";
 import { Sound } from "./sound";
 
-const made = await builtTown();
+const made = await whichTown();
 const course = made?.course ?? nelsonBay;
 const BEST_KEY = `beagle-kart:best:${course.fingerprint}`;
 
@@ -36,7 +37,7 @@ const input = new Input(hud.pad);
 const sound = new Sound();
 const menu = new Menu(hud.title, () => sound.blip(false));
 let cover = menu.cover();
-const mates = new Mates(course.fingerprint, {
+const mates = new Mates(course, made, {
   crew: gather,
   state: heard,
   signal: (ok) => hud.tell(ok ? "" : "Signal dropped. Your dog's driving."),
@@ -427,11 +428,24 @@ function listen(): void {
     else document.querySelector<HTMLElement>(".deck:not([hidden]) [data-first]")!.click();
   });
   addEventListener("resize", resize);
+  addEventListener("hashchange", () => invitation() && location.reload()); // someone pasted a mate's link over ours
   document.addEventListener("visibilitychange", () => document.hidden && sound.rest());
 }
 
+/** The town to load, or null for Nelson Bay: the one our mates are racing in, or else the one in `?town=`. */
+async function whichTown(): Promise<TownFile | null> {
+  const asked = canRaceMates ? invitation() : null;
+  if (!asked) return builtHere();
+  try {
+    const { town } = await findRace(asked);
+    return town === null ? null : await fetchTown(town);
+  } catch {
+    return builtHere(); // the lobby says what went wrong
+  }
+}
+
 /** The town in `?town=`, if it was built on this device. A lone page only has Nelson Bay. */
-async function builtTown(): Promise<TownFile | null> {
+async function builtHere(): Promise<TownFile | null> {
   const id = new URLSearchParams(location.search).get("town");
   if (!id || import.meta.env.MODE === "single") return null;
   const file = await take(id).catch(() => null);
@@ -479,8 +493,7 @@ function describe(): void {
 
 async function open(): Promise<void> {
   describe();
-  const online = canRaceMates && !made; // the server only knows Nelson Bay so far
-  document.querySelector<HTMLElement>("[data-mates]")!.hidden = !online;
+  document.querySelector<HTMLElement>("[data-mates]")!.hidden = !canRaceMates;
   document.querySelector<HTMLElement>("[data-maker]")!.hidden = import.meta.env.MODE === "single";
   gather();
   scenery = await scene3d();
@@ -492,7 +505,7 @@ async function open(): Promise<void> {
   if (new URLSearchParams(location.search).has("perf")) hud.perf.hidden = false;
   last = performance.now();
   renderer.setAnimationLoop(frame);
-  const asked = online ? invitation() : null;
+  const asked = canRaceMates ? invitation() : null;
   if (!asked) return;
   toTitle("[data-lobby]");
   void mates.invited(asked);

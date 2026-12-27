@@ -52,8 +52,9 @@ export class Link {
     this.keepSeat();
   }
 
-  static async make(name: string, fingerprint: string, ears: Ears): Promise<Link> {
-    return new Link(await client().create(ROOM, request(name, fingerprint, false)), ears);
+  /** `town` is the key of a built one, or null for Nelson Bay. */
+  static async make(name: string, fingerprint: string, town: string | null, ears: Ears): Promise<Link> {
+    return new Link(await client().create(ROOM, { ...request(name, fingerprint, false), ...(town && { town }) }), ears);
   }
 
   static async join(code: string, name: string, fingerprint: string, ears: Ears): Promise<Link> {

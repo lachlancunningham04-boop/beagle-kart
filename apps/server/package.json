@@ -17,6 +17,7 @@
     "tsx": "^4.23.16"
   },
   "devDependencies": {
+    "@beagle/town": "*",
     "@colyseus/sdk": "^0.18.10",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
