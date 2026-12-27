@@ -7,14 +7,14 @@ import { place, type Point, type Surroundings } from "../courses";
 import { blimp, crowd, gulls } from "./alive";
 import { ground } from "./ground";
 import { Batch, PAINT, besideRoad, seeded, toWorld } from "./kit";
-import { Land, away } from "./land";
+import { Land, TOWN, away } from "./land";
 import type { Models } from "./models";
 import { planted, type Spot } from "./planted";
 import { rise } from "./relief";
 import { SEA_LEVEL, buildSea } from "./sea";
 import { CHIPS, signs, wires, type Sign } from "./signs";
 import { sky } from "./sky";
-import { painted, type Skin } from "./skins";
+import { painted, painting, type Skin } from "./skins";
 import { banner, bunting, fences, gateway, halfWidth, roadPaint, tarmac } from "./street";
 import * as town from "./town";
 
@@ -23,12 +23,12 @@ export interface Scenery {
   update(time: number, eye: THREE.Vector3): void;
 }
 
-const SMALL_THINGS = 150; // metres away that chairs, flowers and bushes stop being drawn
-const BUILDINGS = 320; // the same for a block of town, which has other blocks in front of it by then
-const BOATS = 290; // and for the marina, seen from its middle
+export const SMALL_THINGS = 150; // metres away that chairs, flowers and bushes stop being drawn
+export const BUILDINGS = 320; // the same for a block of town, which has other blocks in front of it by then
+export const BOATS = 290; // and for the marina, seen from its middle
 
-const TOYS = [PAINT.red, PAINT.blue, PAINT.mustard, PAINT.pink, PAINT.teal, PAINT.orange];
-const CARS = [PAINT.red, "#6fc3ff", PAINT.mustard, PAINT.white, PAINT.teal, "#ff9cb0"];
+export const TOYS = [PAINT.red, PAINT.blue, PAINT.mustard, PAINT.pink, PAINT.teal, PAINT.orange];
+export const CARS = [PAINT.red, "#6fc3ff", PAINT.mustard, PAINT.white, PAINT.teal, "#ff9cb0"];
 
 const VAN = 118; // where the chip van parks, metres round the lap
 
@@ -40,10 +40,10 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
   const startLine = road.course.gates[0]!;
   const corner = around.corners;
   /** Where the left hand fence has the water behind it. */
-  const bay = (s: number) => road.wrap(s - 1196) < road.wrap(232 - 1196);
+  const bay = (s: number, side: Side) => side > 0 && road.wrap(s - 1196) < road.wrap(232 - 1196);
 
   const sea = buildSea(land);
-  root.add(sky(), ground(land), sea.root, roadPaint(road, startLine));
+  root.add(sky(), ground(place, painting(models.picture, TOWN)), sea.root, roadPaint(road, startLine));
   root.add(...tarmac(road, Object.values(corner), bay));
 
   const big = new Batch(11);
@@ -392,7 +392,7 @@ function marina(land: Land): THREE.Group {
   return group;
 }
 
-function instanced(geo: THREE.BufferGeometry, frames: THREE.Matrix4[]): THREE.InstancedMesh {
+export function instanced(geo: THREE.BufferGeometry, frames: THREE.Matrix4[]): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geo, painted(), frames.length);
   frames.forEach((frame, i) => mesh.setMatrixAt(i, frame));
   mesh.computeBoundingSphere();

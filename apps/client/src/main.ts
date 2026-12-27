@@ -1,5 +1,6 @@
 import { DT, Road, STEP_HZ, dogDrives, lineUp, placings, wrapAngle, type Controls } from "@beagle/kart";
 import type { KartState, RaceState } from "@beagle/protocol";
+import type { TownFile } from "@beagle/town";
 import * as THREE from "three";
 import "./style.css";
 import { Input } from "./controls";
@@ -12,20 +13,23 @@ import { canRaceMates } from "./race/link";
 import { LiveRace } from "./race/live";
 import { SoloRace } from "./race/solo";
 import type { RaceSource } from "./race/source";
-import { buildBay, sunlight } from "./scene/bay";
+import { buildBay, sunlight, type Scenery } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
 import { Field, type Driver } from "./scene/field";
 import { PAINT, toWorld } from "./scene/kit";
-import { loadModels } from "./scene/models";
+import { loadKit, loadModels } from "./scene/models";
 import { Puffs } from "./scene/puffs";
-import { under } from "./scene/relief";
+import { layOut, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
+import { take } from "./shelf";
 import { Sound } from "./sound";
 
-const course = nelsonBay;
+const made = await builtTown();
+const course = made?.course ?? nelsonBay;
 const BEST_KEY = `beagle-kart:best:${course.fingerprint}`;
 
 const road = new Road(course);
+if (made) layOut(road, made);
 const hud = new Hud();
 const input = new Input(hud.pad);
 const sound = new Sound();
@@ -327,7 +331,7 @@ function pace(dt: number): void {
 
 let last = 0;
 let clock = 0;
-let scenery: ReturnType<typeof buildBay>;
+let scenery: Scenery;
 
 function frame(now: number): void {
   const elapsed = Math.min(1, (now - last) / 1000);
@@ -424,9 +428,43 @@ function listen(): void {
   document.addEventListener("visibilitychange", () => document.hidden && sound.rest());
 }
 
+/** The town in `?town=`, if it was built on this device. A lone page only has Nelson Bay. */
+async function builtTown(): Promise<TownFile | null> {
+  const id = new URLSearchParams(location.search).get("town");
+  if (!id || import.meta.env.MODE === "single") return null;
+  const file = await take(id).catch(() => null);
+  if (!file) location.replace("./maker.html");
+  return file;
+}
+
+async function scene3d(): Promise<Scenery> {
+  if (!made || import.meta.env.MODE === "single") {
+    const models = loadModels();
+    await lettering();
+    return buildBay(road, surroundings, await models);
+  }
+  const [{ buildTown }, kit] = await Promise.all([import("./scene/anywhere"), loadKit(), lettering()]);
+  return buildTown(road, made, kit);
+}
+
+/** Signs are painted onto textures, so the lettering has to be here first. */
+async function lettering(): Promise<void> {
+  await Promise.race([
+    Promise.all([document.fonts.load("64px 'Titan One'"), document.fonts.load("16px DotGothic16")]),
+    new Promise((done) => setTimeout(done, 2500)),
+  ]).catch(() => undefined);
+}
+
 /** The course card and the race map, both from the course file. */
 function describe(): void {
-  document.querySelector("[data-view]")!.innerHTML = roadMap(road, surroundings.coast[0]);
+  document.querySelector("[data-view]")!.innerHTML = roadMap(road, made ? undefined : surroundings.coast[0]);
+  if (made) {
+    document.querySelector("[data-town]")!.textContent = course.name;
+    const credit = document.querySelector("[data-credit]")!;
+    credit.textContent = made.credits.join(", ");
+    document.querySelector("[data-course]")!.append(credit); // a longer one, so it gets its own line
+    document.body.classList.add("made");
+  }
   document.querySelector("[data-length]")!.textContent = `${course.laps} laps, ${(road.length / 1000).toFixed(1)} km each`;
   hud.drawMap(roadMap(road));
   try {
@@ -439,15 +477,11 @@ function describe(): void {
 
 async function open(): Promise<void> {
   describe();
-  document.querySelector<HTMLElement>("[data-mates]")!.hidden = !canRaceMates;
-  // Signs are painted onto textures, so the lettering has to be here first.
-  const building = loadModels();
-  await Promise.race([
-    Promise.all([document.fonts.load("64px 'Titan One'"), document.fonts.load("16px DotGothic16")]),
-    new Promise((done) => setTimeout(done, 2500)),
-  ]).catch(() => undefined);
+  const online = canRaceMates && !made; // the server only knows Nelson Bay so far
+  document.querySelector<HTMLElement>("[data-mates]")!.hidden = !online;
+  document.querySelector<HTMLElement>("[data-maker]")!.hidden = import.meta.env.MODE === "single";
   gather();
-  scenery = buildBay(road, surroundings, await building);
+  scenery = await scene3d();
   scene.add(scenery.root);
   resize();
   renderer.shadowMap.autoUpdate = false; // the town never moves, so its shadows are drawn once
@@ -456,7 +490,7 @@ async function open(): Promise<void> {
   if (new URLSearchParams(location.search).has("perf")) hud.perf.hidden = false;
   last = performance.now();
   renderer.setAnimationLoop(frame);
-  const asked = canRaceMates ? invitation() : null;
+  const asked = online ? invitation() : null;
   if (!asked) return;
   toTitle("[data-lobby]");
   void mates.invited(asked);

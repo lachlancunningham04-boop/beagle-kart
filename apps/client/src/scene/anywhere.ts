@@ -1,0 +1,271 @@
+// Builds the scenery of any town from its file. Nothing is decided in here: the file says what
+// stands where, and this puts the pieces there.
+
+import * as THREE from "three";
+import type { Road } from "@beagle/kart";
+import { geo, type Spot as Put, type TownFile } from "@beagle/town";
+import { blimp, crowd, gulls } from "./alive";
+import { BOATS, BUILDINGS, CARS, SMALL_THINGS, TOYS, instanced, type Scenery } from "./bay";
+import { putUp } from "./buildings";
+import { picture } from "./canvas";
+import { ground, gridLines } from "./ground";
+import { Batch, PAINT, besideRoad, seeded } from "./kit";
+import type { Models } from "./models";
+import { planted, type Spot } from "./planted";
+import { ground as height, rise } from "./relief";
+import { SEA_LEVEL, buildSea } from "./sea";
+import { signs, wires, type Sign } from "./signs";
+import { sky } from "./sky";
+import { painting } from "./skins";
+import { banner, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
+import * as town from "./town";
+
+const WATERLINE = 21.5; // the sea shader draws its foam at this distance
+const PLANTS = ["gum", "gum2", "fig", "pine", "palm"];
+const PETALS = [PAINT.white, PAINT.pink, PAINT.white, PAINT.red, PAINT.lilac];
+
+/** Lets the page breathe between two long jobs, so its loading screen keeps moving. */
+const breathe = () => new Promise((done) => setTimeout(done));
+
+export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]): Promise<Scenery> {
+  const root = new THREE.Group();
+  const half = halfWidth(road);
+  const start = road.course.gates[0]!;
+  const things = (kind: string): Put[] => file.things[kind] ?? [];
+  const bay = waterside(road, file);
+
+  root.add(sky(), ground(file, painting(picture(file, 3), file.box), file.shore !== null));
+  await breathe();
+  const sea = file.shore && buildSea(waters(file.shore, file.box));
+  if (sea) root.add(sea.root);
+  root.add(roadPaint(road, start), ...tarmac(road, bends(road), bay));
+  await breathe();
+
+  const big = new Batch(11);
+  const small = new Batch(13);
+  const names: Sign[] = [];
+  for (const [i, building] of file.buildings.entries()) {
+    const { geo: shape, signs: hung, pots } = putUp(building, height);
+    if (shape) big.give(shape);
+    for (const { row, x, y, up, facing, width } of hung) {
+      names.push({ row, frame: new THREE.Matrix4().makeRotationY(facing + Math.PI / 2).setPosition(x, up, -y), size: [width, 1], up: 0, out: 0.2 });
+    }
+    for (const { x, y, up, big: r } of pots) {
+      small.add(new THREE.CylinderGeometry(r * 0.75, r * 0.55, r * 1.1, 8), PAINT.terracotta, { at: [x, up + r * 0.5, -y] });
+      small.add(new THREE.IcosahedronGeometry(r, 1), PAINT.grassDark, { at: [x, up + r * 1.7, -y], skin: "leaf" });
+    }
+    if (i % 120 === 119) await breathe();
+  }
+  fences(big, road, bay);
+  for (const [s, paint] of file.gates) gateway(big, road, s, paint);
+  for (const [x, y, turn] of things("van")) {
+    const frame = new THREE.Matrix4().makeRotationY(turn).setPosition(x, height(x, y), -y);
+    big.within(frame, () => {
+      town.chipVan(big);
+      big.within({ at: [-6.5, 0, -0.6], turn: [0, 0.5, 0] }, () => town.picnicTable(big));
+      big.within({ at: [7, 0, -1], turn: [0, -0.4, 0] }, () => town.picnicTable(big));
+    });
+    names.push({ row: file.names.length, frame, size: [2.7, 0.55], up: 1.3, out: 1.28 });
+  }
+  await breathe();
+  litter(small, things);
+  await breathe();
+  const blocks = big.blocks(75);
+  const clutter = small.blocks(50);
+  root.add(blocks, clutter);
+  if (names.length) root.add(signs(names, file.names));
+  await breathe();
+
+  const growing = planted({ kit }, [...PLANTS.flatMap((kind) => things(kind).map((put) => tree(kind, put))), ...things("car").map(parked)]);
+  const harbour = marina(file, things);
+  root.add(growing.root, harbour, horizon(file, things));
+  if (file.poles.length) root.add(wires(road, file.poles));
+  for (const s of file.bunting) root.add(bunting(road, s));
+  root.add(banner(road, start + 1, file.course.name.toUpperCase()));
+
+  const dogs = crowd(
+    file.crowds.map(([middle, side, count]) =>
+      Array.from({ length: count }, (_, i) => {
+        const s = middle + (i - (count - 1) / 2) * (2.1 + (i % 2) * 0.35);
+        return besideRoad(road, s, side * (half(s) + 2.1 + (i % 3) * 0.12)).scale(new THREE.Vector3(1.15, 1.15, 1.15));
+      }),
+    ),
+  );
+  root.add(dogs.root);
+  // Birds and the big bone keep above the hills, whatever height the town is at.
+  const flying = [0.08, 0.55].map((part) => {
+    const s = start + road.length * part;
+    const p = road.beside(s, half(s) + 26);
+    const flock = gulls(p.x, p.y);
+    flock.mesh.position.y += rise(s);
+    return flock;
+  });
+  const over = road.beside(start + 90, half(start + 90) + 40);
+  const bone = blimp(over.x, over.y);
+  const lifted = new THREE.Group().add(bone.mesh, ...flying.map((f) => f.mesh));
+  lifted.position.y = Math.max(0, rise(start + 90) - 4);
+  root.add(lifted);
+
+  const boats = [...things("yacht"), ...things("cruiser")];
+  const pieces = [
+    ...(clutter.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: SMALL_THINGS })),
+    ...(blocks.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
+  ];
+  for (const { mesh } of pieces) mesh.geometry.computeBoundingSphere();
+  let drawn = false; // everything shows in the first frame, which is when shadows are drawn
+  return {
+    root,
+    update(time, eye) {
+      sea?.update(time);
+      dogs.update(time, eye);
+      for (const flock of flying) flock.update(time);
+      bone.update(time);
+      for (const { mesh, far } of pieces) {
+        const { center, radius } = mesh.geometry.boundingSphere!;
+        mesh.visible = !drawn || center.distanceTo(eye) < far + radius / 2;
+      }
+      growing.update(eye, !drawn);
+      harbour.visible = !drawn || boats.length === 0 || boats.some(([x, y]) => Math.hypot(eye.x - x, eye.z + y) < BOATS * 0.7);
+      drawn = true;
+    },
+  };
+}
+
+/** Where there is water close behind the fence, with short gaps filled in. */
+function waterside(road: Road, { shore }: TownFile): Bay {
+  if (!shore) return () => false;
+  const step = 4;
+  const count = Math.ceil(road.length / step);
+  const wet = ([1, -1] as const).map((side) => {
+    const close = Array.from({ length: count }, (_, i) =>
+      [4, 12, 20].some((out) => {
+        const p = road.beside(i * step, side * (road.at(i * step).width / 2 + out));
+        return (geo.readGrid(shore.near, p.x, p.y) ?? -99) > -1;
+      }),
+    );
+    return close.map((_, i) => {
+      let votes = 0;
+      for (let d = -5; d <= 5; d++) votes += Number(close[(i + d + count) % count]);
+      return votes > 5;
+    });
+  });
+  return (s, side) => wet[side > 0 ? 0 : 1]![Math.floor(road.wrap(s) / step) % count]!;
+}
+
+function waters({ near, far }: NonNullable<TownFile["shore"]>, [west, south, east, north]: TownFile["box"]) {
+  const edge = 1080;
+  return {
+    seaward: (x: number, y: number) => (geo.readGrid(near, x, y) ?? geo.readGrid(far, x, y) ?? 400) + WATERLINE,
+    xs: gridLines(-edge, west, east, edge, 9, 40),
+    ys: gridLines(-edge, south, north, edge, 9, 40),
+    glints: [west, south, east, north] as const,
+  };
+}
+
+/** The middles of the tight corners, which get striped kerbs. */
+function bends(road: Road): number[] {
+  const step = 4;
+  const turns = Array.from({ length: Math.floor(road.length / step) }, (_, i) => {
+    const d = road.at(i * step + 11).heading - road.at(i * step - 11).heading;
+    return { s: i * step, turn: Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) };
+  });
+  const out: number[] = [];
+  for (const { s, turn } of turns.sort((a, b) => b.turn - a.turn)) {
+    if (turn < 0.6) break;
+    if (out.every((c) => Math.abs(road.between(c, s)) > 30)) out.push(s);
+  }
+  return out;
+}
+
+const standing = ([x, y, turn, scale]: Put, up = height(x, y)) =>
+  new THREE.Matrix4().makeRotationY(turn).scale(new THREE.Vector3(scale, scale, scale)).setPosition(x, up, -y);
+
+const tree = (kind: string, put: Put): Spot => ({ kind, frame: standing(put), tint: new THREE.Color(put[4], put[4], put[4] * 0.94) });
+const parked = (put: Put): Spot => ({ kind: "car", frame: standing(put), tint: new THREE.Color(CARS[put[4] % CARS.length]!) });
+
+/** Everything small enough to disappear a street away. */
+function litter(small: Batch, things: (kind: string) => Put[]): void {
+  const random = seeded(2026);
+  const toy = (tint: number) => TOYS[tint % TOYS.length]!;
+  const put = (kind: string, build: (put: Put, i: number) => void) => things(kind).forEach((each, i) => small.within(standing(each), () => build(each, i)));
+  put("umbrella", ([, , , , tint], i) => town.umbrella(small, toy(tint), i % 3 === 1 ? PAINT.lemon : PAINT.white));
+  put("chair", ([, , , , tint]) => town.deckChair(small, toy(tint)));
+  put("towel", ([, , , , tint]) => town.towel(small, toy(tint)));
+  put("ball", () => town.beachBall(small));
+  put("board", ([, , , , tint]) => town.surfboard(small, toy(tint), toy(tint + 3)));
+  put("table", () => town.picnicTable(small));
+  put("bush", () => town.bush(small, 1));
+  put("tuft", () => town.tuft(small, 1));
+  put("flowers", ([, , , , tint]) => town.flowers(small, PETALS[tint % PETALS.length]!, random));
+}
+
+/** Boats at their moorings, the piers they are tied to and the rocks along the water. */
+function marina({ piers, rocks }: TownFile, things: (kind: string) => Put[]): THREE.Group {
+  const group = new THREE.Group();
+  const random = seeded(77);
+  for (const [kind, boat] of [["yacht", town.mooredYacht], ["cruiser", town.cruiser]] as const) {
+    if (!things(kind).length) continue;
+    const batch = new Batch(23);
+    boat(batch);
+    group.add(
+      instanced(
+        batch.geometry(),
+        things(kind).map(([x, y, turn, scale]) =>
+          new THREE.Matrix4()
+            .makeRotationY(turn)
+            .scale(new THREE.Vector3(scale, Math.min(scale, 1.5), Math.min(scale, 1.4)))
+            .setPosition(x, SEA_LEVEL, -y),
+        ),
+      ),
+    );
+  }
+  if (piers.length) {
+    const decks = new Batch(19);
+    for (const line of piers) {
+      for (let k = 1; k < line.length; k++) {
+        const [[ax, ay], [bx, by]] = [line[k - 1]!, line[k]!];
+        const length = Math.hypot(bx - ax, by - ay);
+        const walkway = length > 20;
+        decks.box(length, 0.35, walkway ? 2.4 : 1.1, walkway ? PAINT.timber : PAINT.cream, {
+          at: [(ax + bx) / 2, SEA_LEVEL + 0.45, -(ay + by) / 2],
+          turn: [0, Math.atan2(by - ay, bx - ax), 0],
+          skin: "plank",
+        });
+      }
+    }
+    group.add(decks.mesh(false));
+  }
+  const stones = rocks.flatMap((line) =>
+    [...geo.walk(line, 1.9)].map(([x, y]) => {
+      const size = 0.8 + random() * 1.1;
+      return new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(random() * 6, random() * 6, 0))
+        .scale(new THREE.Vector3(size, size * 0.8, size * 1.2))
+        .setPosition(x + random() - 0.5, -0.25 - random() * 0.5, -y + random() - 0.5);
+    }),
+  );
+  if (stones.length) {
+    const stone = new Batch(29);
+    stone.add(new THREE.IcosahedronGeometry(1, 0), "#cbbfae", { skin: "rock" });
+    group.add(instanced(stone.geometry(), stones));
+  }
+  return group;
+}
+
+/** Hills in the haze and boats out sailing. */
+function horizon({ hills }: TownFile, things: (kind: string) => Put[]): THREE.Group {
+  const group = new THREE.Group();
+  const batch = new Batch(5);
+  for (const [x, y, size, high] of hills) {
+    const mound = (across: number, up: number, paint: string, skin: "rock" | "meadow") =>
+      batch.add(new THREE.IcosahedronGeometry(1, 3), paint, { at: [x, SEA_LEVEL - 1, -y], scale: [size * across, up, size * across * 0.7], skin });
+    mound(1, high * 0.72, "#f2cfa0", "rock");
+    mound(0.94, high, high > 50 ? "#58c777" : PAINT.grass, "meadow");
+  }
+  for (const [x, y, turn, scale, tint] of things("sailboat")) {
+    const hull = TOYS[tint % TOYS.length]!;
+    batch.within({ at: [x, SEA_LEVEL, -y], turn: [0, turn, 0], scale }, () => town.sailboat(batch, hull, hull));
+  }
+  if (hills.length || things("sailboat").length) group.add(batch.mesh(false));
+  return group;
+}

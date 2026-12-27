@@ -1,7 +1,5 @@
 import * as THREE from "three";
-import { place, type Grid } from "../courses";
-import type { Land } from "./land";
-import { painting } from "./skins";
+import type { Grid } from "../courses";
 
 /** Grid lines that are close together in the middle and spread out towards the haze. */
 export function gridLines(from: number, near: number, far: number, to: number, fine: number, coarse: number): number[] {
@@ -28,10 +26,8 @@ export function gridIndex(across: number, up: number, keep: (corners: number[]) 
 const PIECE = 20; // squares along each side of one mesh, so the camera can skip what is behind it
 
 /** The real lie of the land: a fine grid round the course, a coarse one out to the hills. */
-export function ground(land: Land): THREE.Group {
+export function ground({ near, far }: { near: Grid; far: Grid }, material: THREE.Material, sea = true): THREE.Group {
   const root = new THREE.Group();
-  const material = painting(land.picture);
-  const { near, far } = place;
   const right = near.x + (near.across - 1) * near.cell;
   const top = near.y + (near.up.length / near.across - 1) * near.cell;
   const covered = (x: number, y: number) => x >= near.x && x <= right && y >= near.y && y <= top;
@@ -49,7 +45,7 @@ export function ground(land: Land): THREE.Group {
           const [first] = corners as [number];
           const x = grid.x + (column + (first % wide)) * cell;
           const y = grid.y + (row + Math.floor(first / wide)) * cell;
-          return keep(x, y) && corners.some((c) => up[cells[c]!]! > -170); // the sea hides the rest
+          return keep(x, y) && (!sea || corners.some((c) => up[cells[c]!]! > -170)); // the sea hides the rest
         });
         if (!index.length) continue;
         const geo = new THREE.BufferGeometry();

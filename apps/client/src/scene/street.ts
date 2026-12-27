@@ -8,8 +8,11 @@ import { PAINT, brush, paintedTexture, ribbon, seeded, toWorld, type Batch } fro
 
 export const halfWidth = (road: Road) => (s: number) => road.at(s).width / 2;
 
-/** The road, its kerbs and its verges. `bay` says where the water is over the left hand fence. */
-export function tarmac(road: Road, corners: number[], bay: (s: number) => boolean): THREE.Mesh[] {
+/** Whether there is water just over the fence: 1 is the left hand side and -1 the right. */
+export type Bay = (s: number, side: 1 | -1) => boolean;
+
+/** The road, its kerbs and its verges. */
+export function tarmac(road: Road, corners: number[], bay: Bay): THREE.Mesh[] {
   const half = halfWidth(road);
   const end = road.length;
   const whole = (metres: number) => end / Math.round(end / metres); // so nothing jumps at the join
@@ -93,12 +96,12 @@ export function tarmac(road: Road, corners: number[], bay: (s: number) => boolea
     for (const [a, b, striped] of stretches(end, tight)) {
       strips.get(striped ? stripes : plain)!.push(strip(a, b, [0, 0.01], [0.55, 0.16], 2.4, striped ? 0.6 : 1.5));
     }
-    for (const [a, b, wet] of stretches(end, (s) => side > 0 && bay(s))) {
+    for (const [a, b, wet] of stretches(end, (s) => bay(s, side))) {
       strips.get(wet ? boards : pavers)!.push(strip(a, b, [0.5, 0.02], [2.6, 0.02], 3.2, 1.5));
       strips.get(wet ? boards : plain)!.push(strip(a, b, [2.6, 0.02], [2.75, -0.8], 3.2, 1.5)); // down to the ground
     }
   }
-  for (const [material, parts] of strips) out.push(receive(mergeGeometries(parts), material));
+  for (const [material, parts] of strips) if (parts.length) out.push(receive(mergeGeometries(parts), material));
   return out;
 }
 
@@ -157,7 +160,7 @@ export function roadPaint(road: Road, startLine: number): THREE.Group {
 }
 
 /** Post and rail all the way round: white along the bay, timber in town. */
-export function fences(batch: Batch, road: Road, bay: (s: number) => boolean): void {
+export function fences(batch: Batch, road: Road, bay: Bay): void {
   const half = halfWidth(road);
   const count = Math.round(road.length / 3);
   for (const side of [1, -1] as const) {
@@ -172,7 +175,7 @@ export function fences(batch: Batch, road: Road, bay: (s: number) => boolean): v
       const middle = a.clone().add(b).multiplyScalar(0.5);
       const turn = Math.atan2(-(b.z - a.z), b.x - a.x);
       const tilt = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
-      const white = side > 0 && bay((i / count) * road.length);
+      const white = bay((i / count) * road.length, side);
       batch.add(new THREE.CylinderGeometry(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, a.y + 0.45, a.z] });
       batch.add(new THREE.SphereGeometry(0.22, 7, 4), white ? PAINT.blue : PAINT.mustard, { at: [a.x, a.y + 1.02, a.z] });
       for (const y of white ? [0.36, 0.76] : [0.4, 0.78]) {

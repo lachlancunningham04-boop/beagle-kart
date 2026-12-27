@@ -1,0 +1,50 @@
+// The heavy half of the map maker, off to the side so the page never freezes.
+
+import type { CourseFile } from "@beagle/protocol";
+import { gather, planTown, survey, type Decode, type Found, type Survey, type TownFile } from "@beagle/town";
+
+export type Ask = { job: number; found: Found } | { job: number; lap: number };
+export type Answer = { job: number } & (
+  | { step: string }
+  | { laps: Array<{ course: CourseFile; marks: number }> }
+  | { town: TownFile; lap: number }
+  | { sorry: string }
+);
+
+const port = self as unknown as { onmessage: (e: MessageEvent<Ask>) => void; postMessage(answer: Answer): void };
+
+let known: { job: number; survey: Survey } | null = null;
+
+port.onmessage = async ({ data }) => {
+  const { job } = data;
+  const step = (text: string) => port.postMessage({ job, step: text });
+  try {
+    if ("found" in data) {
+      const facts = await gather(data.found, decode, step);
+      step("Trying every way round the block");
+      known = { job, survey: survey(facts, idOf(data.found)) };
+      port.postMessage({ job, laps: known.survey.laps.map(({ course, marks }) => ({ course, marks })) });
+    } else if (known?.job === job) {
+      const lap = known.survey.laps[data.lap];
+      if (!lap) return;
+      step("Putting the town up");
+      port.postMessage({ job, lap: data.lap, town: planTown(known.survey, lap) });
+    }
+  } catch (error) {
+    console.error(error);
+    port.postMessage({ job, sorry: "Couldn't get the map for there. The free map servers get busy, so give it a minute and try again." });
+  }
+};
+
+/** The same place always gets the same id, and two towns with one name don't share it. */
+function idOf({ name, where }: Found): string {
+  const slug = name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return [slug, ...where.map((v) => v.toFixed(2).replace("-", "m").replace(".", "_"))].filter(Boolean).join("-");
+}
+
+const decode: Decode = async (file) => {
+  const picture = await createImageBitmap(new Blob([file]), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const g = new OffscreenCanvas(picture.width, picture.height).getContext("2d", { willReadFrequently: true })!;
+  g.drawImage(picture, 0, 0);
+  return { size: picture.width, rgba: g.getImageData(0, 0, picture.width, picture.height).data };
+};

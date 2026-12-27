@@ -3,7 +3,6 @@
 
 import * as THREE from "three";
 import { seeded } from "./kit";
-import { TOWN } from "./land";
 
 const SIZE = 64;
 
@@ -333,13 +332,15 @@ export function glossy(shine: number): THREE.MeshPhongMaterial {
 }
 
 /** The town from above, laid over the ground, with grass and sand painted in up close. */
-export function painting(picture: HTMLImageElement): THREE.MeshLambertMaterial {
+export function painting(
+  picture: HTMLImageElement | HTMLCanvasElement,
+  [west, south, east, north]: readonly [number, number, number, number],
+): THREE.MeshLambertMaterial {
   const map = new THREE.Texture(picture);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   map.needsUpdate = true;
   const material = new THREE.MeshLambertMaterial();
-  const [west, south, east, north] = TOWN;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.skins = { value: skins() };
     shader.uniforms.picture = { value: map };

@@ -117,6 +117,13 @@ export class Batch {
     return this;
   }
 
+  /** Something already painted, wrapped and standing where it belongs. */
+  give(geo: THREE.BufferGeometry): this {
+    geo.computeBoundingBox();
+    this.parts.push(geo);
+    return this;
+  }
+
   box(w: number, h: number, d: number, paint: string, place?: Place): this {
     return this.add(new THREE.BoxGeometry(w, h, d), paint, place);
   }

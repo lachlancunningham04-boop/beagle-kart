@@ -4,9 +4,22 @@
 import * as THREE from "three";
 import { gridIndex, gridLines } from "./ground";
 import { seeded } from "./kit";
-import type { Land } from "./land";
 
 export const SEA_LEVEL = -0.75;
+
+export interface Waters {
+  /** Metres out from the shore; the waves come up to 21.5. */
+  seaward(x: number, y: number): number;
+  xs: number[]; // where to put the corners of the surface
+  ys: number[];
+  glints: readonly [west: number, south: number, east: number, north: number];
+}
+
+const NELSON_BAY = {
+  xs: gridLines(-900, -260, 520, 1200, 9, 40),
+  ys: gridLines(-60, -20, 380, 1100, 9, 40),
+  glints: [-120, 45, 360, 275],
+} as const;
 
 /** Bright lines where the cells of a random mosaic meet, repeating on all sides. */
 function lightNet(): THREE.DataTexture {
@@ -39,15 +52,14 @@ function lightNet(): THREE.DataTexture {
   return map;
 }
 
-export function buildSea(land: Land) {
-  const xs = gridLines(-900, -260, 520, 1200, 9, 40);
-  const ys = gridLines(-60, -20, 380, 1100, 9, 40);
+export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
+  const { seaward, xs, ys, glints: sparkling } = { ...NELSON_BAY, ...water, seaward: (x: number, y: number) => water.seaward(x, y) };
   const positions: number[] = [];
   const shore: number[] = [];
   for (const y of ys) {
     for (const x of xs) {
       positions.push(x, SEA_LEVEL, -y);
-      shore.push(land.seaward(x, y));
+      shore.push(seaward(x, y));
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -111,7 +123,7 @@ export function buildSea(land: Land) {
   const mesh = new THREE.Mesh(geo, material);
   mesh.frustumCulled = false;
 
-  const stars = glints(land);
+  const stars = glints(seaward, sparkling);
   const root = new THREE.Group();
   root.add(mesh, stars.points);
   return {
@@ -124,14 +136,14 @@ export function buildSea(land: Land) {
 }
 
 /** Four-pointed twinkles on the water. */
-function glints(land: Land) {
+function glints(seaward: Waters["seaward"], [west, south, east, north]: Waters["glints"]) {
   const random = seeded(12);
   const positions: number[] = [];
   const phase: number[] = [];
-  while (phase.length < 520) {
-    const x = -120 + random() * 480;
-    const y = 45 + random() * 230;
-    const out = land.seaward(x, y);
+  for (let go = 0; go < 20000 && phase.length < 520; go++) {
+    const x = west + random() * (east - west);
+    const y = south + random() * (north - south);
+    const out = seaward(x, y);
     if (out < 27 || random() < (out - 60) / 200) continue;
     positions.push(x, SEA_LEVEL + 0.12, -y);
     phase.push(random() * 40);

@@ -31,7 +31,8 @@ export default defineConfig(({ mode }) => ({
     target: "es2022",
     outDir: mode === "single" ? "dist-single" : "dist",
     chunkSizeWarningLimit: 900,
-    ...(mode === "single" ? { assetsInlineLimit: () => true, cssCodeSplit: false } : {}),
+    ...(mode === "single" ? { assetsInlineLimit: () => true, cssCodeSplit: false } : { rollupOptions: { input: ["index.html", "maker.html"] } }),
   },
+  worker: { format: "es" },
   plugins: mode === "single" ? [oneFile()] : [],
 }));

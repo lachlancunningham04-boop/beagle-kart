@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#58789c" />
+    <title>Map maker, Beagle Kart</title>
+    <script type="module" src="/src/maker/main.ts"></script>
+  </head>
+  <body>
+    <main id="maker">
+      <header class="bar">
+        <a href="./">Back to the game</a>
+        <b>MAP MAKER</b>
+      </header>
+      <section class="map-view" aria-label="The town from above">
+        <canvas data-map hidden></canvas>
+        <p class="panel notice" data-notice role="status" hidden></p>
+        <p class="credit">
+          <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>,
+          <a href="https://docs.overturemaps.org/attribution/">Overture Maps Foundation</a>,
+          <a href="https://mapterhorn.com/attribution/">hills from Mapterhorn</a>
+        </p>
+      </section>
+      <section class="deck">
+        <form class="panel seek" data-seek>
+          <label for="where">Which town?</label>
+          <input id="where" name="where" type="search" autocomplete="off" enterkeyhint="search" placeholder="Temora" required />
+          <button type="submit" class="small">Find it</button>
+        </form>
+        <div class="list" data-places hidden></div>
+        <div data-choice hidden>
+          <h2 data-name></h2>
+          <p data-about></p>
+          <p>Pick a lap. The number is how good it should be to race, out of 100.</p>
+          <div class="laps" data-laps></div>
+          <button type="button" class="go" data-go disabled>Drive it</button>
+        </div>
+        <div data-saved hidden>
+          <h2>Your towns</h2>
+          <div class="list" data-towns></div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -16,7 +16,7 @@ export interface Spot {
   tint: THREE.Color;
 }
 
-export function planted(models: Models, spots: Spot[]) {
+export function planted(models: Pick<Models, "kit">, spots: Spot[]) {
   const shapes = [...models.kit.values()].flatMap(({ near, far }) => [near, far]);
   const corners = shapes.reduce((n, geo) => n + geo.getAttribute("position").count, 0);
   const edges = shapes.reduce((n, geo) => n + geo.index!.count, 0);

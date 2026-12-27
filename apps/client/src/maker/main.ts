@@ -1,0 +1,174 @@
+import { Road } from "@beagle/kart";
+import { search, type Found, type TownFile } from "@beagle/town";
+import "./maker.css";
+import { roadMap } from "../map";
+import { all, drop, keep } from "../shelf";
+import { drawTown } from "./map";
+import type { Answer, Ask } from "./worker";
+
+const pick = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+
+const notice = pick("[data-notice]");
+const canvas = pick<HTMLCanvasElement>("[data-map]");
+const places = pick("[data-places]");
+const choice = pick("[data-choice]");
+const laps = pick("[data-laps]");
+const go = pick<HTMLButtonElement>("[data-go]");
+const seek = pick<HTMLFormElement>("[data-seek]");
+
+const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+const ask = (each: Ask) => worker.postMessage(each);
+
+let job = 0; // answers to anything older are thrown away
+let wanted = 0; // which lap is picked
+let began = 0;
+let made: TownFile[] = []; // by lap, so going back to one is instant
+let showing: TownFile | null = null;
+
+/** What is going on, over the map. Nothing to say puts it away. */
+function tell(text: string, busy = false): void {
+  notice.textContent = text;
+  notice.hidden = !text;
+  notice.classList.toggle("busy", busy);
+}
+
+function button(name: string, about: string, act: () => void): HTMLButtonElement {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "small";
+  const title = document.createElement("b");
+  title.textContent = name;
+  el.append(title, about);
+  el.addEventListener("click", act);
+  return el;
+}
+
+/** The country this device is in, going by its clock and then its language. */
+const HOME = Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith("Australia/") ? "au" : (new Intl.Locale(navigator.language).region ?? "").toLowerCase();
+
+/** Close to home first, since there is an Orange or a Richmond everywhere. */
+async function look(text: string, country = HOME): Promise<void> {
+  const mine = ++job;
+  choice.hidden = places.hidden = canvas.hidden = true;
+  showing = null;
+  tell(`Looking for ${text}`, true);
+  try {
+    let found = await search(text, country);
+    if (!found.length && country) {
+      country = "";
+      await new Promise((done) => setTimeout(done, 1000)); // the search asks for a second between goes
+      found = mine === job ? await search(text) : [];
+    }
+    if (mine !== job) return;
+    tell(found.length ? "Which one?" : `No town called ${text}. Check the spelling, or add its state.`);
+    places.replaceChildren(...found.map((each) => button(each.name, each.long, () => start(each))));
+    if (country) places.append(button("Somewhere else", "Look in the rest of the world", () => void look(text, "")));
+    places.hidden = !found.length;
+  } catch {
+    if (mine === job) tell("Couldn't reach the town search. Check your connection and try again.");
+  }
+}
+
+function start(found: Found): void {
+  job++;
+  began = performance.now();
+  made = [];
+  showing = null;
+  wanted = 0;
+  canvas.hidden = places.hidden = choice.hidden = true;
+  pick("[data-name]").textContent = found.name;
+  pick("[data-about]").textContent = "";
+  tell("Finding the main street", true);
+  ask({ job, found });
+}
+
+function choose(lap: number): void {
+  wanted = lap;
+  [...laps.children].forEach((el, i) => el.setAttribute("aria-pressed", String(i === lap)));
+  const ready = made[lap];
+  go.disabled = !ready;
+  if (ready) show(ready);
+  else ask({ job, lap });
+}
+
+function show(file: TownFile): void {
+  showing = file;
+  tell("");
+  canvas.hidden = false;
+  drawTown(canvas, file);
+  go.disabled = false;
+  const homes = file.buildings.length;
+  const trees = ["gum", "gum2", "fig", "pine", "palm"].reduce((n, kind) => n + (file.things[kind]?.length ?? 0), 0);
+  pick("[data-about]").textContent = `${(new Road(file.course).length / 1000).toFixed(1)} km lap, ${homes} buildings, ${trees} trees`;
+}
+
+worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+  if (data.job !== job) return;
+  if ("step" in data) tell(data.step, true);
+  else if ("sorry" in data) tell(data.sorry);
+  else if ("laps" in data) {
+    if (!data.laps.length) return tell("There's no block here the karts can lap. Try a town with a few streets in a grid.");
+    laps.replaceChildren(
+      ...data.laps.map(({ course, marks }, i) => {
+        const el = button("", `${marks}`, () => choose(i));
+        el.className = "tile";
+        el.setAttribute("aria-label", `Lap ${i + 1}, ${marks} out of 100`);
+        el.innerHTML = `${roadMap(new Road(course))}<span>${marks}</span>`;
+        return el;
+      }),
+    );
+    choice.hidden = false;
+    choose(0);
+  } else {
+    made[data.lap] = data.town;
+    if (!showing) performance.measure("town", { start: began });
+    if (data.lap === wanted) show(data.town);
+  }
+};
+worker.onerror = () => tell("Something broke while building that town. Try another one.");
+
+seek.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = String(new FormData(seek).get("where")).trim();
+  if (text) void look(text);
+});
+
+go.addEventListener("click", async () => {
+  if (!showing) return;
+  go.disabled = true;
+  try {
+    await keep(showing);
+    location.href = `./?town=${showing.course.id}`;
+  } catch {
+    go.disabled = false;
+    tell("This browser won't save the town. A private window or a full phone can do that.");
+  }
+});
+
+addEventListener("resize", () => showing && drawTown(canvas, showing));
+
+async function shelf(): Promise<void> {
+  const files = await all().catch(() => []);
+  pick("[data-saved]").hidden = !files.length;
+  pick("[data-towns]").replaceChildren(
+    ...files.map(({ course }) => {
+      const row = document.createElement("div");
+      row.className = "saved";
+      const link = document.createElement("a");
+      link.className = "small";
+      link.href = `./?town=${course.id}`;
+      const name = document.createElement("b");
+      name.textContent = course.name;
+      link.append(name);
+      const bin = document.createElement("button");
+      bin.type = "button";
+      bin.className = "small";
+      bin.textContent = "Delete";
+      bin.addEventListener("click", () => void drop(course.id).then(shelf));
+      row.append(link, bin);
+      return row;
+    }),
+  );
+}
+
+void shelf();

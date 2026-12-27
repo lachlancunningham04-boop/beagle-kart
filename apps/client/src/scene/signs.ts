@@ -17,7 +17,7 @@ export const SHOPS = [
   { text: "DOG WASH", board: PAINT.blue },
   { text: "TOYS", board: PAINT.red },
   { text: "BOOKS", board: "#1f9a5b" },
-] as const;
+];
 export const CHIPS = SHOPS.length; // the van has a white one of its own
 
 export interface Sign {
@@ -28,11 +28,17 @@ export interface Sign {
   out: number;
 }
 
-export function signs(list: Sign[]): THREE.Mesh {
-  const rows = [...SHOPS.map((s) => ({ ...s, ink: PAINT.white as string })), { text: "HOT CHIPS", board: PAINT.white, ink: PAINT.red as string }];
-  const tall = 1024 / rows.length;
-  const map = paintedTexture(512, 1024, (g) => {
-    rows.forEach((sign, i) => {
+/** `row` in each sign counts down `shops`, then the van's. */
+export function signs(list: Sign[], shops: ReadonlyArray<{ text: string; board: string }> = SHOPS): THREE.Mesh {
+  const rows = [...shops.map((s) => ({ ...s, ink: PAINT.white as string })), { text: "HOT CHIPS", board: PAINT.white, ink: PAINT.red as string }];
+  // About a dozen to a column, side by side when there are more.
+  const columns = Math.ceil(rows.length / 14);
+  const deep = Math.ceil(rows.length / columns);
+  const tall = 1024 / deep;
+  const map = paintedTexture(512 * columns, 1024, (g) => {
+    rows.forEach((sign, k) => {
+      const i = k % deep;
+      g.setTransform(1, 0, 0, 1, Math.floor(k / deep) * 512, 0);
       g.fillStyle = sign.board;
       g.fillRect(0, i * tall, 512, tall);
       g.fillStyle = "rgba(255,255,255,.28)"; // a shiny top half
@@ -57,7 +63,7 @@ export function signs(list: Sign[]): THREE.Mesh {
       const p = new THREE.Vector3((cx * size[0]) / 2, up + (cy * size[1]) / 2, out).applyMatrix4(frame);
       positions.push(p.x, p.y, p.z);
       normals.push(normal.x, normal.y, normal.z);
-      uvs.push((cx + 1) / 2, 1 - (row + (1 - cy) / 2) / rows.length);
+      uvs.push((Math.floor(row / deep) + (cx + 1) / 2) / columns, 1 - ((row % deep) + (1 - cy) / 2) / deep);
     }
   }
   const geo = new THREE.BufferGeometry();

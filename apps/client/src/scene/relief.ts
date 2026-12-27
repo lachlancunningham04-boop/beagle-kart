@@ -4,11 +4,24 @@
 import { Road } from "@beagle/kart";
 import { nelsonBay, place, type Grid } from "../courses";
 
-const road = new Road(nelsonBay);
+export interface Lie {
+  road: number[]; // heights, evenly spaced round the lap
+  near: Grid;
+  far: Grid;
+}
+
+let road = new Road(nelsonBay);
+let lie: Lie = place;
+
+/** Everything from here on stands on this town's hills. Call it before building anything. */
+export function layOut(course: Road, heights: Lie): void {
+  road = course;
+  lie = heights;
+}
 
 /** Height of the road, `s` metres round the lap. */
 export function rise(s: number): number {
-  const { road: ups } = place;
+  const { road: ups } = lie;
   const t = (road.wrap(s) / road.length) * ups.length;
   const i = Math.floor(t) % ups.length;
   const a = ups[i]!;
@@ -42,5 +55,5 @@ function read({ x: left, y: bottom, cell, across, up }: Grid, x: number, y: numb
 
 /** Height of the ground anywhere, off the road. */
 export function ground(x: number, y: number): number {
-  return read(place.near, x, y) ?? read(place.far, x, y) ?? 0;
+  return read(lie.near, x, y) ?? read(lie.far, x, y) ?? 0;
 }

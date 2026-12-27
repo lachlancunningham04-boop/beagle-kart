@@ -9,5 +9,5 @@
     "types": ["vite/client", "node"]
   },
   "include": ["src", "vite.config.ts"],
-  "references": [{ "path": "../../packages/protocol" }, { "path": "../../packages/kart" }]
+  "references": [{ "path": "../../packages/protocol" }, { "path": "../../packages/kart" }, { "path": "../../packages/town" }]
 }

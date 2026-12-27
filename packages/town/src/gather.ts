@@ -25,11 +25,18 @@ export interface Found {
 /** Turns a picture file into its pixels. The browser and the tests each have their own way. */
 export type Decode = (file: Uint8Array<ArrayBuffer>) => Promise<{ size: number; rgba: ArrayLike<number> }>;
 
-/** Names matching what somebody typed. Ask once per search, not per key: it is a shared service. */
-export async function search(text: string): Promise<Found[]> {
-  const answer = await get(`${SEARCH}?${new URLSearchParams({ q: text, format: "jsonv2", limit: "5", featureType: "settlement" })}`);
-  const list = (await answer.json()) as Array<{ name: string; display_name: string; lat: string; lon: string }>;
-  return list.map((p) => ({ name: p.name, long: p.display_name, where: [Number(p.lat), Number(p.lon)] }));
+/**
+ * Names matching what somebody typed, in one country ("au") or anywhere. Ask once per search,
+ * not per key: it is a shared service.
+ */
+export async function search(text: string, country = ""): Promise<Found[]> {
+  const query = { q: text, format: "jsonv2", limit: "10", featureType: "settlement", ...(country ? { countrycodes: country } : {}) };
+  const answer = await get(`${SEARCH}?${new URLSearchParams(query)}`);
+  const list = (await answer.json()) as Array<{ name: string; display_name: string; addresstype: string; lat: string; lon: string }>;
+  return list
+    .filter((p) => !/county|state|region|district|municipality/.test(p.addresstype)) // too big to have a middle
+    .slice(0, 6)
+    .map((p) => ({ name: p.name, long: p.display_name, where: [Number(p.lat), Number(p.lon)] }));
 }
 
 async function get(url: string, init: RequestInit = {}): Promise<Response> {
