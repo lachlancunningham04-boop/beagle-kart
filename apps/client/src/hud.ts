@@ -1,5 +1,7 @@
+import { STEP_HZ } from "@beagle/kart";
 import type { KartState, RaceState } from "@beagle/protocol";
-import { TICK_HZ } from "./race/source";
+import type { Driver } from "./scene/field";
+import { liveryOf } from "./scene/livery";
 
 const find = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -8,6 +10,15 @@ export const showTime = (seconds: number) => {
   const rest = (seconds - minutes * 60).toFixed(2);
   return minutes ? `${minutes}:${rest.padStart(5, "0")}` : rest;
 };
+
+export const ordinal = (place: number) => `${place}${["st", "nd", "rd"][place - 1] ?? "th"}`; // 1 to 8
+
+export interface Result {
+  name: string;
+  slot: number;
+  seconds: number | null; // null if they never got there
+  me: boolean;
+}
 
 const FULL_BOOST = 3; // seconds, the longest boost in the plan
 
@@ -25,19 +36,36 @@ export class Hud {
   private readonly bone = find<SVGElement>(".bone");
   private readonly charge = find<SVGElement>("[data-charge]");
   private readonly boost = find("[data-boost]");
-  private dot: SVGElement | null = null;
+  private readonly place = find("[data-place]");
+  private readonly notice = find("[data-notice]");
+  private readonly table = find("[data-table]");
+  private readonly dots = new Map<string, SVGElement>();
 
   drawMap(svg: string): void {
     find("[data-map]").innerHTML = svg;
-    this.dot = find<SVGElement>("[data-map] .me");
   }
 
-  update(race: RaceState, kart: KartState, toGo: number): void {
+  /** A dot on the map for everyone, ours on top. */
+  cast(drivers: Driver[], myId: string): void {
+    for (const dot of this.dots.values()) dot.remove();
+    this.dots.clear();
+    for (const { id, slot } of [...drivers].sort((a, b) => Number(a.id === myId) - Number(b.id === myId))) {
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      dot.setAttribute("class", id === myId ? "me" : "rival");
+      dot.setAttribute("r", id === myId ? "11" : "9");
+      if (drivers.length > 1) dot.style.fill = liveryOf(slot).trim;
+      find("[data-map] svg").append(dot);
+      this.dots.set(id, dot);
+    }
+  }
+
+  /** `place` is 0 when racing alone. */
+  update(race: RaceState, kart: KartState, toGo: number, place: number): void {
     const end = kart.finishTick >= 0 ? kart.finishTick : race.tick;
-    this.set(this.time, showTime(Math.max(0, end - race.greenTick) / TICK_HZ));
+    this.set(this.time, showTime(Math.max(0, end - race.greenTick) / STEP_HZ));
     this.set(this.left, kart.finishTick >= 0 ? "Finished" : `${Math.max(0, Math.ceil(toGo))} m to go`);
 
-    const wait = (race.greenTick - race.tick) / TICK_HZ;
+    const wait = (race.greenTick - race.tick) / STEP_HZ;
     [...this.lights.children].forEach((lamp, i) => lamp.classList.toggle("lit", wait <= 3 - i));
     this.lights.classList.toggle("green", wait <= 0);
     this.root.classList.toggle("held", wait > 0);
@@ -45,8 +73,12 @@ export class Hud {
     this.charge.style.transform = `scaleX(${kart.driftCharge})`;
     this.bone.classList.toggle("ready", kart.driftCharge >= 0.5);
     this.bone.classList.toggle("full", kart.driftCharge >= 1);
-    this.dot?.setAttribute("cx", kart.x.toFixed(1));
-    this.dot?.setAttribute("cy", (-kart.y).toFixed(1));
+    for (const { id, x, y } of race.karts) {
+      this.dots.get(id)?.setAttribute("cx", x.toFixed(1));
+      this.dots.get(id)?.setAttribute("cy", (-y).toFixed(1));
+    }
+    this.place.hidden = place === 0 || wait > 0;
+    this.set(this.place, place ? ordinal(place) : "");
     this.boost.style.transform = `scaleX(${Math.min(1, kart.boostLeft / FULL_BOOST)})`;
   }
 
@@ -62,7 +94,46 @@ export class Hud {
     this.shoutLine.classList.remove("show");
   }
 
+  /** A line that stays up until it is cleared, for a lost signal. */
+  tell(text: string): void {
+    this.set(this.notice, text);
+    this.notice.hidden = !text;
+  }
+
+  /** The order across the line. Called again as the others come in. */
+  standings(verdict: string, results: Result[], go: string, waiting: boolean): void {
+    this.set(find("[data-verdict]"), verdict);
+    this.solo(false);
+    const rows = results.map(({ name, slot, seconds, me }, i) => {
+      const row = document.createElement("li");
+      row.classList.toggle("mine", me);
+      const dot = document.createElement("i");
+      dot.style.background = liveryOf(slot).trim;
+      const cells = [ordinal(i + 1), name, seconds === null ? "--.--" : showTime(seconds)].map((text) => {
+        const cell = document.createElement("span");
+        cell.textContent = text;
+        return cell;
+      });
+      row.append(cells[0]!, dot, ...cells.slice(1));
+      return row;
+    });
+    const html = rows.map((row) => row.outerHTML).join("");
+    if (this.table.innerHTML !== html) this.table.replaceChildren(...rows);
+    const button = find("[data-rematch]");
+    this.set(button, go);
+    button.setAttribute("aria-pressed", String(waiting));
+    this.result.hidden = false;
+  }
+
+  private solo(alone: boolean): void {
+    this.table.hidden = alone;
+    find("[data-final]").hidden = find("[data-best]").hidden = !alone;
+  }
+
   finish(seconds: number, best: number | null): void {
+    this.solo(true);
+    this.set(find("[data-rematch]"), "Go again");
+    find("[data-rematch]").removeAttribute("aria-pressed");
     const beaten = best === null || seconds < best;
     find("[data-verdict]").textContent = best === null ? "First time round" : beaten ? "New best" : "Across the line";
     find("[data-final]").textContent = showTime(seconds);

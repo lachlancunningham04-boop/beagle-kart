@@ -1,23 +1,25 @@
-import type { KartState } from "@beagle/protocol";
+import { DT, Road, STEP_HZ, dogDrives, lineUp, placings, wrapAngle, type Controls } from "@beagle/kart";
+import type { KartState, RaceState } from "@beagle/protocol";
 import * as THREE from "three";
 import "./style.css";
-import { Input, type Controls } from "./controls";
+import { Input } from "./controls";
 import { chipVanBend } from "./courses";
-import { Hud, showTime } from "./hud";
+import { Hud, ordinal, showTime } from "./hud";
 import { roadMap } from "./map";
+import { Mates, invitation } from "./mates";
 import { Menu } from "./menu";
-import { TICK_HZ, type RaceSource } from "./race/source";
-import { StandinRace, followRoad } from "./race/standin";
-import { Road, wrapAngle } from "./road";
+import { canRaceMates } from "./race/link";
+import { LiveRace } from "./race/live";
+import { SoloRace } from "./race/solo";
+import type { RaceSource } from "./race/source";
 import { buildBend } from "./scene/bend";
 import { ChaseCamera } from "./scene/camera";
-import { KartModel } from "./scene/kart";
+import { Field, type Driver } from "./scene/field";
 import { PAINT, toWorld } from "./scene/kit";
 import { Puffs } from "./scene/puffs";
 import { ScentTrail } from "./scene/scent";
 import { Sound } from "./sound";
 
-const DT = 1 / TICK_HZ;
 const BEST_KEY = `beagle-kart:best:${chipVanBend.fingerprint}`;
 
 const course = chipVanBend;
@@ -28,9 +30,15 @@ const input = new Input(hud.pad);
 const sound = new Sound();
 const menu = new Menu(hud.title, () => sound.blip(false));
 let cover = menu.cover();
-
-// The one line to change when the real kart, and later a live room, are ready.
-const newRace = (): RaceSource => new StandinRace(course);
+const mates = new Mates(course.fingerprint, {
+  crew: gather,
+  state: heard,
+  signal: (ok) => hud.tell(ok ? "" : "Signal dropped. Your dog's driving."),
+  gone: () => {
+    hud.tell("");
+    if (live) toTitle("[data-lobby]");
+  },
+});
 
 if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
 
@@ -53,87 +61,182 @@ Object.assign(sun.shadow.camera, { left: -125, right: 125, top: 110, bottom: -11
 scene.add(light, sun, sun.target);
 
 const chase = new ChaseCamera();
-const otto = new KartModel();
+const field = new Field();
 const puffs = new Puffs();
 const scent = course.scentLines.map((line) => new ScentTrail(line));
-scene.add(otto.root, puffs.points, ...scent.map((s) => s.root));
+scene.add(field.root, puffs.points, ...scent.map((s) => s.root));
 
-let race = newRace();
-let before: KartState = { ...me() };
+const alone: Driver[] = [{ id: "me", name: "Otto", slot: 0 }];
+let race: RaceSource = new SoloRace(road);
+let live: LiveRace | null = null; // the same race, when it is against mates
+let before: KartState[] = race.state.karts;
+let shown: KartState[] = before; // part way between the last two ticks
 let controls: Controls = { steer: 0, brake: false, drift: false, item: false };
 let mode: "title" | "race" | "done" = "title";
 let autopilot = false;
 let frozen = false;
 let owed = 0;
-let smoke = 0;
+const smoke = new Map<string, number>();
 
-function me(): KartState {
-  return race.state.karts.find((k) => k.id === race.myId)!;
+function mine(karts: KartState[]): KartState {
+  return karts.find((k) => k.id === race.myId)!;
 }
 
-function start(): void {
-  sound.wake();
-  sound.blip(true);
-  race = newRace();
-  before = { ...me() };
+/** Put a race on the road, with everyone in it. */
+function show(next: RaceSource, drivers: Driver[]): void {
+  race = next;
+  before = shown = race.state.karts;
   owed = 0;
+  field.cast(drivers, race.myId);
+  hud.cast(drivers, race.myId);
+}
+
+function begin(next: RaceSource, drivers: Driver[]): void {
+  show(next, drivers);
   mode = "race";
   hud.title.hidden = hud.result.hidden = true;
   hud.root.hidden = hud.pad.hidden = false;
+  document.body.classList.toggle("mates", live !== null);
   hud.hush();
   input.release();
   chase.cut();
 }
 
-/** Where the scent runs across the road just ahead, for the autopilot. */
-function scentLane(s: number): number {
-  const spots = course.scentLines.flatMap((line) => line.path.map(([x, y]) => road.locate(x, y)));
-  const ahead = spots.filter((spot) => Math.abs(spot.s - s - 9) < 2);
-  return ahead[0]?.lateral ?? 0;
+function drive(): void {
+  sound.wake();
+  sound.blip(true);
+  live = null;
+  begin(new SoloRace(road), alone);
+}
+
+/** Go again: straight away alone, or once everyone is ready. */
+function rematch(): void {
+  if (!live) return drive();
+  sound.blip(true);
+  mates.ready(!mates.me?.ready);
+}
+
+function toTitle(deck: "[data-home]" | "[data-lobby]"): void {
+  live = null;
+  mode = "title";
+  hud.root.hidden = hud.pad.hidden = hud.result.hidden = true;
+  hud.title.hidden = false;
+  menu.show(deck);
+  cover = menu.cover();
+  gather();
+}
+
+/** Back to the menu from anywhere, giving up our seat. */
+function quit(): void {
+  sound.wake();
+  sound.blip(true);
+  mates.leave();
+  hud.tell("");
+  toTitle("[data-home]");
+}
+
+/** While we wait, everyone in the room pulls up on the grid. */
+function gather(): void {
+  if (mode !== "title") {
+    if (mode === "done" && live) standings();
+    return;
+  }
+  const crew = mates.info?.players ?? [];
+  const me = mates.link?.myId;
+  if (!me || !crew.length) return show(new SoloRace(road), alone);
+  // Us at the front, so the camera has us, and whoever turned up behind.
+  const grid = [me, ...crew.map((p) => p.id).filter((id) => id !== me)];
+  const state = lineUp(road, grid);
+  show({ state, myId: me, pace: 1, step: () => state }, crew);
+  cover = menu.cover();
+}
+
+/** News from the server, 20 times a second. */
+function heard(state: RaceState): void {
+  const { link } = mates;
+  if (!link) return;
+  const on = state.phase === "countdown" || state.phase === "racing";
+  const driving = state.karts.some((k) => k.id === link.myId);
+  mates.setRacing(on && !driving);
+  if (live?.state.greenTick === state.greenTick) {
+    live.hear(state);
+    if (mode === "race" && state.phase === "finished") finished(); // they gave up waiting for us
+    if (mode === "done") standings();
+  } else if (on && driving) {
+    live = new LiveRace(road, link.myId, state, (packet) => link.send("input", packet));
+    const drivers = state.karts.map(({ id }) => mates.met.get(id) ?? { id, name: "Mate", slot: 7 });
+    begin(live, drivers);
+    if (mine(state.karts).finishTick >= 0) finished(); // a refresh after crossing the line
+  }
+}
+
+function standings(): void {
+  if (!live || hud.pad.hidden === false) return; // still rolling over the line
+  const { official } = live;
+  const over = official.phase === "finished";
+  const order = placings(official);
+  const place = order.findIndex((k) => k.id === live!.myId);
+  const results = order.map(({ id, finishTick }) => {
+    const { name, slot } = mates.met.get(id) ?? { name: "Mate", slot: 7 };
+    return { name, slot, me: id === live!.myId, seconds: finishTick < 0 ? null : (finishTick - official.greenTick) / STEP_HZ };
+  });
+  const verdict = place === 0 ? "You won" : results[place]?.seconds == null ? "Out of time" : `You came ${ordinal(place + 1)}`;
+  const ready = mates.me?.ready ?? false;
+  const go = !ready ? "Go again" : over ? `Waiting for ${mates.waitingFor ?? "the lights"}` : "Waiting for the finish";
+  hud.standings(verdict, results, go, ready);
 }
 
 /** One tick of the race, then react to whatever changed. */
 function tick(): void {
   const state = race.state;
-  before = { ...me() };
+  before = state.karts;
+  const was = mine(before);
   const wait = state.greenTick - state.tick;
-  const scents = state.hotScents.length;
-  controls = autopilot ? followRoad(road, me(), scentLane(me().s)) : input.read(DT);
+  const sniffed = state.hotScents.filter((h) => h.by === race.myId).length;
+  controls = autopilot ? dogDrives(road, was) : input.read(DT);
   race.step(controls);
-  const kart = me();
+  const kart = mine(race.state.karts);
   const nowWait = race.state.greenTick - race.state.tick;
 
   for (const second of [3, 2, 1, 0]) {
-    if (wait > second * TICK_HZ && nowWait <= second * TICK_HZ) sound.light(second === 0);
+    if (wait > second * STEP_HZ && nowWait <= second * STEP_HZ) sound.light(second === 0);
   }
   if (wait > 0 && nowWait <= 0) hud.shout("Go!");
-  if (kart.boostLeft > before.boostLeft + 0.01) {
+  if (kart.boostLeft > was.boostLeft + 0.01) {
     sound.whoosh();
-    if (race.state.hotScents.length > scents) {
+    if (race.state.hotScents.filter((h) => h.by === race.myId).length > sniffed) {
       sound.yip();
       hud.shout("Good sniff!");
     }
   }
-  if (before.speed - kart.speed > 1) sound.thud();
-  if (kart.finishTick >= 0 && before.finishTick < 0) finished((kart.finishTick - race.state.greenTick) / TICK_HZ);
+  if (was.speed - kart.speed > 1) sound.thud();
+  if (mode === "race" && kart.finishTick >= 0) finished();
 }
 
-function finished(seconds: number): void {
+function finished(): void {
   mode = "done";
-  sound.fanfare();
-  let best: number | null = null;
-  try {
-    best = Number(localStorage.getItem(BEST_KEY)) || null;
-    if (best === null || seconds < best) localStorage.setItem(BEST_KEY, String(seconds));
-  } catch {
-    // Private window: no best time kept.
-  }
-  const mine = race;
+  const { finishTick } = mine(race.state.karts);
+  if (finishTick >= 0) sound.fanfare();
+  const over = race;
+  const seconds = (finishTick - race.state.greenTick) / STEP_HZ;
+  const best = live ? null : keepBest(seconds);
   setTimeout(() => {
-    if (mode !== "done" || race !== mine) return;
+    if (mode !== "done" || race !== over) return;
     hud.pad.hidden = true;
-    hud.finish(seconds, best);
+    if (live) standings();
+    else hud.finish(seconds, best);
   }, 900);
+}
+
+/** Saves a new best time, and gives back the one before it. */
+function keepBest(seconds: number): number | null {
+  try {
+    const best = Number(localStorage.getItem(BEST_KEY)) || null;
+    if (best === null || seconds < best) localStorage.setItem(BEST_KEY, String(seconds));
+    return best;
+  } catch {
+    return null; // Private window: no best time kept.
+  }
 }
 
 /** The kart part way between the last two ticks, so it is smooth on any screen. */
@@ -160,9 +263,9 @@ function trails(kart: KartState, dt: number): void {
   const onVerge = Math.abs(spot.lateral) > road.at(spot.s).width / 2 && kart.speed > 4;
   const boosting = kart.boostLeft > 0;
   if (kart.driftDir === 0 && !onVerge && !boosting) return;
-  smoke += dt * 42;
+  let due = (smoke.get(kart.id) ?? 0) + dt * (kart.id === race.myId ? 42 : 24);
   const facing = kart.heading + kart.slip;
-  for (; smoke > 1; smoke--) {
+  for (; due > 1; due--) {
     const side = Math.random() < 0.5 ? -1 : 1;
     const x = kart.x - Math.cos(facing) * 1 - Math.sin(facing) * side * 0.7;
     const y = kart.y - Math.sin(facing) * 1 + Math.cos(facing) * side * 0.7;
@@ -179,6 +282,7 @@ function trails(kart: KartState, dt: number): void {
       puffs.puff(at, push, FLAME, 0.75, 0.15, 0.34, 0.9);
     }
   }
+  smoke.set(kart.id, due);
 }
 
 // Sharpness: start crisp, and give some up if the phone cannot keep pace.
@@ -210,7 +314,7 @@ function pace(dt: number): void {
   }
   if (!hud.perf.hidden) {
     const { render } = renderer.info;
-    hud.perf.textContent = `${fps.toFixed(0)} fps\nsharpness ${sharpness.toFixed(2)}\n${render.calls} draws\n${Math.round(render.triangles / 1000)}k triangles`;
+    hud.perf.textContent = `${fps.toFixed(0)} fps\nsharpness ${sharpness.toFixed(2)}\n${render.calls} draws\n${Math.round(render.triangles / 1000)}k triangles${live && mates.link ? `\n${live.stats.lead} ahead, ${live.stats.spare} spare\n${live.stats.fix.toFixed(2)} m fix\n${mates.link.delay} ms added` : ""}`;
   }
 }
 
@@ -224,25 +328,30 @@ function frame(now: number): void {
   const dt = Math.min(0.1, Math.max(0, elapsed));
   clock += dt;
   if (mode !== "title" && !frozen) {
-    owed += dt;
+    owed += Math.min(live ? 0.5 : 0.1, elapsed) * race.pace; // the server won't wait for a slow frame
     for (; owed >= DT; owed -= DT) tick();
   }
-  const kart = mode === "title" ? me() : blend(before, me(), owed / DT);
-  otto.update(kart, controls.steer, clock, dt);
+  shown = race.state.karts.map((kart) => {
+    const was = before.find((k) => k.id === kart.id);
+    return was ? blend(was, kart, owed / DT) : kart;
+  });
+  const kart = mine(shown);
   if (mode === "title") {
-    chase.showOff(kart, clock, cover);
+    chase.showOff(kart, shown.find((k) => k !== kart) ?? null, clock, cover);
     sound.rest();
   } else {
     chase.update(kart, clock, dt);
     sound.drive(kart, clock);
-    trails(kart, dt);
-    hud.update(race.state, kart, finishLine - kart.s);
+    for (const each of shown) trails(each, dt);
+    const place = shown.length > 1 ? placings(race.state).findIndex((k) => k.id === race.myId) + 1 : 0;
+    hud.update({ ...race.state, karts: shown }, kart, finishLine - kart.s, place);
   }
+  field.update(shown, race.myId, controls.steer, chase.camera.position, clock, dt);
   puffs.update(dt);
   puffs.setScale(renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(chase.camera.fov / 2)));
   scent.forEach((trail, i) => {
     const until = Math.max(0, ...race.state.hotScents.filter((h) => h.line === i).map((h) => h.untilTick));
-    trail.update(Math.min(1, Math.max(0, (until - race.state.tick) / TICK_HZ)), clock, dt);
+    trail.update(Math.min(1, Math.max(0, (until - race.state.tick) / STEP_HZ)), clock, dt);
   });
   scenery.update(clock);
   renderer.render(scene, chase.camera);
@@ -252,9 +361,21 @@ function frame(now: number): void {
 function listen(): void {
   const click = (selector: string, action: () => void) =>
     document.querySelector(selector)!.addEventListener("click", action);
-  click("[data-drive]", start);
-  click("[data-rematch]", start);
-  click("[data-again]", start);
+  click("[data-drive]", drive);
+  click("[data-rematch]", rematch);
+  click("[data-again]", drive);
+  click("[data-leave]", quit);
+  for (const button of document.querySelectorAll("[data-quit]")) button.addEventListener("click", quit);
+  click("[data-mates]", () => {
+    sound.wake();
+    sound.blip(true);
+    toTitle("[data-lobby]");
+    void mates.make();
+  });
+  click("[data-ready]", () => {
+    sound.wake();
+    sound.blip(true);
+  });
   click("[data-controls]", () => {
     sound.wake();
     sound.blip(true);
@@ -281,12 +402,16 @@ function listen(): void {
     togglePerf();
   });
   hud.pad.querySelector("[data-steer]")!.addEventListener("pointerdown", () => document.body.classList.add("steered"));
+  hud.perf.addEventListener("click", () => mates.nextDelay());
   addEventListener("keydown", (e) => {
-    if (e.repeat) return;
+    if (e.repeat || e.target instanceof HTMLInputElement) return;
     if (e.code === "KeyP") togglePerf();
     const onButton = e.target instanceof HTMLButtonElement;
-    if (e.code === "KeyR" && mode !== "title") start();
-    if (e.code === "Enter" && !onButton && mode !== "race") start();
+    if (e.code === "KeyL") mates.nextDelay();
+    if (e.code === "KeyR" && mode !== "title" && !live) drive();
+    if (e.code !== "Enter" || onButton || mode === "race") return;
+    if (mode === "done") rematch();
+    else document.querySelector<HTMLElement>(".deck:not([hidden]) [data-first]")!.click();
   });
   addEventListener("resize", resize);
   document.addEventListener("visibilitychange", () => document.hidden && sound.rest());
@@ -294,7 +419,7 @@ function listen(): void {
 
 /** The course card and the race map, both from the course file. */
 function describe(): void {
-  const startLine = me().s;
+  const startLine = mine(race.state.karts).s;
   document.querySelector("[data-view]")!.innerHTML = roadMap(road, startLine, finishLine, true);
   document.querySelector("[data-length]")!.textContent = `${Math.round(finishLine - startLine)} m by the water`;
   hud.drawMap(roadMap(road, startLine, finishLine, false));
@@ -308,11 +433,13 @@ function describe(): void {
 
 async function open(): Promise<void> {
   describe();
+  document.querySelector<HTMLElement>("[data-mates]")!.hidden = !canRaceMates;
   // Signs are painted onto textures, so the lettering has to be here first.
   await Promise.race([
     Promise.all([document.fonts.load("64px 'Titan One'"), document.fonts.load("16px DotGothic16")]),
     new Promise((done) => setTimeout(done, 2500)),
   ]).catch(() => undefined);
+  gather();
   scenery = buildBend(road);
   scene.add(scenery.root);
   resize();
@@ -322,6 +449,10 @@ async function open(): Promise<void> {
   if (new URLSearchParams(location.search).has("perf")) hud.perf.hidden = false;
   last = performance.now();
   renderer.setAnimationLoop(frame);
+  const asked = canRaceMates ? invitation() : null;
+  if (!asked) return;
+  toTitle("[data-lobby]");
+  void mates.invited(asked);
 }
 
 void open();
@@ -330,6 +461,8 @@ void open();
 Object.assign(window, {
   __bk: {
     state: () => race.state,
+    myId: () => race.myId,
+    net: () => live && { ...live.stats, pace: live.pace, delay: mates.link?.delay },
     mode: () => mode,
     autopilot: (on: boolean) => (autopilot = on),
     freeze: (on: boolean) => (frozen = on),

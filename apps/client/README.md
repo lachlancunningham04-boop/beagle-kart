@@ -1,12 +1,12 @@
 # apps/client
 
 **Owner: Track B.** The game in the browser: Three.js 0.188 + Vite 8. Right now it is one
-corner, Chip Van Bend, driven alone from countdown to finish.
+corner, Chip Van Bend, driven alone or raced against mates.
 
 ```
 npm install                        # once, from the repo root
 npm run dev -w @beagle/client      # open the printed address, also from a phone on the same wifi
-npm test -w @beagle/client
+npm run serve                      # with the race server, for "Race a mate"
 ```
 
 | Key | Does | On a phone |
@@ -16,20 +16,19 @@ npm test -w @beagle/client
 | Down or S | Brake | Brake button |
 | R | Start again | Arrow button |
 | (speaker button) | Sound on / off | Speaker button |
-| P | Frame rate panel | Triple-tap the clock |
+| P | Frame rate and network panel | Triple-tap the clock |
+| L | Add delay, while in a mates' race | Tap that panel |
 
 ## How it fits together
 
 - `src/main.ts`: the loop. Steps the race 60 times a second and draws in between.
 - `src/race/source.ts`: `RaceSource`, the only thing the scene, HUD and sound know about
   a race. They never ask how the kart moves.
-- `src/race/standin.ts`: **a stand-in kart, to be deleted.** It exists so the world could be
-  built before the real kart module. Its handling numbers are guesses, not decisions.
-- `src/road.ts`: distance along the road, side to side position, widths.
+- `src/race/solo.ts` runs `packages/kart` on its own. `src/race/live.ts` is a race on the
+  server: it predicts every kart, then eases towards what the server says.
+- `src/mates.ts`: the room screen: code, link, square code, names, ready.
 - `src/scene/`: the bend, town, kart, ears, scent trail, smoke and camera.
 
-**Plugging in the real kart (Track A):** write a `RaceSource` around `packages/kart` and
-change the one `newRace` line in `src/main.ts`. The same goes for the live server later.
-
 `npm run build:single -w @beagle/client` makes `dist-single/index.html`, the whole game in
-one file, handy for sending a private test link.
+one file, handy for sending a
+private test link. Racing mates needs the server, so that button does nothing useful there.

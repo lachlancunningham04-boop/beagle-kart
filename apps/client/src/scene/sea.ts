@@ -2,7 +2,7 @@
 // little star glints. The nets are one small texture, so it stays cheap on a phone.
 
 import * as THREE from "three";
-import type { Road } from "../road";
+import type { Road } from "@beagle/kart";
 import { seeded } from "./kit";
 
 export const SEA_LEVEL = -0.75;

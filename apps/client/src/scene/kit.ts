@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import type { Road } from "../road";
+import type { Road } from "@beagle/kart";
 import { painted, skinLayer, skinMetres, type Skin } from "./skins";
 
 /** Bright seaside toy-box colours. The look is recorded in docs/decisions.md (26 Dec 2026). */

@@ -1,20 +1,20 @@
 const pick = (root: HTMLElement, selector: string) => root.querySelector<HTMLElement>(selector)!;
 
-/** The title screen, laid out like a handheld's home menu: one thing is always selected. */
+/** The title and lobby screens, laid out like a handheld's home menu: one thing is always selected. */
 export class Menu {
   private readonly choices: HTMLElement[];
-  private chosen = 0;
+  private chosen: HTMLElement | null = null;
 
   constructor(
     private readonly root: HTMLElement,
     private readonly moved: () => void,
   ) {
     this.choices = [...root.querySelectorAll<HTMLElement>("[data-pick]")];
-    this.choices.forEach((el, i) => {
-      el.addEventListener("focus", () => this.choose(i));
-      el.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && this.choose(i));
-    });
-    this.choose(this.choices.findIndex((el) => el.matches("[data-drive]")));
+    for (const el of this.choices) {
+      el.addEventListener("focus", () => this.choose(el));
+      el.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && this.choose(el));
+    }
+    this.show("[data-home]");
 
     const keys = pick(root, "[data-keys]");
     const course = pick(root, "[data-course]");
@@ -25,27 +25,34 @@ export class Menu {
       controls.setAttribute("aria-pressed", String(!keys.hidden));
     });
     addEventListener("keydown", (e) => {
-      if (this.root.hidden) return;
+      if (this.root.hidden || e.target instanceof HTMLInputElement) return;
       const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.code];
       if (!step) return;
       e.preventDefault();
-      const next = Math.min(this.choices.length - 1, Math.max(0, this.chosen + step));
-      this.choices[next]!.focus({ preventScroll: true });
+      const open = this.choices.filter((el) => el.offsetParent !== null);
+      const next = Math.min(open.length - 1, Math.max(0, open.indexOf(this.chosen!) + step));
+      open[next]?.focus({ preventScroll: true });
     });
     this.tick();
     setInterval(() => this.tick(), 1000);
   }
 
+  /** Swap between the title's deck and the lobby's. */
+  show(deck: "[data-home]" | "[data-lobby]"): void {
+    for (const each of this.root.querySelectorAll<HTMLElement>(".deck")) each.hidden = !each.matches(deck);
+    this.choose(pick(this.root, `${deck} [data-first]`), true);
+  }
+
   /** How much of the window the menu covers, so the view can centre Otto in the rest. */
   cover(): { left: number; bottom: number } {
-    const deck = pick(this.root, ".deck").getBoundingClientRect();
+    const deck = pick(this.root, ".deck:not([hidden])").getBoundingClientRect();
     return deck.width < innerWidth ? { left: deck.right, bottom: 0 } : { left: 0, bottom: innerHeight - deck.top };
   }
 
-  private choose(i: number): void {
-    if (this.chosen !== i && this.choices[this.chosen]?.classList.contains("on")) this.moved();
-    this.chosen = i;
-    this.choices.forEach((el, k) => el.classList.toggle("on", k === i));
+  private choose(el: HTMLElement, quiet = false): void {
+    if (!quiet && this.chosen !== el) this.moved();
+    this.chosen = el;
+    for (const each of this.choices) each.classList.toggle("on", each === el);
   }
 
   private tick(): void {

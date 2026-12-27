@@ -1,4 +1,4 @@
-import type { Road } from "./road";
+import type { Road } from "@beagle/kart";
 
 const STEP = 4;
 
@@ -36,6 +36,6 @@ export function roadMap(road: Road, from: number, to: number, scenery: boolean):
   return (
     `<svg viewBox="${[left, top, width, height].map((n) => n.toFixed(1)).join(" ")}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">` +
     `${back}<path class="kerb" d="${scenery ? whole : line(lap)}" /><path class="road" d="${scenery ? whole : line(lap)}" />` +
-    `${scenery ? `<path class="lap" d="${line(lap)}" />` : ""}${flag}<circle class="me" r="${scenery ? 8 : 11}" cx="${lap[0]![0].toFixed(1)}" cy="${lap[0]![1].toFixed(1)}" /></svg>`
+    `${scenery ? `<path class="lap" d="${line(lap)}" />` : ""}${flag}${scenery ? `<circle class="me" r="8" cx="${lap[0]![0].toFixed(1)}" cy="${lap[0]![1].toFixed(1)}" />` : ""}</svg>`
   );
 }

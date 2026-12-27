@@ -27,6 +27,9 @@
         <span data-left></span>
       </button>
       <div class="tools">
+        <button type="button" class="panel round" data-quit aria-label="Back to the menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4.5l8 7" /><path d="M6.5 10v9h11v-9" /></svg>
+        </button>
         <button type="button" class="panel round" data-again aria-label="Start again">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.4-5.3" /><path d="M8 2.8 7.2 7l4.2.8" /></svg>
         </button>
@@ -34,6 +37,8 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /><path class="off" d="m16 9.5 5 5m0-5-5 5" /></svg>
         </button>
       </div>
+      <b class="place" data-place hidden></b>
+      <p class="notice panel" data-notice role="status" hidden></p>
       <div class="map" data-map></div>
       <div class="lights panel" data-lights><i></i><i></i><i></i></div>
       <p class="caption panel"><kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> hold to drift</p>
@@ -65,7 +70,7 @@
         <span data-t="Beagle"><i>Beagle</i></span>
         <span data-t="Kart"><i>Kart</i></span>
       </h1>
-      <div class="deck">
+      <div class="deck" data-home>
         <section class="card panel" data-course>
           <div class="view" data-view></div>
           <div class="about">
@@ -94,16 +99,44 @@
           <button type="button" class="tile" data-pick data-mute aria-pressed="true" aria-label="Sound">
             <svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M4 12.5h5L16 7v18l-7-5.5H4Z" /><path class="b on" d="M20.5 12a6 6 0 0 1 0 8M24 8.5a11 11 0 0 1 0 15" /><path class="b off" d="m21 12.5 7 7m0-7-7 7" /></svg>
           </button>
-          <button type="button" class="go" data-pick data-drive>Drive</button>
+          <button type="button" class="go" data-pick data-first data-drive>Drive</button>
         </div>
+        <button type="button" class="go mates" data-pick data-mates>Race a mate</button>
       </div>
+      <form class="deck" data-lobby hidden>
+        <section class="panel ticket">
+          <div class="qr" data-qr hidden></div>
+          <div class="about">
+            <h2>Race code</h2>
+            <output data-code>----</output>
+            <button type="button" class="small" data-pick data-share>Send the link</button>
+          </div>
+        </section>
+        <section class="panel crew">
+          <label><i data-chip></i><input data-name maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" /></label>
+          <ul data-crew></ul>
+        </section>
+        <p class="word" data-word role="status"></p>
+        <label class="other" data-other>Got a code?
+          <input data-enter maxlength="4" placeholder="ABCD" aria-label="Race code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
+          <button type="button" class="small" data-pick data-join>Join</button>
+        </label>
+        <div class="row">
+          <button type="button" class="tile" data-pick data-leave aria-label="Back">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M14 7 5 16l9 9v-5h12v-8H14Z" /></svg>
+          </button>
+          <button type="submit" class="go" data-pick data-first data-ready>I'm ready</button>
+        </div>
+      </form>
     </main>
 
     <section id="result" class="panel" hidden aria-live="polite">
       <header class="bar"><b data-verdict></b></header>
       <b data-final></b>
       <p data-best></p>
+      <ol data-table hidden></ol>
       <button type="button" class="go" data-rematch>Go again</button>
+      <button type="button" class="small" data-quit>Back to the menu</button>
     </section>
   </body>
 </html>

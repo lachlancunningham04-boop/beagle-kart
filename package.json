@@ -10,10 +10,11 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc -b packages/protocol packages/kart apps/client",
+    "typecheck": "tsc -b packages/protocol packages/kart packages/kart/test apps/server apps/client",
     "test": "npm run test --workspaces --if-present",
     "dev": "npm run dev -w @beagle/client",
-    "build": "npm run build -w @beagle/client"
+    "build": "npm run build -w @beagle/client",
+    "serve": "npm run build && npm run start -w @beagle/server"
   },
   "devDependencies": {
     "typescript": "^7.1.2"

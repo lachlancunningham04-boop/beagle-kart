@@ -198,7 +198,8 @@ kbd {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  align-content: center;
+  align-content: safe center;
+  overflow-y: auto; /* a phone on its side, with the browser's bars showing */
   padding: 18px calc(18px + var(--right)) calc(22px + var(--bottom)) calc(18px + var(--left));
   background:
     linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 16px 16px,
@@ -291,6 +292,12 @@ kbd {
 .map .flag {
   stroke: var(--red);
   stroke-width: 6;
+}
+
+.map .rival {
+  fill: var(--aqua);
+  stroke: #fff;
+  stroke-width: 3;
 }
 
 .view .me,
@@ -416,6 +423,190 @@ kbd {
   display: none;
 }
 
+.go.mates {
+  color: #8a3b06;
+  background: linear-gradient(#fff6cf, #ffe07a 48%, #ffcb3d 52%, #ffd968);
+  border-color: #b86a16;
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 5px 0 #c98221;
+}
+
+.go.mates:active {
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 1px 0 #c98221;
+}
+
+.small {
+  position: relative;
+  padding: 7px 14px;
+  color: var(--navy);
+  background: linear-gradient(#fff, #f2f4f8 48%, #dfe4ec 52%, #edf0f5);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 #a6afc0;
+}
+
+.small:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #a6afc0;
+}
+
+/* Lobby */
+
+.ticket {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+}
+
+.ticket .about {
+  flex: 1;
+  justify-items: start;
+}
+
+.ticket h2 {
+  font: inherit;
+  color: var(--line);
+}
+
+.ticket output {
+  font: 400 52px/1 var(--chunky);
+  letter-spacing: 0.06em;
+  color: var(--navy);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.qr {
+  flex: none;
+  width: 128px;
+  height: 128px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.crew {
+  overflow: hidden;
+}
+
+.crew ul,
+#result ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.crew label,
+.crew li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 14px;
+}
+
+.crew li {
+  border-top: 2px dotted #aeb6c6;
+}
+
+.crew i,
+#result ol i {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+}
+
+.crew .ready {
+  color: #1d7a3e;
+}
+
+input {
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 2px solid #aeb6c6;
+  border-radius: 8px;
+  padding: 5px 10px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--navy);
+}
+
+input::placeholder {
+  color: #68718a;
+}
+
+.crew input {
+  grid-column: 2 / 4;
+}
+
+.other {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.other input {
+  text-transform: uppercase;
+}
+
+.word:empty {
+  display: none;
+}
+
+.word {
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+[data-lobby] {
+  grid-auto-rows: max-content;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+#title:has([data-lobby]:not([hidden])) h1 {
+  font-size: clamp(32px, min(11vw, 7vh), 72px); /* leave room for everyone's dogs */
+}
+
+[data-lobby] .row {
+  position: sticky; /* always in reach, however many mates turn up */
+  bottom: 0;
+  background: var(--paper);
+  grid-template-columns: 76px 1fr;
+}
+
+[data-lobby] .go {
+  font-size: 24px;
+}
+
+.go[aria-pressed="true"] {
+  color: var(--line);
+  background: linear-gradient(#fff, #e6eaf1 48%, #d6dce6 52%, #e4e8ef);
+  border-color: var(--line);
+  box-shadow: inset 0 0 0 3px #fff, 0 5px 0 #a6afc0;
+}
+
+.go:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* Corner brackets round whatever is selected */
 
 [data-pick]:focus-visible {
@@ -461,6 +652,31 @@ kbd {
   font-size: 32px;
   line-height: 1.05;
   color: var(--navy);
+}
+
+.place {
+  position: fixed;
+  left: calc(16px + var(--left));
+  top: calc(98px + var(--top));
+  font: 400 clamp(44px, 9vw, 72px) / 1 var(--chunky);
+  color: var(--yellow);
+  -webkit-text-stroke: 10px var(--navy);
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+
+.notice {
+  position: fixed;
+  left: 50%;
+  top: calc(170px + var(--top));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 16px;
+}
+
+.mates [data-again] {
+  display: none;
 }
 
 .tools {
@@ -846,6 +1062,30 @@ kbd {
   margin-top: 6px;
 }
 
+#result .go[aria-pressed] {
+  font-size: 22px;
+}
+
+#result ol {
+  width: 100%;
+  padding: 4px 14px;
+}
+
+#result li {
+  display: grid;
+  grid-template-columns: 32px 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  padding: 0 8px;
+  text-align: left;
+  border-radius: 8px;
+}
+
+#result li.mine {
+  background: #ffeeaa;
+}
+
 @media (orientation: portrait) {
   .buttons {
     flex-direction: column;
@@ -860,6 +1100,14 @@ kbd {
 
   .map {
     width: 74px;
+  }
+
+  .place {
+    top: calc(146px + var(--top)); /* under the bone */
+  }
+
+  .notice {
+    top: calc(262px + var(--top));
   }
 
   .lights {
@@ -915,6 +1163,11 @@ kbd {
 }
 
 @media (orientation: landscape) and (max-height: 479px) {
+  [data-lobby] {
+    align-content: start;
+    gap: 10px;
+  }
+
   .map {
     width: 84px;
   }
@@ -930,6 +1183,73 @@ kbd {
 
   .row {
     grid-template-columns: 64px 64px 1fr;
+  }
+
+  [data-home] {
+    gap: 12px;
+  }
+
+  [data-home] .card {
+    min-height: 0;
+  }
+
+  [data-home] .view {
+    min-height: 96px;
+  }
+
+  .go.mates {
+    padding-block: 12px;
+    font-size: 24px;
+  }
+
+  [data-lobby] .row {
+    grid-template-columns: 64px 1fr;
+  }
+
+  .ticket {
+    padding: 8px 14px;
+  }
+
+  .ticket .about {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .ticket output {
+    font-size: 36px;
+  }
+
+  .ticket h2,
+  .qr {
+    display: none; /* turn the phone upright for the square code */
+  }
+}
+
+@media (orientation: landscape) and (max-height: 330px) {
+  .deck {
+    padding-block: 8px calc(10px + var(--bottom));
+  }
+
+  [data-home] {
+    gap: 8px;
+  }
+
+  [data-home] .card p {
+    display: none;
+  }
+
+  [data-home] .view {
+    min-height: 70px;
+  }
+
+  .row button {
+    height: 52px;
+  }
+
+  .go.mates {
+    padding-block: 8px;
+    font-size: 20px;
   }
 }
 

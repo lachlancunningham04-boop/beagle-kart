@@ -27,7 +27,7 @@ export class Input {
   constructor(private readonly pad: HTMLElement) {
     addEventListener("keydown", (e) => {
       const action = KEYS[e.code];
-      if (!action) return;
+      if (!action || e.target instanceof HTMLInputElement) return;
       if (!(e.target instanceof HTMLButtonElement)) e.preventDefault();
       this.held.add(e.code);
     });

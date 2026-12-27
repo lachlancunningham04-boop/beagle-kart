@@ -1,15 +1,15 @@
-import type { InputPacket, RaceState } from "@beagle/protocol";
-
-export const TICK_HZ = 60;
+import type { Controls } from "@beagle/kart";
+import type { RaceState } from "@beagle/protocol";
 
 /**
- * Where the race comes from. The scene, HUD and sound only ever see this, so the stand-in
- * can be swapped for the kart module (checkpoint 1.1) and then a live room (1.2) without
- * touching them.
+ * Where the race comes from: this phone alone, or a live room. The scene, HUD and sound only
+ * ever see this.
  */
 export interface RaceSource {
   readonly state: RaceState;
   readonly myId: string;
+  /** How fast to run this phone's clock, near 1. A live race nudges it to stay just ahead of the server. */
+  readonly pace: number;
   /** Advance one tick with this phone's controls. */
-  step(controls: Omit<InputPacket, "tick">): RaceState;
+  step(controls: Controls): RaceState;
 }

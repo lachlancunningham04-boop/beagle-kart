@@ -1,6 +1,6 @@
 import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
-import { wrapAngle } from "../road";
+import { wrapAngle } from "@beagle/kart";
 import { toWorld } from "./kit";
 
 /** Rides behind the kart, a beat late into corners, and stretches out on a boost. */
@@ -46,14 +46,16 @@ export class ChaseCamera {
     this.lens(this.calm ? 0 : this.stretch * 7);
   }
 
-  /** The title view: a slow look around the front of the van, in the part the menu leaves clear. */
-  showOff(kart: KartState, time: number, menu: { left: number; bottom: number }): void {
+  /** The title view, with a mate in frame once one turns up: a slow look around the front of the van, in the part the menu leaves clear. */
+  showOff(kart: KartState, mate: KartState | null, time: number, menu: { left: number; bottom: number }): void {
     const angle = kart.heading + 0.5 + Math.sin(time * 0.22) * 0.2;
     const tall = this.camera.aspect < 1;
-    const away = tall ? 7.6 : 7;
-    const centre = toWorld(kart.x, kart.y, tall ? 2.35 : 2.15);
+    const away = (tall ? 7.6 : 7) + (mate ? 3 : 0);
+    const x = mate ? (kart.x + mate.x) / 2 : kart.x;
+    const y = mate ? (kart.y + mate.y) / 2 : kart.y;
+    const centre = toWorld(x, y, tall ? 2.35 : 2.15);
     this.camera.position.copy(
-      toWorld(kart.x + Math.cos(angle) * away, kart.y + Math.sin(angle) * away, 3),
+      toWorld(x + Math.cos(angle) * away, y + Math.sin(angle) * away, 3),
     );
     this.camera.lookAt(centre);
     const { innerWidth: w, innerHeight: h } = window;

@@ -1,7 +1,7 @@
 // Chip Van Bend: road from the course file, everything else dressed around it.
 
 import * as THREE from "three";
-import type { Road } from "../road";
+import type { Road } from "@beagle/kart";
 import { Batch, PAINT, besideRoad, brush, paintedTexture, ribbon, seeded, toWorld } from "./kit";
 import { SEA_LEVEL, buildSea } from "./sea";
 import { glossy, lawnAndSand, type Skin } from "./skins";
