@@ -29,7 +29,8 @@ cd tools/map-builder
   whole numbers and lays them out so they zip small, and `apps/client/src/scene/unpack.ts` reads
   them back. Change the numbers at the top of one and you must change the other.
 - **`climate.py`** makes `packages/town/src/climate.ts`, the squeezed climate map behind the
-  environments. It only needs running again if the rules in it change.
+  environments. It only needs running again if the rules in it change. After changing them, add the
+  place that was wrong to "the whole world makes sense" in `packages/town/test/town.test.ts`.
 - **To add a building the data missed**, trace it into `traced.json` in metres (x east,
   y north, from the start of the course) and run all three.
 - Shop names are made up. Keep them that way.
@@ -44,5 +45,6 @@ cd tools/map-builder
   photo itself isn't in the game or in git.
 
 - Climate: NASA POWER, Creative Commons Attribution 4.0. Credited in towns made in the browser.
+- Which climate squares are open sea: Natural Earth coastlines, public domain.
 
 The first and last of the Nelson Bay ones ask for a credit, so both are on the title card. Leave them there.

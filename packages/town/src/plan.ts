@@ -2,6 +2,7 @@
 // anything up: the same facts and the same lap always come out as the same file.
 
 import { putBuildings } from "./buildings";
+import { winterOf } from "./environment";
 import { Dice, makeGrid } from "./geo";
 import { dress, grow, piersOf } from "./growth";
 import { lay } from "./infrastructure";
@@ -26,6 +27,7 @@ export function planTown(survey: Survey, lap: Lap): TownFile {
     course: lap.course,
     where: survey.facts.where,
     environment: survey.environment,
+    winter: winterOf(survey.facts),
     surfaces: surfacesOf(site),
     box: site.box,
     road: site.heights,

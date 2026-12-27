@@ -83,6 +83,9 @@ export type Paint =
 /** What sort of place it is, which picks its colours and its plants. */
 export type Environment = "coast" | "bush" | "outback" | "desert" | "tropics" | "sunny" | "green" | "snow";
 
+/** Whether it ever gets cold, and whether that brings snow. */
+export type Winter = "mild" | "cool" | "snowy";
+
 /** What a street is made of. */
 export type Surface = "asphalt" | "concrete" | "setts" | "dirt";
 
@@ -113,6 +116,7 @@ export interface TownFile {
   course: CourseFile;
   where: [lat: number, lon: number];
   environment?: Environment; // towns from before there were any are all "coast"
+  winter?: Winter; // and from before this, "cool"
   surfaces?: Array<[from: number, to: number, of: Surface]>; // round the lap, wherever it isn't asphalt
   box: Box; // the part built in detail
   road: number[]; // heights, evenly spaced round the lap

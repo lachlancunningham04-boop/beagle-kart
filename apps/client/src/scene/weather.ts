@@ -7,8 +7,11 @@ import type { Look } from "./looks";
 export const SKIES = ["sunny", "cloudy", "rain", "storm", "fog", "snow", "snowstorm", "dust storm"] as const;
 export type Weather = (typeof SKIES)[number];
 
-const CHOICES = ["as it comes", ...SKIES] as const;
-export type Choice = (typeof CHOICES)[number];
+const USUAL = "as it comes";
+export type Choice = typeof USUAL | Weather;
+
+/** Only what the place really gets: no snow in Madrid, even if you last asked for it in Banff. */
+const choices = ({ weather }: Pick<Look, "weather">): Choice[] => [USUAL, ...SKIES.filter((s) => weather.includes(s))];
 
 const KEY = "beagle-kart:weather";
 
@@ -49,18 +52,19 @@ export const air = {
   far: { value: new THREE.Color() }, // what distant things fade into; hours.ts keeps it up to date
 };
 
-export function savedWeather(): Choice {
+export function savedWeather(look: Look): Choice {
   try {
     const kept = localStorage.getItem(KEY) as Choice;
-    if (CHOICES.includes(kept)) return kept;
+    if (choices(look).includes(kept)) return kept;
   } catch {
     // Private window: start with the usual.
   }
-  return CHOICES[0];
+  return USUAL;
 }
 
-export function nextWeather(choice: Choice): Choice {
-  const next = CHOICES[(CHOICES.indexOf(choice) + 1) % CHOICES.length]!;
+export function nextWeather(choice: Choice, look: Look): Choice {
+  const list = choices(look);
+  const next = list[(list.indexOf(choice) + 1) % list.length]!;
   try {
     localStorage.setItem(KEY, next);
   } catch {

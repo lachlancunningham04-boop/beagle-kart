@@ -200,7 +200,7 @@ const LOOKS: Record<Environment, Look> = {
     haze: "#dcebf4",
     bounce: "#dfe6cc",
     cold: 0.55,
-    weather: ["sunny", "sunny", "cloudy", "cloudy", "rain", "rain", "storm", "fog", "snow"],
+    weather: ["sunny", "sunny", "cloudy", "cloudy", "rain", "rain", "storm", "fog"],
   },
 
   /** Snow on the ground and the road swept clear of it. */
@@ -232,5 +232,10 @@ const LOOKS: Record<Environment, Look> = {
 };
 
 /** Towns from before there were environments all looked like the coast. */
-export const lookOf = ({ environment = "coast" }: Pick<TownFile, "environment">): Look => LOOKS[environment];
+export function lookOf({ environment = "coast", winter = "cool" }: Pick<TownFile, "environment" | "winter">): Look {
+  const look = LOOKS[environment];
+  if (environment !== "green") return look;
+  // Green covers everywhere from Bogotá to Berlin.
+  return { ...look, cold: winter === "mild" ? 0 : look.cold, weather: winter === "snowy" ? [...look.weather, "snow"] : look.weather };
+}
 export const coast = COAST;

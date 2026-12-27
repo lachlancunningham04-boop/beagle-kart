@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace } from "@beagle/kart";
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
-import { GROWS, environmentOf, geo, planTown, survey, type Facts, type Grid, type Survey } from "../src/index";
+import { GROWS, environmentOf, winterOf, geo, planTown, survey, type Facts, type Grid, type Survey } from "../src/index";
 import { cornersOf } from "../src/buildings";
 import { Mask } from "../src/mask";
 
@@ -200,6 +200,35 @@ describe("environments", () => {
     expect(at(54.49, -0.61, 20, true)).toBe("green"); // Whitby
     expect(at(51.18, -115.57, 1388)).toBe("snow"); // Banff
     expect(at(-36.5, 148.3, 1365)).toBe("snow"); // Thredbo, which is only cold because it's high
+  });
+
+  test("the whole world makes sense", () => {
+    const world: Array<[name: string, lat: number, lon: number, high: number, sea: boolean, is: string]> = [
+      ["Jamestown, St Helena", -15.93, -5.72, 40, true, "sunny mild"], // it only rains on the hills, not the sea round it
+      ["St Helena, Melbourne", -37.69, 145.13, 100, false, "bush mild"],
+      ["St Helena, California", 38.51, -122.47, 78, false, "sunny mild"],
+      ["Madrid", 40.42, -3.7, 650, false, "sunny mild"],
+      ["Lisbon", 38.71, -9.14, 20, true, "sunny mild"],
+      ["Las Palmas", 28.12, -15.43, 10, true, "sunny mild"],
+      ["Perth", -31.95, 115.86, 10, true, "coast mild"],
+      ["Hobart", -42.88, 147.33, 20, true, "green cool"],
+      ["London", 51.5, -0.12, 15, false, "green cool"],
+      ["Berlin", 52.52, 13.4, 35, false, "green snowy"],
+      ["New York", 40.71, -74, 10, true, "green snowy"],
+      ["Denver", 39.74, -104.99, 1609, false, "green snowy"], // snows some winters, but not a ski town
+      ["Beijing", 39.9, 116.4, 45, false, "green snowy"],
+      ["Tokyo", 35.68, 139.76, 10, true, "green mild"], // no gum trees
+      ["Bogota", 4.71, -74.07, 2600, false, "green mild"], // too high for jungle
+      ["Mexico City", 19.43, -99.13, 2240, false, "green mild"],
+      ["Quito", -0.18, -78.47, 2850, false, "green mild"],
+      ["Singapore", 1.35, 103.82, 15, true, "tropics mild"],
+      ["Honolulu", 21.31, -157.86, 5, true, "tropics mild"],
+      ["Dubai", 25.2, 55.27, 5, true, "desert mild"], // by the sea, and still a desert
+      ["Lima", -12.05, -77.04, 150, true, "desert mild"],
+      ["Moscow", 55.75, 37.62, 150, false, "snow snowy"],
+    ];
+    const got = world.map(([name, lat, lon, high, sea]) => `${name}: ${at(lat, lon, high, sea)} ${winterOf({ where: [lat, lon] })}`);
+    expect(got).toEqual(world.map(([name, , , , , is]) => `${name}: ${is}`));
   });
 
   test("only what grows there gets planted", () => {

@@ -2,7 +2,7 @@
 // decides what grows there, what the houses are made of and, in the game, all the colours.
 
 import { GRID, RUNS, type Climate } from "./climate";
-import type { Environment, Facts } from "./types";
+import type { Environment, Facts, Winter } from "./types";
 
 let grid = "";
 
@@ -14,18 +14,31 @@ export function climate(lat: number, lon: number): Climate {
   return (grid[row * GRID.wide + column] as Climate | undefined) ?? (lat > 0 ? "s" : "c"); // off the end is the ice
 }
 
-const SNOWLINE = 1300; // metres. Half a degree is too wide to notice one mountain
+// Half a degree is too wide to notice one mountain, so a town's own height has a say. In metres.
+const SNOWLINE = 1300; // where the country round about is cool already
+const PEAKS = 2000; // and where it isn't
+const HIGHLANDS = 1500; // too high for jungle
 
 export function environmentOf({ where: [lat, lon], height }: Pick<Facts, "where" | "height">, sea: boolean): Environment {
   const australia = lat > -45 && lat < -10 && lon > 112 && lon < 154;
   const weather = climate(lat, lon);
-  if (weather === "s" || (Math.abs(lat) > 30 && height(0, 0) > SNOWLINE && weather !== "d")) return "snow";
-  if (weather === "t") return "tropics";
+  const high = height(0, 0);
+  const north = Math.abs(lat); // or as far south
+  if (weather === "s") return "snow";
   if (weather === "d") return australia ? "outback" : "desert";
-  if (weather === "c") return "green";
+  if ((north > 30 && high > SNOWLINE && (weather === "c" || weather === "n")) || (north > 36 && high > PEAKS)) return "snow";
+  if (weather === "t") return high > HIGHLANDS ? "green" : "tropics";
+  if (weather === "c" || weather === "n") return "green";
   if (australia) return sea ? "coast" : "bush";
   if (weather === "m") return "sunny";
-  return sea && Math.abs(lat) < 38 ? "coast" : "green";
+  return sea && north < 31 ? "coast" : "green";
+}
+
+/** How cold it gets, which decides whether it can ever snow there. */
+export function winterOf({ where: [lat, lon] }: Pick<Facts, "where">): Winter {
+  const weather = climate(lat, lon);
+  if (weather === "k" || weather === "n" || weather === "s") return "snowy";
+  return weather === "c" && Math.abs(lat) > 30 ? "cool" : "mild";
 }
 
 export interface Growing {

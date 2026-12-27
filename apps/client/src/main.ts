@@ -65,7 +65,7 @@ scene.fog = new THREE.Fog(look.haze, 70, 700);
 const picture = new Picture(renderer, look.cold);
 let grain = savedGrain();
 let hours = savedHours();
-let skies = savedWeather();
+let skies = savedWeather(look);
 let held: Light | null = null; // for checking the game from a script
 const light = new THREE.HemisphereLight();
 const sun = new THREE.DirectionalLight();
@@ -464,7 +464,7 @@ function listen(): void {
   vane.addEventListener("click", () => {
     sound.wake();
     sound.blip(true);
-    skies = nextWeather(skies);
+    skies = nextWeather(skies, look);
     vane.textContent = `Weather: ${skies}`;
   });
   const mutes = document.querySelectorAll<HTMLElement>("[data-mute]");
