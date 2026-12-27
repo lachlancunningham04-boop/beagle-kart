@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace } from "@beagle/kart";
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
-import { GROWS, environmentOf, winterOf, geo, planTown, survey, type Facts, type Grid, type Survey } from "../src/index";
+import { GROWS, environmentOf, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Grid, type Survey } from "../src/index";
 import { cornersOf } from "../src/buildings";
 import { Mask } from "../src/mask";
 
@@ -248,5 +248,36 @@ describe("environments", () => {
     const file = planTown(dirt, dirt.laps[0]!);
     const covered = file.surfaces!.filter(([, , of]) => of === "dirt").reduce((sum, [from, to]) => sum + to - from, 0);
     expect(covered / dirt.laps[0]!.road.length).toBeGreaterThan(0.9);
+  });
+});
+
+describe("regions", () => {
+  test.each<[string, number, number, string]>([
+    ["Cairns", -16.92, 145.77, "far-north"], ["Innisfail", -17.524, 146.03, "innisfail"], ["Mackay", -21.14, 149.19, "north-queensland"],
+    ["Paddington, Brisbane", -27.46, 152.998, "brisbane"], ["Woolgoolga", -30.11, 153.2, "new-south-wales"], ["Glebe", -33.88, 151.187, "inner-sydney"],
+    ["Brighton", -37.905, 144.99, "melbourne"], ["Fitzroy", -37.8, 144.978, "inner-melbourne"], ["Battery Point", -42.892, 147.333, "battery-point"],
+    // Towns that face each other over a border.
+    ["Coolangatta", -28.168, 153.537, "gold-coast"], ["Goondiwindi", -28.547, 150.307, "queensland"], ["Stanthorpe", -28.66, 151.93, "queensland"],
+    ["Tenterfield", -29.05, 152.02, "new-south-wales"], ["Albury", -36.075, 146.92, "new-south-wales"], ["Wodonga", -36.121, 146.888, "victoria"],
+    ["Eden", -37.065, 149.905, "new-south-wales"], ["Mallacoota", -37.56, 149.75, "victoria"], ["Mildura", -34.19, 142.16, "victoria"],
+  ])("%s", (_, lat, lon, last) => {
+    const { path } = regionOf([lat, lon]);
+    expect(path.slice(0, 2)).toEqual(["australasia", "australia"]);
+    expect(path.at(-1)).toBe(last);
+  });
+
+  test("somewhere we haven't been yet is left as it was", () => {
+    expect(regionFile([43.37, -8.4])).toBe(null); // A Coruña, Galicia
+    expect(regionOf([43.37, -8.4]).kit.houses).toEqual([]);
+  });
+
+  test("a town is built the way its region builds", () => {
+    const styles = (name: string) => new Set(planTown(towns[name]!, towns[name]!.laps[0]!).buildings.map((b) => b.style).filter(Boolean));
+    expect(styles("nelson-bay").size).toBeGreaterThan(2);
+    for (const style of [...styles("nelson-bay"), ...styles("temora")]) expect(style).not.toMatch(/queenslander|creambrick|georgian/);
+  });
+
+  test("worship goes by who worships there", () => {
+    expect([worship("sikh"), worship("muslim"), worship("buddhist"), worship("christian"), worship("jewish"), worship()]).toEqual(["gurdwara", "mosque", "temple", "church", null, null]);
   });
 });

@@ -5,9 +5,10 @@ import { FINISH } from "./environment";
 import { area, away, clamp, holds, inside, middle, round } from "./geo";
 import { Mask } from "./mask";
 import type { Names } from "./names";
+import { COATS, pickStyle, regionOf, worship } from "./regions";
 import { VERGE, type Site } from "./site";
 import { fronted, paved, widthOf } from "./streets";
-import type { Building, Kind, Outline, Point, Way } from "./types";
+import type { Building, Kind, Outline, Point, Style, Way } from "./types";
 
 const CLOSE = 32; // metres from the road that need all their small details
 const SET_BACK = 45; // as far as a shop can be from the street, with only its car park in front
@@ -159,6 +160,7 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
   const { survey, dice, box, solid, taken } = site;
   const { facts } = survey;
   const finish = FINISH[survey.environment];
+  const { kit } = regionOf(facts.where);
   const zones = (words: RegExp) => {
     const mask = new Mask(box, 2);
     for (const a of facts.areas) if (words.test(a.kind)) mask.fill(a.rings);
@@ -181,6 +183,24 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
       if (built.at(x, y) && !inside(x, y, own)) return false;
     }
     return true;
+  };
+  const prayers = [...facts.dots, ...facts.ways.map(({ tags, line }) => ({ tags, at: middle(line) }))].filter(({ tags }) => tags.amenity === "place_of_worship");
+  /** Who worships in a building, if anybody. */
+  const faith = ({ shape, kind }: Outline): Style | "church" | null => {
+    if (kind === "mosque") return "mosque";
+    const [x, y] = middle(shape);
+    const here = prayers.find(({ at }) => inside(...at, shape) || Math.hypot(at[0] - x, at[1] - y) < 4);
+    return here ? worship(here.tags.religion, here.tags.denomination) : null;
+  };
+  const style = (kind: Kind, prays: ReturnType<typeof faith>, size: number, wide: number, tall: number): Style | null => {
+    if (kind === "church") return prays && prays !== "church" ? prays : pickStyle(kit.churches, dice.roll());
+    if (kind === "shop") return pickStyle(kit.shops, dice.roll());
+    if (kind === "flats") return tall <= 4 ? pickStyle(kit.flats, dice.roll()) : null; // a tower is a tower
+    if (kind !== "house") return null;
+    const picked = pickStyle(kit.houses, dice.roll());
+    // A row of terraces needs a street to stand on, and nobody put a mansion on stumps.
+    if (picked === "terrace" && wide < 4) return "cottage";
+    return picked === "queenslander" && (size > 420 || tall > 1) ? "brick" : picked;
   };
   const waiting = new Set(survey.shops); // for a building to go in
 
@@ -234,6 +254,8 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     for (const shop of found) waiting.delete(shop);
     const sells = found.map((f) => f.sells);
     let kind = stations.has(outline) ? "station" : kindOf(outline, size, ...at, sells);
+    const prays = faith(outline);
+    if (prays && !sells.length && size > 60 && size < 1800 && /^(house|hall|church)$/.test(kind)) kind = "church";
 
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const near = parts.some((p) => site.gap(p[0], p[1]).gap < CLOSE + Math.max(p[2], p[3]) / 2);
@@ -287,17 +309,20 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     const known = outline.floors || (outline.height ? Math.round((outline.height - 0.6) / 3.1) : 0);
     const guess = { shop: dice.roll() < 0.35 ? 2 : 1, pub: 2, flats: 3, house: dice.roll() < 0.2 ? 2 : 1, hall: 1, shed: 1, garage: 1, church: 1, market: 1, office: 3, works: 1, station: 1 }[kind];
     const levels = clamp(/^(shed|garage|church|market|works|station)$/.test(kind) ? 1 : known || guess, 1, 9);
+    const manner = style(kind, prays, size, Math.max(...fronts.map(([part, side]) => parts[part]![side % 2 ? 3 : 2]), 0), known);
+    const coat = (manner && COATS[manner]) || {};
     const flatRoof = /^(shop|flats|market|office)$/.test(kind);
     const tin = kind !== "house" || dice.roll() < 0.4;
     out.push({
       kind,
+      ...(manner && { style: manner }),
       turn: round(turn, 4),
       parts: parts.map((p) => p.map((v) => round(v, 2)) as Slab),
-      levels,
-      floor: round(floor, 2),
+      levels: known ? levels : (coat.levels ?? levels),
+      floor: round(floor + (coat.lift ?? 0), 2),
       low: round(feet[0]!, 2),
-      roof: flatRoof ? dice.pick(finish.tin.slice(0, 3)) : kind === "station" ? dice.pick(finish.tin.slice(-2)) : dice.pick(tin ? finish.tin : finish.tiles),
-      wall: kind === "shop" || kind === "market" ? dice.pick(SHOP_WALLS) : kind === "pub" || (kind === "house" && dice.roll() < 0.35) ? dice.pick(finish.bricks) : dice.pick(finish.homes),
+      roof: coat.roofs ? dice.pick(coat.roofs) : flatRoof ? dice.pick(finish.tin.slice(0, 3)) : kind === "station" ? dice.pick(finish.tin.slice(-2)) : dice.pick(tin ? finish.tin : finish.tiles),
+      wall: coat.walls ? dice.pick(coat.walls) : kind === "shop" || kind === "market" ? dice.pick(SHOP_WALLS) : kind === "pub" || (kind === "house" && dice.roll() < 0.35) ? dice.pick(finish.bricks) : dice.pick(finish.homes),
       trim: dice.pick(kind === "flats" || kind === "office" ? ACCENTS : AWNINGS),
       seed: Math.floor(dice.roll() * 65536),
       near,

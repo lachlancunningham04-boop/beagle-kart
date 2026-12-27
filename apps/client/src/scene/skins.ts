@@ -256,6 +256,66 @@ const SKINS = {
       dabs(g, random, 90, ["rgba(0,0,0,.3)", "rgba(255,255,255,.3)"], 7, 6);
     },
   },
+  fibro: {
+    // Flat sheets with a strip over every join.
+    metres: 2.4,
+    draw(g, random) {
+      fill(g, "#fbfaf8");
+      dabs(g, random, 30, ["#ffffff", "#f4f3f1"], 7, 5);
+      for (const x of [0, 32]) {
+        g.fillStyle = "#ffffff";
+        g.fillRect(x, 0, 4, SIZE);
+        g.fillStyle = "#cfccd4";
+        g.fillRect(x + 4, 0, 2, SIZE);
+      }
+    },
+  },
+  ashlar: {
+    // Big cut stones, no two the same.
+    metres: 2.2,
+    draw(g, random) {
+      fill(g, "#c3b4ab");
+      for (let row = 0; row < 4; row++) {
+        for (let i = -1; i < 3; i++) {
+          g.fillStyle = ["#ffffff", "#f6ece2", "#ece2dc", "#fff8ea"][Math.floor(random() * 4)]!;
+          g.fillRect(i * 32 + (row % 2) * 16 + 1, row * 16 + 1, 30, 14);
+        }
+      }
+    },
+  },
+  batten: {
+    // Slats with the dark behind them, for under a house.
+    metres: 1.1,
+    draw(g) {
+      fill(g, "#5c5a70");
+      for (let i = 0; i < 4; i++) {
+        g.fillStyle = "#ffffff";
+        g.fillRect(i * 16 + 2, 0, 10, SIZE);
+      }
+      g.fillStyle = "#e4e2e8";
+      g.fillRect(0, 28, SIZE, 7);
+    },
+  },
+  lace: {
+    // Cast iron: rings and bars, as far as you can tell from a kart.
+    metres: 0.8,
+    draw(g) {
+      fill(g, "#6d7088");
+      g.strokeStyle = "#ffffff";
+      g.lineWidth = 5;
+      for (const [x, y] of [[16, 32], [48, 32]] as const) {
+        g.beginPath();
+        g.arc(x, y, 11, 0, 7);
+        g.stroke();
+        g.fillStyle = "#ffffff";
+        g.fillRect(x - 18, 0, 4, SIZE);
+        g.fillRect(x - 2, 0, 4, 20);
+        g.fillRect(x - 2, 44, 4, 20);
+      }
+      g.fillRect(0, 0, SIZE, 6);
+      g.fillRect(0, SIZE - 6, SIZE, 6);
+    },
+  },
 } satisfies Record<string, { metres: number; draw: Draw }>;
 
 export type Skin = keyof typeof SKINS;

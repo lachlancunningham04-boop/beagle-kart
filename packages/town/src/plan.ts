@@ -9,12 +9,14 @@ import { lay } from "./infrastructure";
 import type { Lap } from "./lap";
 import { Names } from "./names";
 import { paintTown, surfacesOf } from "./paint";
+import { regionFile } from "./regions";
 import { shores } from "./shore";
 import { Site } from "./site";
 import { EDGE, type Survey } from "./survey";
 import type { TownFile } from "./types";
 
 export function planTown(survey: Survey, lap: Lap): TownFile {
+  const region = regionFile(survey.facts.where);
   const site = new Site(survey, lap);
   const names = new Names(new Dice(site.dice.roll() * 2 ** 31));
   const laid = lay(site);
@@ -28,6 +30,7 @@ export function planTown(survey: Survey, lap: Lap): TownFile {
     where: survey.facts.where,
     environment: survey.environment,
     winter: winterOf(survey.facts),
+    ...(region && { region }),
     surfaces: surfacesOf(site),
     box: site.box,
     road: site.heights,

@@ -94,6 +94,7 @@ const TAGS = [
   "highway", "junction", "tunnel", "bridge", "service", "access", "area", "surface", "crossing", "natural", "landuse", "leisure",
   "man_made", "waterway", "amenity", "shop", "tourism", "historic", "parking", "layer",
   "railway", "power", "office", "craft", "sport", "footway", "leaf_type", "intermittent", "width",
+  "religion", "denomination", "gauge",
 ];
 
 // The things a town runs on. Asked for by name, because the map also has every manhole cover.

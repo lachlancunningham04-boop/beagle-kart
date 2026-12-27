@@ -57,8 +57,25 @@ export interface Facts {
 export type Kind = "shop" | "pub" | "flats" | "house" | "hall" | "shed" | "garage" | "church"
   | "market" | "office" | "works" | "station"; // a supermarket, a block of offices, a factory or warehouse, where the trains stop
 
+/** The way a region builds something. Left out, it's built the way it is everywhere. */
+export type Style =
+  | "queenslander" | "fibro" | "cottage" | "georgian" | "terrace" | "creambrick" | "brick" | "bungalow" // houses
+  | "walkup" // flats
+  | "verandah" | "parapet" | "deco" // shops
+  | "chapel" | "timber" | "stone" | "mosque" | "gurdwara" | "temple"; // places of worship
+
+/** Where in the world it is, and what that changes. */
+export interface Region {
+  path: string[]; // the biggest first: australasia, australia, tasmania, hobart
+  gauge: number;
+  train: string;
+  kerb: string | null;
+  flags: string[];
+}
+
 export interface Building {
   kind: Kind;
+  style?: Style;
   turn: number;
   parts: Array<[x: number, y: number, w: number, d: number]>; // rectangles, biggest first
   levels: number;
@@ -117,6 +134,7 @@ export interface TownFile {
   where: [lat: number, lon: number];
   environment?: Environment; // towns from before there were any are all "coast"
   winter?: Winter; // and from before this, "cool"
+  region?: Region; // left out where nobody has looked into how they build yet
   surfaces?: Array<[from: number, to: number, of: Surface]>; // round the lap, wherever it isn't asphalt
   box: Box; // the part built in detail
   road: number[]; // heights, evenly spaced round the lap
