@@ -195,9 +195,11 @@ export function scrape(kart: SimKart, road: Road): void {
   const limit = reach(here.width);
   if (Math.abs(spot.lateral) <= limit) return;
   const side = Math.sign(spot.lateral);
-  const held = road.beside(spot.s, side * limit);
-  kart.x = held.x;
-  kart.y = held.y;
+  // Pulled straight in towards the road. Going by `beside` would put it back on the very same spot
+  // each time round the outside of a kink, and it would be stuck there.
+  const pull = limit / Math.abs(spot.lateral);
+  kart.x = here.x + (kart.x - here.x) * pull;
+  kart.y = here.y + (kart.y - here.y) * pull;
   const into = wrapAngle(kart.heading - here.heading) * side; // above 0: driving into it
   if (into <= 0) return;
   kart.heading = wrapAngle(kart.heading - side * into * 0.35);

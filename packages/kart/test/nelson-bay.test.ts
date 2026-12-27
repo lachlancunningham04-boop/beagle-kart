@@ -129,3 +129,14 @@ test("after the flag the dog takes a lap of honour, out of everyone's way", () =
   expect(kart.speed).toBeGreaterThan(8);
   expect(Math.abs(road.locate(kart.x, kart.y).lateral)).toBeLessThan(FEEL.kartHalfWidth + 5);
 });
+
+test("nobody gets stuck against a barrier, even with their paws off the wheel", () => {
+  for (const side of [1, -1]) {
+    for (let s = 0; s < road.length; s += 4) {
+      const p = road.beside(s, side * (road.at(s).width / 2));
+      let kart: SimKart = { ...spawn("a", 0, road), x: p.x, y: p.y, heading: p.heading, s, speed: 18 };
+      for (let i = 0; i < 4 * STEP_HZ; i++) kart = step(kart, NO_INPUT, road, i).kart;
+      expect(road.between(s, kart.s), `${side} ${s}`).toBeGreaterThan(20);
+    }
+  }
+});
