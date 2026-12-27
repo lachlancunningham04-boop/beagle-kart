@@ -53,6 +53,9 @@ def unmapped() -> Image.Image:
     # Dry grass is nearly as grey as concrete, but always a little short of blue.
     hard = (tint < 0.075) & (light > 0.42) & (soft[..., 1] - soft[..., 2] < 0.045)
     hard = ndimage.binary_opening(ndimage.binary_closing(hard, iterations=1), iterations=3)
+    # A bare patch out in the grass isn't paving, and it looks like a puddle.
+    lumps, n = ndimage.label(hard)
+    hard = np.isin(lumps, 1 + np.flatnonzero(ndimage.sum(hard, lumps, range(1, n + 1)) > 360))
     dry = (light > 0.56) & (tint >= 0.075)
     dry = ndimage.gaussian_filter(dry.astype(float), 5) > 0.5
     under = ndimage.gaussian_filter(leaves.astype(float), 3) > 0.45

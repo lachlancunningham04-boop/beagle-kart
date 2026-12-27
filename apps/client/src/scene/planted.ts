@@ -5,7 +5,9 @@ import * as THREE from "three";
 import type { Models } from "./models";
 import { painted } from "./skins";
 
-const CLOSE = 48; // metres away that the good model takes over
+// Metres away that the good model takes over. Figs are big, round and out on open grass.
+const CLOSE: Record<string, number> = { car: 45, fig: 170, pine: 110 };
+const USUALLY = 65;
 const GONE = 520;
 
 export interface Spot {
@@ -27,7 +29,7 @@ export function planted(models: Models, spots: Spot[]) {
     const id = root.addInstance(near);
     root.setMatrixAt(id, frame);
     root.setColorAt(id, tint);
-    return { id, near, far, close: true, shown: true, at: new THREE.Vector3().setFromMatrixPosition(frame) };
+    return { id, reach: CLOSE[kind] ?? USUALLY, near, far, close: true, shown: true, at: new THREE.Vector3().setFromMatrixPosition(frame) };
   });
   return {
     root,
@@ -37,7 +39,7 @@ export function planted(models: Models, spots: Spot[]) {
         const away = one.at.distanceTo(eye);
         const shown = everything || away < GONE;
         // A little slack, so nothing flickers between the two on the line.
-        const close = everything || away < CLOSE + (one.close ? 4 : 0);
+        const close = everything || away < one.reach + (one.close ? 4 : 0);
         if (shown !== one.shown) root.setVisibleAt(one.id, (one.shown = shown));
         if (close !== one.close) root.setGeometryIdAt(one.id, (one.close = close) ? one.near : one.far);
       }
