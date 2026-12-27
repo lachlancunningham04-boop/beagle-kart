@@ -47,6 +47,9 @@ npm run serve                      # with the race server, for "Race a mate"
   and dust: one small box of it that follows the camera. `outdoors()` lets a ground material get wet
   and snowed on. Which weather a town gets is the `weather` list in `looks.ts`. In the console,
   `__bk.weather("storm")` holds one; add `true` for a bolt of lightning.
+- `src/scene/bath.ts`, `scarf.ts` and `boxes.ts` move by themselves: water as a grid of columns, a
+  chain of points, and boxes that tumble on their corners. Each runs at a fixed 90 steps a second,
+  only for show, and boxes only while somebody has just hit them.
 - Lightning is one soft flash at least eight seconds apart, never a flicker, and there is none at all
   when the device asks for less motion. Keep it that way.
 - `src/scene/skins.ts` has the swaying leaves, the leaf-gap shadows and the worn lawns.

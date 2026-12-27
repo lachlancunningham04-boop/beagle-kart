@@ -22,6 +22,9 @@ export class Field {
   readonly root = new THREE.Group();
   private readonly entries = new Map<string, Entry>();
 
+  /** `splash` hears about bath water going over the side, and whose. */
+  constructor(private readonly splash: (at: THREE.Vector3, id: string) => void) {}
+
   /** Who is on the road. Only builds what changed. */
   cast(drivers: Driver[], myId: string): void {
     for (const [id, { driver }] of this.entries) {
@@ -30,7 +33,7 @@ export class Field {
     }
     for (const driver of drivers) {
       if (this.entries.has(driver.id)) continue;
-      const model = new KartModel(liveryOf(driver.slot), driver.name);
+      const model = new KartModel(liveryOf(driver.slot), driver.name, (at) => this.splash(at, driver.id));
       const tag = driver.id === myId ? null : nameTag(driver.name);
       this.root.add(model.root);
       if (tag) this.root.add(tag);

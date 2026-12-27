@@ -134,7 +134,12 @@ export function outdoors<M extends THREE.Material>(material: M, shine: number): 
     Object.assign(shader.uniforms, { wet, white, rain, now: time, far, shine: { value: shine } });
     shader.vertexShader = `varying vec3 vSpot;\n${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
-      "#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;",
+      `#include <begin_vertex>
+       #ifdef USE_INSTANCING
+         vSpot = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+       #else
+         vSpot = (modelMatrix * vec4(position, 1.0)).xyz;
+       #endif`,
     );
     shader.fragmentShader = `uniform float wet, white, rain, now, shine;\nuniform vec3 far;\nvarying vec3 vSpot;\n${BLOTCH}\n${shader.fragmentShader}`
       .replace(

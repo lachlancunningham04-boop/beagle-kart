@@ -14,6 +14,7 @@ import { LiveRace } from "./race/live";
 import { SoloRace } from "./race/solo";
 import type { RaceSource } from "./race/source";
 import { fetchTown, findRace } from "./race/towns";
+import { Boxes } from "./scene/boxes";
 import { buildBay, sunlight, type Scenery } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
 import { falling } from "./scene/falling";
@@ -76,12 +77,28 @@ sun.shadow.normalBias = 0.06;
 scene.add(light, sun, sun.target);
 
 const chase = new ChaseCamera();
-const field = new Field();
 const puffs = new Puffs();
+const field = new Field((from, id) => {
+  const kart = shown.find((k) => k.id === id);
+  if (!kart) return;
+  // Slower than the van, so it is left hanging behind.
+  push.copy(toWorld(Math.cos(kart.heading), Math.sin(kart.heading))).multiplyScalar(kart.speed * 0.75);
+  push.x += (Math.random() - 0.5) * 2;
+  push.z += (Math.random() - 0.5) * 2;
+  push.y = 1 + Math.random() * 1.6;
+  puffs.puff(from, push, DROP, 0.3, 0.1, 0.5, 0.85);
+});
+const boxes = new Boxes(road, (spot, speed, id) => {
+  if (id === race.myId) sound.thud();
+  for (let i = 0; i < 6; i++) {
+    push.set((Math.random() - 0.5) * 6, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 6);
+    puffs.puff(spot, push, DUST, 0.4, 1.3 + speed * 0.02, 0.5, 0.5);
+  }
+});
 const above = weather((away) => mode !== "title" && sound.thunder(away));
 const drops = falling();
 const scent = course.scentLines.map((line) => new ScentTrail(line));
-scene.add(field.root, puffs.points, drops.root, ...scent.map((s) => s.root));
+scene.add(field.root, boxes.mesh, puffs.points, drops.root, ...scent.map((s) => s.root));
 
 const alone: Driver[] = [{ id: "me", name: "Otto", slot: 0 }];
 let race: RaceSource = new SoloRace(road);
@@ -282,6 +299,7 @@ function blend(a: KartState, b: KartState, t: number): KartState {
 
 const SMOKE = new THREE.Color("#ffffff");
 const DUST = new THREE.Color("#ffe3a6");
+const DROP = new THREE.Color("#8fe0f5");
 const SPRAY = new THREE.Color("#c3d6e6");
 const FLAME = new THREE.Color("#ff9d2e");
 const at = new THREE.Vector3();
@@ -380,6 +398,7 @@ function frame(now: number): void {
   }
   field.update(shown, race.myId, controls.steer, chase.camera.position, clock, dt);
   pace(elapsed); // before drawing, because a change of sharpness wipes the canvas
+  boxes.update(shown, chase.camera.position, dt);
   puffs.update(dt);
   puffs.setScale(renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(chase.camera.fov / 2)));
   scent.forEach((trail, i) => {
@@ -578,6 +597,7 @@ Object.assign(window, {
     scene,
     road,
     chase,
+    boxes,
     air,
     hour: (gold: number, dusk: number, dawn = 0) => void (held = { gold, dusk, dawn }),
     weather: (kind: Weather, flash = false) => {

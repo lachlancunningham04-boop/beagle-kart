@@ -5,10 +5,12 @@ import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { wrapAngle } from "@beagle/kart";
+import { Bath } from "./bath";
 import { Ear } from "./ears";
 import { Batch, PAINT, paintedTexture, toWorld } from "./kit";
 import type { Livery } from "./livery";
 import { climb, under } from "./relief";
+import { Scarf } from "./scarf";
 import { glossy } from "./skins";
 
 const WHITE = "#ffffff";
@@ -24,14 +26,17 @@ const dot = () => new THREE.SphereGeometry(1, 11, 8);
 const slab = (w: number, h: number, d: number, r = 0.08) => new RoundedBoxGeometry(w, h, d, 3, r);
 
 export class KartModel {
-  readonly root = new THREE.Group();
+  readonly root = new THREE.Group(); // where it is
+  private readonly frame = new THREE.Group(); // which way it points
   private readonly body = new THREE.Group(); // leans and bounces
   private readonly head = new THREE.Group();
   private readonly tail = new THREE.Group();
   private readonly wheels: THREE.Object3D[] = [];
   private readonly steered: THREE.Group[] = [];
   private readonly ears: Array<{ sim: Ear; root: THREE.Group; tip: THREE.Group }> = [];
-  private readonly scarf: THREE.Group[] = [];
+  private readonly bath: Bath;
+  private readonly scarf: Scarf;
+  private readonly knot = new THREE.Object3D(); // where the scarf is tied
   private lastSpeed = 0;
   private lastHeading = 0;
   private lean = 0;
@@ -44,9 +49,13 @@ export class KartModel {
   private sideways = 0;
   private forward = 0;
 
-  constructor(livery: Livery, name: string) {
-    this.root.add(shadow(), this.body);
-    this.body.add(van(livery), plate(name));
+  /** `splash` hears about each drop of bath water that goes over the side. */
+  constructor(livery: Livery, name: string, splash: (at: THREE.Vector3) => void) {
+    this.bath = new Bath((x, y, z) => splash(this.body.localToWorld(new THREE.Vector3(x, y, z))));
+    this.scarf = new Scarf(livery.scarf);
+    this.root.add(this.frame, this.scarf.mesh);
+    this.frame.add(shadow(), this.body);
+    this.body.add(van(livery), plate(name), this.bath.mesh);
     this.addWheels(livery.trim);
     this.addDog(livery);
     this.root.traverse((o) => {
@@ -72,7 +81,7 @@ export class KartModel {
       const spin = wheel.clone();
       pivot.position.set(x, WHEEL, z);
       pivot.add(spin);
-      this.root.add(pivot);
+      this.frame.add(pivot);
       this.wheels.push(spin);
       if (x > 0) this.steered.push(pivot);
     }
@@ -94,18 +103,8 @@ export class KartModel {
     torso.add(new THREE.TorusGeometry(0.31, 0.15, 12, 24), scarf, { at: [0.02, 0.83, 0], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 1.15] });
     seat.add(torso.mesh(false, FUR));
 
-    // Scarf tail streams behind in three joints.
-    let parent: THREE.Object3D = seat;
-    for (let i = 0; i < 3; i++) {
-      const joint = new THREE.Group();
-      joint.position.set(i ? -0.27 : -0.27, i ? 0 : 0.84, i ? 0 : 0.18);
-      const strip = new Batch(i);
-      strip.add(slab(0.32, 0.09, 0.26 - i * 0.01, 0.045), i % 2 ? PAINT.white : scarf, { at: [-0.14, 0, 0] });
-      joint.add(strip.mesh(false, FUR));
-      parent.add(joint);
-      parent = joint;
-      this.scarf.push(joint);
-    }
+    this.knot.position.set(-0.36, 0.86, 0.16);
+    seat.add(this.knot);
 
     this.tail.position.set(-0.34, 0.22, 0);
     const tail = new Batch(4);
@@ -164,7 +163,7 @@ export class KartModel {
   update(kart: KartState, steering: number | null, time: number, dt: number): void {
     const facing = kart.heading + kart.slip;
     this.root.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s)));
-    this.root.rotation.set(0, facing, climb(kart.x, kart.y, facing, kart.s));
+    this.frame.rotation.set(0, facing, climb(kart.x, kart.y, facing, kart.s));
     if (dt <= 0) return;
 
     const ease = (rate: number) => 1 - Math.exp(-rate * dt);
@@ -202,11 +201,16 @@ export class KartModel {
     this.look += (-steer * 0.5 - kart.slip * 0.5 - this.look) * ease(7);
     this.head.rotation.set(-this.lean * 1.6, this.look, Math.sin(time * 9) * 0.018 + (boosting ? 0.16 : 0));
     this.tail.rotation.set(Math.sin(time * (boosting ? 22 : 12)) * 0.55, 0, 0);
-    this.scarf.forEach((joint, i) => {
-      const wave = Math.sin(time * 11 - i * 1.1) * (0.12 + i * 0.1);
-      const droop = Math.max(0, 1 - kart.speed / 11) * (i ? 0.5 : 0.85);
-      joint.rotation.set(0, wave - this.sideways * 0.012, droop + wave * 0.5);
-    });
+    this.bath.update(-this.forward, -this.sideways, bump, dt);
+    this.knot.updateWorldMatrix(true, false);
+    this.scarf.update(
+      this.knot.getWorldPosition(new THREE.Vector3()).sub(this.root.position),
+      toWorld(Math.cos(kart.heading) * kart.speed, Math.sin(kart.heading) * kart.speed),
+      toWorld(Math.sin(facing), -Math.cos(facing)),
+      1.32, // the rim of the tray
+      time,
+      dt,
+    );
 
     const steps = Math.max(1, Math.ceil(dt / (1 / 90)));
     for (const ear of this.ears) {
