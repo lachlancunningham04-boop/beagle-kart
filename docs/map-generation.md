@@ -1,0 +1,42 @@
+# Map generation
+
+How a town gets made today, and what is left to do. Update this in the same pull request as
+the work. The why behind each choice is in `decisions.md`; the wider plan is stage 3 of
+`../ROADMAP.md` and "Any town, ready for a full grid" in `planning/edition-3.md`.
+
+## How it works now
+
+Everything up to the finished file happens on one person's phone or laptop.
+
+| Step | Where | What it does |
+|---|---|---|
+| 1. Gather | `packages/town/src/gather.ts` | Finds the town by name (Nominatim), then its busiest spot, streets and shops (OpenStreetMap through Overpass), building outlines and water (Overture), hills (Mapterhorn) and well known places (Wikidata, skipped after 9 s) |
+| 2. Survey | `survey.ts`, `streets.ts`, `lap.ts` | Works out the climate, the region, the water and downtown, tries up to 2,800 laps and keeps the best four |
+| 3. Plan | `plan.ts` and the files it calls | Puts up buildings, paving, parking, plants, trains, bridges and signs round the lap that was picked. Gives a `TownFile` |
+| 4. Keep | `apps/client/src/shelf.ts` | Saves the file in that browser |
+| 5. Share | `apps/server/src/towns.ts` | Mates get the same file from the race server, which checks it first |
+| 6. Draw | `apps/client/src/scene` | Only puts things where the file says |
+
+Steps 2 and 3 took 1.85 s in the middle and 6.8 s at worst over 140 laps in 35 towns, on our
+server. A zipped town is about 100 to 172 KB. Nobody has timed it on a phone.
+
+## Rules
+
+- The same facts always give the same town. No clock and no `Math.random` in `packages/town`.
+- New fields in a `TownFile` are optional, so older towns still open.
+- Real names only show on the map, never on signs in the game.
+- Real street widths, never under 4 m. Laps go down the main streets first.
+- Anything that changes `packages/protocol` gets its own small pull request.
+
+## What is left
+
+1. [x] Get all of it on `main`
+2. [ ] Fair lap rules for a full grid, and sprints for one-road towns (finishes 3.1)
+3. [ ] Towns that outlive a race, and a second map source for when Overpass is busy
+4. [ ] Build the next town while the race is on (the build queue in 3.3)
+5. [ ] A library of our own models of real landmarks
+
+Smaller things:
+
+- [ ] Time a whole build on real phones against the 30 second target
+- [ ] A town built before the generator got better stays as it was until it is built again
