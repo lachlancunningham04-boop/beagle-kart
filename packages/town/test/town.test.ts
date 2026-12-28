@@ -5,6 +5,7 @@ import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
 import { GROWS, environmentOf, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Grid, type Survey } from "../src/index";
 import { cornersOf } from "../src/buildings";
+import { kerbed } from "../src/kerbs";
 import { Mask } from "../src/mask";
 
 /** What the internet said about a real town, saved so the tests don't have to ask it again. */
@@ -37,17 +38,17 @@ describe.each(Object.keys(towns))("%s", (name) => {
       for (let s = 0; s < road.length; s += 2) {
         const { width } = road.at(s);
         expect(width).toBeGreaterThan(3.9); // room for two karts, even down an alley
-        expect(width).toBeLessThan(16);
+        expect(width).toBeLessThan(22.1); // a main street with angle parking
         wide = width >= 6.5 ? wide + 2 : 0;
         longest = Math.max(longest, wide);
         expect(Math.abs(Math.sin(road.at(s + 2).heading - road.at(s - 2).heading)) / 4).toBeLessThan(1 / 9);
       }
       expect(longest).toBeGreaterThan(60);
       expect(road.scents.length).toBeGreaterThan(1);
-      for (const { spots, start, width } of road.scents) {
+      for (const { start } of road.scents) {
         expect(start).toBeGreaterThan(line + 60);
-        for (const { s, lateral } of spots) expect(Math.abs(lateral) + width / 2).toBeLessThan(road.at(s).width / 2 + 0.05);
       }
+      for (const { path, width } of course.scentLines) for (const [x, y] of path) expect(road.gap(x, y) + width / 2).toBeLessThan(0.05);
       for (const [x, y] of course.grid) expect(road.between(road.locate(x, y).s, line)).toBeGreaterThan(0);
     }
   });
@@ -57,7 +58,7 @@ describe.each(Object.keys(towns))("%s", (name) => {
     const race = lineUp(road, [..."abcdefgh"]);
     for (let i = 0; i < 300 * STEP_HZ && race.phase !== "finished"; i++) {
       stepRace(road, race, (kart) => dogDrives(road, kart));
-      for (const k of race.karts) expect(Math.abs(road.locate(k.x, k.y, k.s).lateral)).toBeLessThan(road.at(k.s).width / 2 + 1.2);
+      for (const k of race.karts) expect(road.gap(k.x, k.y, k.s)).toBeLessThan(1.2);
     }
     expect(race.phase).toBe("finished");
     const times = placings(road, race).map((k) => (k.finishTick - race.greenTick) / STEP_HZ);
@@ -127,9 +128,40 @@ test("roundabouts get something in the middle, and it stays off the lap", () => 
   const { things } = planTown(town, lap);
   expect(things["island"]!.length).toBeGreaterThan(0);
   for (const [x, y, , , r] of things["island"]!) {
+    if (lap.road.rings.some((ring) => Math.hypot(ring.x - x, ring.y - y) < 1)) continue; // this one's meant to be in the road
     const { s, lateral } = lap.road.locate(x, y);
     expect(Math.abs(lateral) - lap.road.at(s).width / 2 - r!).toBeGreaterThan(1.2);
   }
+});
+
+test("a roundabout on the lap can be driven either way round, and only left where the lap goes", () => {
+  for (const [name, town] of Object.entries(towns)) {
+    const rings = town.laps.flatMap(({ road }) => road.rings.map((ring) => ({ road, ring })));
+    expect(rings.length, name).toBeGreaterThan(4);
+    for (const { road, ring } of rings) {
+      const middle = (ring.island + ring.outer) / 2;
+      let open = 0;
+      for (let a = 0; a < 360; a++) {
+        const at = (r: number) => [ring.x + Math.cos((a * Math.PI) / 180) * r, ring.y + Math.sin((a * Math.PI) / 180) * r] as const;
+        expect(road.gap(...at(middle)), `${name} ${a} degrees round`).toBeLessThan(0);
+        expect(road.gap(...at(ring.island - 1))).toBeGreaterThan(0);
+        if (road.gap(...at(ring.outer + 1)) < 0) open++;
+      }
+      expect(open).toBeGreaterThan(20);
+      expect(open).toBeLessThan(150); // a way in and a way out, and the rest is kerb
+    }
+  }
+});
+
+test("streets and malls are as wide as the gap between the buildings", () => {
+  const block = (y: number): Facts["outlines"][number] => ({ shape: [[-60, y], [60, y], [60, y + 12], [-60, y + 12]], holes: [], tags: { building: "retail" } }) as unknown as Facts["outlines"][number];
+  const street = (highway: string, apart: number) => {
+    const way = { line: [[-50, 0], [50, 0]], nodes: [1, 2], tags: { highway } } as unknown as Facts["ways"][number];
+    return Number(kerbed({ ways: [way], outlines: [block(apart / 2), block(-apart / 2 - 12)], dots: [] } as unknown as Facts)[0]!.tags.width);
+  };
+  expect(street("pedestrian", 14)).toBeCloseTo(12.8, 0); // a mall goes nearly wall to wall
+  expect(street("tertiary", 17)).toBeCloseTo(10, 0); // a street has footpaths
+  expect(street("residential", 40)).toBeNaN(); // nothing near enough to measure
 });
 
 describe("placement rules", () => {

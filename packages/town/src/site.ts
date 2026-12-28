@@ -70,9 +70,24 @@ export class Site {
     });
     // By the sea, 0 is the sea. Anywhere else it is the middle of the lap.
     this.base = survey.sea ? 0 : [...raw].sort((a, b) => a - b)[raw.length >> 1]!;
-    this.heights = profile(raw.map((v) => v - this.base), this.road.length, survey.sea ? 0.9 : -Infinity).map((v) => round(v, 2));
+    this.heights = profile(raw.map((v) => v - this.base), this.road.length, survey.sea ? 0.9 : -Infinity);
+    this.level();
     this.near = makeGrid(this.box, CELL, this.lie);
     this.far = makeGrid([-EDGE, -EDGE, EDGE, EDGE], FAR_CELL, this.lie);
+  }
+
+  /** Both ways round a roundabout have to come out at the same height, so the whole thing is flat. */
+  private level(): void {
+    const { heights, road } = this;
+    const each = road.length / heights.length;
+    for (const { from, span } of road.rings) {
+      const flat = this.up(from + span / 2);
+      heights.forEach((v, i) => {
+        const off = Math.abs(road.between(from + span / 2, i * each)) - span / 2;
+        heights[i] = flat + (v - flat) * ease(3, 34, off);
+      });
+    }
+    heights.forEach((v, i) => (heights[i] = round(v, 2)));
   }
 
   /** Height of the road. */
@@ -136,7 +151,14 @@ export class Site {
       side = dx * ey - dy * ex >= 0 ? 1 : -1;
     }
     s = this.road.wrap(s);
-    return { gap: Math.sqrt(least) - this.road.at(s).width / 2, s, side };
+    const gap = Math.sqrt(least) - this.road.at(s).width / 2;
+    for (const ring of this.road.rings) {
+      const out = Math.hypot(x - ring.x, y - ring.y) - ring.outer;
+      if (out >= gap) continue;
+      const far = this.road.roundTo(ring, x, y); // island and all
+      return { gap: out, s: far ?? s, side: far === null ? side : ring.turn };
+    }
+    return { gap, s, side };
   }
 
   /** The only bits of road that could be the nearest one to here. This gets asked a lot. */
@@ -160,7 +182,7 @@ export class Site {
   }
 
   beside(s: number, side: 1 | -1, gap: number): { x: number; y: number; heading: number } {
-    return this.road.beside(s, side * (this.road.at(s).width / 2 + gap));
+    return this.road.edge(s, side, gap);
   }
 
   /** Room for something `r` metres across its middle, off the road and off everything else. */

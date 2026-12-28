@@ -91,6 +91,7 @@ test("anything that isn't a sound town is turned away", async () => {
     "its gates": bent((f) => f.course.gates.reverse()),
     "its grid": bent((f) => f.course.grid.pop()),
     "its laps": bent((f) => (f.course.laps = 1e9)),
+    "its roundabouts": bent((f) => (f.course.rounds![0]![0] += 300)),
     "its buildings": { ...town, buildings: null as unknown as [] },
   };
   for (const [what, file] of Object.entries(bad)) expect(() => checkTown(file), what).toThrow(what);

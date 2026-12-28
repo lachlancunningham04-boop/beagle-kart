@@ -6,6 +6,7 @@ import { environmentOf } from "./environment";
 import { bestLaps, type Landmark, type Lap, type Sights } from "./lap";
 import { Mask } from "./mask";
 import { shortCuts } from "./cuts";
+import { kerbed } from "./kerbs";
 import { Underfoot, everyLap, outdoors, raceable, roundabouts } from "./streets";
 import type { Box, Environment, Facts, Grid, Point, Way } from "./types";
 
@@ -30,7 +31,8 @@ export interface Survey {
   laps: Lap[]; // the best first
 }
 
-export function survey(facts: Facts, id: string): Survey {
+export function survey(found: Facts, id: string): Survey {
+  const facts = { ...found, ways: kerbed(found) };
   const land = lieOfTheLand(facts);
   const wet = facts.areas.filter((a) => a.kind.startsWith("water:") && !/swimming_pool|wastewater|fountain/.test(a.kind));
   const salt = new Mask(WHOLE, 2);

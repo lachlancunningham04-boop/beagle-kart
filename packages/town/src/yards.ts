@@ -58,9 +58,11 @@ export function yards(site: Site, buildings: Building[], blocked: (mask: Mask) =
   for (const w of streets) tar.line(w.line, widthOf(w));
   const ours = new Mask(box, 1);
   for (const [x, y, width] of lap) ours.disc(x, y, width / 2 + 2);
+  for (const [x, y, , outer] of site.lap.course.rounds ?? []) ours.disc(x, y, outer + 2);
   for (const { line, width } of walks) full.line(line, width);
   for (const w of streets) full.line(w.line, widthOf(w) + 3);
   for (const [x, y, width] of lap) full.disc(x, y, width / 2 + 4);
+  for (const [x, y, , outer] of site.lap.course.rounds ?? []) full.disc(x, y, outer + 4);
   for (const b of buildings) for (const p of b.parts) full.fill([cornersOf(p, b.turn, 3)]);
 
   const lots: Point[][] = [];

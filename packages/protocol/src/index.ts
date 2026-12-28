@@ -1,6 +1,7 @@
 // The contract between the race (Track A) and the world (Track B).
 // v2 adds what a live room needs: joining, who is here, and scent progress, so a phone can
-// predict its own boosts. v3 lets a room race through a town somebody built.
+// predict its own boosts. v3 lets a room race through a town somebody built. v5 has roundabouts
+// you can take either way round.
 // Every change bumps PROTOCOL_VERSION.
 //
 // Units everywhere: metres, seconds, radians.
@@ -9,7 +10,7 @@
 // "s" is distance along the centreline from its first point. "Lateral" is distance off
 // the centreline, positive to the driver's left.
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** What a phone sends, 60 times a second. Karts accelerate by themselves. */
 export interface InputPacket {
@@ -122,6 +123,12 @@ export interface ScentLine {
   path: Array<[x: number, y: number]>; // every 2 m, in driving order
 }
 
+/**
+ * A roundabout. The centreline goes round it the short way, but the whole ring is road, from the
+ * island out to `outer`. The only ways in and out are where the centreline comes in and goes out.
+ */
+export type Round = [x: number, y: number, island: number, outer: number];
+
 /** A frozen course edition: the same file on every phone and the server. */
 export interface CourseFile {
   id: string;
@@ -133,6 +140,7 @@ export interface CourseFile {
   barriers: Array<Array<[x: number, y: number]>>;
   gates: number[]; // s of each gate in order; the first is the start line, and on a sprint the last is the finish
   scentLines: ScentLine[];
+  rounds?: Round[]; // roundabouts the road goes through, open all the way round
   grid: Array<[x: number, y: number, heading: number]>; // front row first
 }
 
@@ -156,6 +164,7 @@ export function courseFingerprint(course: Omit<CourseFile, "fingerprint">): stri
     ...course.scentLines.flatMap((l) => ["s", cm(l.width), ...l.path.flatMap((p) => p.map(cm))]),
     "k",
     ...course.grid.flatMap(([x, y, heading]) => [cm(x), cm(y), Math.round(heading * 1000)]),
+    ...(course.rounds ?? []).flatMap((r) => ["r", ...r.map(cm)]),
   ].join(",");
   let hash = 0xcbf29ce484222325n;
   for (let i = 0; i < text.length; i++) {

@@ -109,8 +109,7 @@ function cornering(road: Road, kart: KartState): number {
 function drive(kart: SimKart, input: Controls, road: Road, done: boolean): void {
   // Input arrives over the network, so don't trust its range.
   const steer = Number.isFinite(input.steer) ? Math.min(1, Math.max(-1, input.steer)) : 0;
-  const spot = road.locate(kart.x, kart.y, kart.s);
-  const onVerge = Math.abs(spot.lateral) > road.at(spot.s).width / 2;
+  const onVerge = road.gap(kart.x, kart.y, kart.s) > 0;
 
   // Drift: hold to slide, let go to spend the charge.
   if (kart.driftDir === 0) {
@@ -172,6 +171,11 @@ function engine(kart: SimKart, brake: boolean, onVerge: boolean): void {
  * up to the road and keep going. A phone uses this for everyone else.
  */
 export function coast(before: SimKart, road: Road): SimKart {
+  const detour = road.detourAt(before.x, before.y, before.s)?.detour;
+  if (detour) {
+    const kart = coast({ ...before, s: detour.locate(before.x, before.y).s }, detour);
+    return { ...kart, s: road.locate(kart.x, kart.y, before.s).s };
+  }
   const kart: SimKart = { ...before, scent: [...before.scent] };
   const spot = road.locate(kart.x, kart.y, kart.s);
   const here = road.at(spot.s);
@@ -195,17 +199,17 @@ const reach = (width: number) => width / 2 + FEEL.vergeWidth - FEEL.kartHalfWidt
 
 /** Barriers: slide along them and lose a little speed, never stop dead. */
 export function scrape(kart: SimKart, road: Road): void {
-  const spot = road.locate(kart.x, kart.y, kart.s);
-  const here = road.at(spot.s);
-  const limit = reach(here.width);
-  if (Math.abs(spot.lateral) <= limit) return;
-  const side = Math.sign(spot.lateral);
-  // Pulled straight in towards the road. Going by `beside` would put it back on the very same spot
-  // each time round the outside of a kink, and it would be stuck there.
-  const pull = limit / Math.abs(spot.lateral);
-  kart.x = here.x + (kart.x - here.x) * pull;
-  kart.y = here.y + (kart.y - here.y) * pull;
-  const into = wrapAngle(kart.heading - here.heading) * side; // above 0: driving into it
+  const wall = road.wall(kart.x, kart.y, kart.s, FEEL.vergeWidth, FEEL.kartHalfWidth);
+  if (!wall) return;
+  kart.x = wall.x;
+  kart.y = wall.y;
+  let { heading, side } = wall;
+  if (!side) {
+    // A roundabout has no right way round, so it's whichever you're nearly doing already.
+    side = wrapAngle(kart.heading - heading) < 0 ? 1 : -1;
+    heading -= (side * Math.PI) / 2;
+  }
+  const into = wrapAngle(kart.heading - heading) * side; // above 0: driving into it
   if (into <= 0) return;
   kart.heading = wrapAngle(kart.heading - side * into * 0.35);
   kart.speed *= 1 - Math.min(0.35, into * 0.35);
@@ -239,7 +243,7 @@ function passGates(kart: SimKart, road: Road, from: number, tick: number): void 
 /** Follow a scent line for most of its length and still be on it at the end. */
 function sniff(kart: SimKart, road: Road, tick: number, hotScents: readonly HotScent[]): number[] {
   const lit: number[] = [];
-  road.scents.forEach(({ start, end, width, path }, i) => {
+  road.scents.forEach(({ start, end, width, path, needs }, i) => {
     const followed = kart.scent[i]!;
     if (kart.s < start || followed < 0) return;
     const off = Math.min(...path.map(([x, y]) => length(x - kart.x, y - kart.y)));
@@ -247,7 +251,7 @@ function sniff(kart: SimKart, road: Road, tick: number, hotScents: readonly HotS
     const total = on ? followed + kart.speed * DT : followed;
     kart.scent[i] = total;
     if (kart.s < end) return;
-    if (on && total >= (end - start) * FEEL.scentShare) {
+    if (on && total >= needs * FEEL.scentShare) {
       const hot = hotScents.some((h) => h.line === i && h.by !== kart.id && h.untilTick > tick);
       kart.boostLeft = Math.max(kart.boostLeft, hot ? FEEL.hotScentBoost : FEEL.scentBoost);
       lit.push(i);

@@ -176,6 +176,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
   for (const w of streets) for (const run of within(w.line, box)) taken.line(run, widthOf(w) + 1.4);
   taken.line(loop, 0.1);
   for (const [x, y, width] of site.lap.course.centreline) taken.disc(x, y, width / 2 + 2.9);
+  for (const [x, y, , outer] of site.lap.course.rounds ?? []) taken.disc(x, y, outer + 2.9);
   for (const lot of lots) taken.fill([lot]);
   for (const s of ground) if (s.paint === "path" || s.paint === "brick" || s.paint === "sand" || s.paint === "dirt" || s.paint === "lot") "line" in s ? taken.line(s.line, s.width + 0.4) : taken.fill(s.fill);
   for (const a of facts.areas) if (/^land_use:(pitch|track|railway)$/.test(a.kind) || /^water:/.test(a.kind)) taken.fill(a.rings);

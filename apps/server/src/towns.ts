@@ -112,6 +112,12 @@ export function checkTown(file: unknown): CourseFile {
     "its scent lines",
   );
   need(list(course.grid, 8, 8) && course.grid.every((p) => place(p, 3) && number(p[2], -10, 10)), "its grid");
+  const { rounds = [] } = course;
+  need(
+    list(rounds, 0, 12) &&
+      rounds.every((r) => place(r, 4) && number(r[2], 2, 40) && number(r[3], r[2] + 4, r[2] + 20) && line.some(([x, y]) => Math.abs(Math.hypot(x - r[0], y - r[1]) - (r[2] + r[3]) / 2) < 6)),
+    "its roundabouts",
+  );
   need(courseFingerprint(course) === course.fingerprint, "its fingerprint");
 
   need(list(file.box, 4, 4) && file.box.every((v) => number(v, -FURTHEST, FURTHEST)), "its edges");
@@ -134,5 +140,6 @@ export function checkTown(file: unknown): CourseFile {
     gates,
     scentLines: scentLines.map(({ path, width }) => ({ path, width })),
     grid,
+    ...(rounds.length ? { rounds } : {}),
   };
 }

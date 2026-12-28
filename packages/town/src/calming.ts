@@ -30,7 +30,12 @@ export function calm(site: Site, { stands, over, busy }: Laid): NonNullable<Town
   };
 
   // The lap goes round these, so whatever is in the middle has to leave it room.
-  const rounds = roundabouts(facts.ways).map(({ at, r }) => ({ at, r: r - 3.4 }));
+  const ours = lap.course.rounds ?? [];
+  for (const [x, y, island] of ours) {
+    stands.push(["island", x, y, 0, 1, island]);
+    keep(x, y, island + 0.4);
+  }
+  const rounds = roundabouts(facts.ways).filter(({ at }) => !ours.some(([x, y, , outer]) => Math.hypot(x - at[0], y - at[1]) < outer)).map(({ at, r }) => ({ at, r: r - 3.4 }));
   for (const { tags, at } of facts.dots) if (tags.highway === "mini_roundabout") rounds.push({ at, r: 1.6 });
   for (const { at, r } of rounds) {
     if (!holds(box, ...at)) continue;
