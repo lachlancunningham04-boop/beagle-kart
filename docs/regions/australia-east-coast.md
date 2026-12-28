@@ -52,6 +52,14 @@ exact number or colour before relying on it.
 - *Main streets* (search summary): older shops have parapets and post-supported verandahs; from the 1910s councils began requiring cantilevered awnings without posts. Old upper floors and parapets often survive above the awning ([Victorian shops example](https://vhd.heritagecouncil.vic.gov.au/places/22225)). State-by-state differences not found.
 - *Industry* (search summary): North Queensland has sugar mills and huge bulk sugar sheds at ports such as Mackay ([bulk sugar terminals](https://www.canegrowers.com.au/bulk-sugar-terminals)); Latrobe Valley has brown coal power stations, with Hazelwood closed in 2017 ([Latrobe Valley](https://en.wikipedia.org/wiki/Latrobe_Valley)); Tasmania has apples and hardwood timber ([Tasmanian apples](https://en.wikipedia.org/wiki/Tasmanian_apples)). Hunter coal was searched for but not confirmed.
 
+### High rises, shops and utilities
+
+- Precast towers: [AHURI](https://www.ahuri.edu.au/designing-australias-public-housing/high-rise-pre-cast-towers)
+- Gold Coast: [Kinkabool](https://apps.des.qld.gov.au/heritage-register/explorer/detail/?id=601477), [thin towers](https://theurbandeveloper.com/articles/gold-coast-skyline-a-new-frontier-for-wafer-towers)
+- Homes over shops: [Byron Bay](https://www.planning.nsw.gov.au/sites/default/files/2023-10/bay-street-shops-and-apartments-byron-bay-case-study.pdf), [Lismore](https://www.lismore.nsw.gov.au/files/assets/public/4.-building-amp-planning/2.-strategic-planning/documents/shop_top_housing_brochure.pdf)
+- Shopping centres: [The Conversation](https://theconversation.com/dawn-of-the-dead-mall-will-we-follow-the-us-and-dump-the-shopping-centre-3507)
+- Exchanges and substations: [Brisbane](https://heritage.brisbane.qld.gov.au/heritage-places/2118), [NSW](https://apps.environment.nsw.gov.au/dpcheritageapp/ViewHeritageItemDetails.aspx?ID=5011967)
+
 ## Built so far (2026-12-28)
 
 - **Region layers**: `packages/town/src/regions.ts`. Add a place there; the smallest one wins.
@@ -60,9 +68,16 @@ exact number or colour before relying on it.
 - **Rail**: cane trains on narrow track, trams, freight only in Tasmania, and each state's gauge.
 - **Trees**: Tasmania is gum trees with oaks in the streets, not an English wood.
 - **Checked on real towns**: Innisfail, Palm Cove, Gordonvale, Paddington, Fitzroy, Bronte, Battery Point (pictures); Mossman, Burleigh Heads, Woolgoolga, Brighton, Rye (counts only).
+- **High rises**: real heights and podiums where the map has them. Gold Coast balcony towers, precast slabs, glass offices, hotels and older walk-up blocks, mixed by region (`towers` in `regions.ts`).
+- **Shops and mixed use**: homes over shops, shopping centres, big stores with their own car parks, cinemas, showrooms.
+- **Utilities**: telephone exchanges, substations, pumping stations, multi-storey car parks.
+- **Famous places**: from Wikidata (CC0), used for real tower heights, lap marks and names on the map. In-game signs stay invented.
+- **Checked on real towns** (pictures): Surfers Paradise, Melbourne, Chermside, Hobart.
 
 Known gaps:
 
+- Wikidata is slow at times. After 9 seconds a town is built without its famous places.
+- Shopping centres have mostly blank walls and some roof parking. That is how they look to us; no source found for it.
 - Rye and Brighton get no bathing boxes: the map has no beach at Rye, and Brighton's lap is too far from the sand.
 - Woolgoolga's Sikh temples are outside its lap, so they don't show.
 - Not made: sugar mills and sheds, power stations, orchards, low-set concrete block houses, state flags.

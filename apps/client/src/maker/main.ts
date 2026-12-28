@@ -4,6 +4,7 @@ import "./maker.css";
 import { roadMap } from "../map";
 import { all, drop, keep } from "../shelf";
 import { TREES, drawTown } from "./map";
+import type { Shown } from "./model";
 import type { Answer, Ask } from "./worker";
 
 /** What to call each sort of place. */
@@ -18,6 +19,9 @@ const pick = <T extends HTMLElement>(selector: string) => document.querySelector
 
 const notice = pick("[data-notice]");
 const canvas = pick<HTMLCanvasElement>("[data-map]");
+const view = pick(".map-view");
+const table = pick("[data-model]");
+const flip = pick<HTMLButtonElement>("[data-flip]");
 const places = pick("[data-places]");
 const choice = pick("[data-choice]");
 const laps = pick("[data-laps]");
@@ -33,6 +37,24 @@ let began = 0;
 let made: TownFile[] = []; // by lap, so going back to one is instant
 let showing: TownFile | null = null;
 let sights: string[] = []; // what each lap goes past, in words
+
+let model: Shown | null = null;
+
+/** Shows the model or the map, whichever there is. */
+function face(solid: boolean): void {
+  table.hidden = !solid || !model;
+  canvas.hidden = solid || !showing;
+  view.classList.toggle("solid", !table.hidden);
+  model?.rest(table.hidden);
+  flip.hidden = !model || !showing;
+  flip.textContent = solid ? "Map" : "3D";
+}
+
+function clear(): void {
+  model?.stop();
+  model = showing = null;
+  face(false);
+}
 
 /** What is going on, over the map. Nothing to say puts it away. */
 function tell(text: string, busy = false): void {
@@ -54,7 +76,7 @@ function button(name: string, about: string, act: () => void): HTMLButtonElement
 
 /** "the railway, the station and the park", the best three. */
 function past(passes: string[]): string {
-  const names = passes.flatMap((p) => SIGHTS[p] ?? []).slice(0, 3);
+  const names = passes.flatMap((p) => SIGHTS[p] ?? p).slice(0, 3);
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }
 
@@ -64,8 +86,8 @@ const HOME = Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith("Austra
 /** Close to home first, since there is an Orange or a Richmond everywhere. */
 async function look(text: string, country = HOME): Promise<void> {
   const mine = ++job;
-  choice.hidden = places.hidden = canvas.hidden = true;
-  showing = null;
+  choice.hidden = places.hidden = true;
+  clear();
   tell(`Looking for ${text}`, true);
   try {
     let found = await search(text, country);
@@ -88,9 +110,9 @@ function start(found: Found): void {
   job++;
   began = performance.now();
   made = [];
-  showing = null;
+  clear();
   wanted = 0;
-  canvas.hidden = places.hidden = choice.hidden = true;
+  places.hidden = choice.hidden = true;
   pick("[data-name]").textContent = found.name;
   pick("[data-about]").textContent = "";
   tell("Finding the main street", true);
@@ -107,10 +129,12 @@ function choose(lap: number): void {
 }
 
 function show(file: TownFile): void {
+  const first = !showing;
   showing = file;
   tell("");
-  canvas.hidden = false;
-  drawTown(canvas, file);
+  model?.lap(file.course.centreline);
+  face(!first && !table.hidden);
+  if (!canvas.hidden) drawTown(canvas, file);
   go.disabled = false;
   const homes = file.buildings.length;
   const trees = Object.keys(TREES).reduce((n, kind) => n + (file.things[kind]?.length ?? 0), 0);
@@ -121,7 +145,16 @@ worker.onmessage = ({ data }: MessageEvent<Answer>) => {
   if (data.job !== job) return;
   if ("step" in data) tell(data.step, true);
   else if ("sorry" in data) tell(data.sorry);
-  else if ("laps" in data) {
+  else if ("model" in data) {
+    // Nobody waits for this. If it won't load or this phone can't draw it, there's the map.
+    const mine = job;
+    void import("./model").then(({ showModel }) => {
+      if (mine !== job || showing) return;
+      table.hidden = false;
+      model = showModel(table, data.model);
+      face(true);
+    }).catch(() => (table.hidden = true));
+  } else if ("laps" in data) {
     if (!data.laps.length) return tell("There's no block here the karts can lap. Try a town with a few streets in a grid.");
     sights = data.laps.map(({ passes }) => past(passes));
     laps.replaceChildren(
@@ -134,6 +167,7 @@ worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       }),
     );
     choice.hidden = false;
+    model?.lap(data.laps[0]!.course.centreline);
     choose(0);
   } else {
     made[data.lap] = data.town;
@@ -161,7 +195,12 @@ go.addEventListener("click", async () => {
   }
 });
 
-addEventListener("resize", () => showing && drawTown(canvas, showing));
+flip.addEventListener("click", () => {
+  face(!!table.hidden);
+  if (showing && !canvas.hidden) drawTown(canvas, showing);
+});
+
+addEventListener("resize", () => showing && !canvas.hidden && drawTown(canvas, showing));
 
 async function shelf(): Promise<void> {
   const files = await all().catch(() => []);

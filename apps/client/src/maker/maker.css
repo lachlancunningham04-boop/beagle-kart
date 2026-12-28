@@ -43,6 +43,40 @@
   height: 100%;
 }
 
+.map-view .model {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#8fd0f7, #e6f6ff);
+  touch-action: pan-y;
+}
+
+.model b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 2px 8px;
+  font: 400 16px/1.2 var(--pixel);
+  white-space: nowrap;
+  color: var(--navy);
+  background: rgb(255 255 255 / 0.92);
+  border-radius: 6px;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.map-view .flip {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+}
+
+.map-view.solid .notice {
+  top: auto;
+  bottom: 44px;
+  transform: translateX(-50%);
+}
+
 .map-view .notice {
   position: absolute;
   left: 50%;

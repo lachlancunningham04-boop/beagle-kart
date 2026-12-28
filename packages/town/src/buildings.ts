@@ -6,7 +6,7 @@ import { area, away, clamp, holds, inside, middle, round } from "./geo";
 import { Mask } from "./mask";
 import type { Names } from "./names";
 import { COATS, pickStyle, worship } from "./regions";
-import { VERGE, type Site } from "./site";
+import { VERGE, clip, type Site } from "./site";
 import { fronted, paved, widthOf } from "./streets";
 import type { Building, Kind, Outline, Point, Style, Way } from "./types";
 
@@ -277,6 +277,9 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
 
   const out: Building[] = [];
   const list: Job[] = facts.outlines
+    // A shopping centre can be bigger than everything we draw, so take the bit of it that's here.
+    .map((o) => (Math.abs(area(o.shape)) > 5000 ? { ...o, shape: clip(o.shape, box) } : o))
+    .filter((o) => o.shape.length > 2)
     .map((outline) => ({ outline, size: Math.abs(area(outline.shape)), at: middle(outline.shape) }))
     .filter(({ outline, size, at }) => outline.kind !== "roof" && size >= 16 && holds(box, ...at) && survey.seaward(...at) < -2)
     .sort((a, b) => b.size - a.size);
@@ -294,7 +297,7 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     else if (outline.pieces) outline = { ...outline, floors: Math.max(storeys(outline), ...outline.pieces.map(storeys)) };
     if (site.lines.at(...at) && !stations.has(outline)) return; // it's a roof over the platform
     const here = site.gap(...at);
-    const cut = blocks(outline.shape, on ? 3 : here.gap < 70 ? 5 : 2);
+    const cut = blocks(outline.shape, on ? 3 : size > 9000 ? 9 : here.gap < 70 ? 5 : 2);
     const { turn } = cut;
     const parts = cut.parts.map((p) => trimmed(site, turn, p)).filter((p) => p !== null).map(([x, y, w, d]): Slab => (on ? [x, y, w - 1.2, d - 1.2] : [x, y, w, d]));
     const left = parts.reduce((t, p) => t + p[2] * p[3], 0);

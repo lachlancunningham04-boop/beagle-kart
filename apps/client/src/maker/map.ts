@@ -37,6 +37,13 @@ export function drawTown(canvas: HTMLCanvasElement, file: TownFile): void {
   g.drawImage(ground, west, -north, east - west, north - south);
   g.restore();
 
+  // The sea, which the picture of the ground knows nothing about.
+  if (file.shore) {
+    const { x, y, cell, across, up } = file.shore.near;
+    g.fillStyle = "#46c8ee";
+    up.forEach((deep, k) => deep > 0 && g.fillRect(x + ((k % across) - 0.5) * cell, y + (Math.floor(k / across) - 0.5) * cell, cell * 1.05, cell * 1.05));
+  }
+
   const trace = (line: Array<[number, number]>) => {
     g.beginPath();
     line.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
@@ -95,5 +102,29 @@ export function drawTown(canvas: HTMLCanvasElement, file: TownFile): void {
     g.lineWidth = (width * dense) / scale;
     g.strokeStyle = paint;
     g.stroke(lap);
+  }
+
+  // The places anybody would know, best known first, as many as fit.
+  const at = g.getTransform();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.font = `${16 * dense}px ${getComputedStyle(canvas).getPropertyValue("--pixel")}`;
+  g.textAlign = "center";
+  const used: Array<[x: number, y: number, half: number]> = [];
+  for (const [name, east, north] of file.famous ?? []) {
+    const [x, y, half] = [at.a * east + at.e, at.d * north + at.f, g.measureText(name).width / 2 + 5 * dense];
+    if (x < half || x > canvas.width - half || y < 24 * dense || y > canvas.height - 8 * dense) continue;
+    if (used.some(([a, b, other]) => Math.abs(a - x) < half + other && Math.abs(b - y) < 24 * dense)) continue;
+    used.push([x, y, half]);
+    g.fillStyle = "#ff5a3c";
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 2 * dense;
+    g.beginPath();
+    g.arc(x, y, 4.5 * dense, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.lineWidth = 4 * dense;
+    g.strokeText(name, x, y - 9 * dense);
+    g.fillStyle = "#27408c";
+    g.fillText(name, x, y - 9 * dense);
   }
 }

@@ -1,11 +1,13 @@
 // The heavy half of the map maker, off to the side so the page never freezes.
 
 import type { CourseFile } from "@beagle/protocol";
+import { modelOf, type Model } from "./modelof";
 import { gather, planTown, survey, type Decode, type Found, type Survey, type TownFile } from "@beagle/town";
 
 export type Ask = { job: number; found: Found } | { job: number; lap: number };
 export type Answer = { job: number } & (
   | { step: string }
+  | { model: Model }
   | { laps: Array<{ course: CourseFile; marks: number; passes: string[] }> }
   | { town: TownFile; lap: number }
   | { sorry: string }
@@ -21,6 +23,7 @@ port.onmessage = async ({ data }) => {
   try {
     if ("found" in data) {
       const facts = await gather(data.found, decode, step);
+      port.postMessage({ job, model: modelOf(facts) });
       step("Trying every way round the block");
       known = { job, survey: survey(facts, idOf(data.found)) };
       port.postMessage({ job, laps: known.survey.laps.map(({ course, marks, passes }) => ({ course, marks, passes })) });

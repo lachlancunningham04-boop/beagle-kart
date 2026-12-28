@@ -319,3 +319,45 @@ describe("regions", () => {
     expect([worship("sikh"), worship("muslim"), worship("buddhist"), worship("christian"), worship("jewish"), worship()]).toEqual(["gurdwara", "mosque", "temple", "church", null, null]);
   });
 });
+
+describe("bigger places", () => {
+  const town = towns["nelson-bay"]!;
+  const before = planTown(town, town.laps[0]!);
+  const spot = before.buildings.filter((b) => b.near).sort((a, b) => b.parts[0]![2] * b.parts[0]![3] - a.parts[0]![2] * a.parts[0]![3])[0]!;
+  const [x, y] = spot.parts[0]!;
+  const square = (half: number): Facts["outlines"][number]["shape"] => [[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half]];
+  /** The town with everything round one spot cleared away for something new. */
+  const withOne = (outline: Facts["outlines"][number], more: Partial<Facts> = {}) => {
+    const outlines = [outline, ...town.facts.outlines.filter((o) => o.shape.every((p) => Math.hypot(p[0] - x, p[1] - y) > 60))];
+    const file = planTown({ ...town, shops: [], facts: { ...town.facts, outlines, ...more } }, town.laps[0]!);
+    return { file, here: file.buildings.filter((b) => b.parts.some((q) => Math.hypot(q[0] - x, q[1] - y) < 25)) };
+  };
+
+  test("a tower stands on its shops, as tall as the map says", () => {
+    const { here } = withOne({ shape: square(20), kind: "apartments", height: 93, floors: 30, pieces: [{ shape: square(20), height: 0, floors: 3 }, { shape: square(9), height: 93, floors: 30 }] });
+    const tower = here.find((b) => b.up);
+    expect(tower).toMatchObject({ kind: "flats", levels: 30, up: 3 });
+    expect(here.find((b) => !b.up)!.levels).toBe(3);
+  });
+
+  test("a car park for cars, a hotel for people", () => {
+    expect(withOne({ shape: square(14), kind: "parking", height: 0, floors: 4 }).here.map((b) => b.style)).toContain("carpark");
+    expect(withOne({ shape: square(14), kind: "hotel", height: 0, floors: 12 }).here.map((b) => b.style)).toContain("hotel");
+  });
+
+  test("a shopping centre bigger than the map still gets the bit that fits", () => {
+    const { file } = withOne({ shape: [[x - 30, y - 4000], [x + 30, y - 4000], [x + 30, y + 20], [x - 30, y + 20]], kind: "retail", height: 0, floors: 0 });
+    const mall = file.buildings.find((b) => b.style === "mall")!;
+    expect(mall).toBeDefined();
+    for (const [, py] of mall.parts) expect(py).toBeGreaterThan(-1500);
+  });
+
+  test("famous places are saved for the map, and a lap can go past one", () => {
+    const [px, py] = town.laps[0]!.course.centreline[0]!;
+    const facts = { ...town.facts, famous: [{ name: "The Big Prawn", at: [px, py] as [number, number], height: 0, floors: 0, known: 9 }] };
+    const again = survey(facts, "nelson-bay");
+    expect(again.laps.some((l) => l.passes.includes("The Big Prawn"))).toBe(true);
+    expect(planTown({ ...town, facts }, town.laps[0]!).famous).toEqual([["The Big Prawn", expect.any(Number), expect.any(Number)]]);
+    expect(before.famous).toBeUndefined();
+  });
+});

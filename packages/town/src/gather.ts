@@ -197,7 +197,7 @@ async function famous(flat: Flat): Promise<Famous[]> {
     OPTIONAL { ?i wdt:P2048 ?h } OPTIONAL { ?i wdt:P1101 ?f } MINUS { ?i wdt:P576 ?gone }
   } GROUP BY ?i ?name ?lat ?lon ?h ?f ?n ORDER BY DESC(?n) LIMIT 90`;
   try {
-    const answer = await get(`${WIKIDATA}?${new URLSearchParams({ query, format: "json" })}`, { signal: AbortSignal.timeout(7000) });
+    const answer = await get(`${WIKIDATA}?${new URLSearchParams({ query, format: "json" })}`, { signal: AbortSignal.timeout(9000) });
     const { results } = (await answer.json()) as { results: { bindings: Array<Record<string, { value: string } | undefined>> } };
     const out = new Map<string, Famous>();
     for (const row of results.bindings) {
@@ -206,7 +206,9 @@ async function famous(flat: Flat): Promise<Famous[]> {
       if (out.has(of) || !SIGHT.test(kinds) || (/hotel/i.test(kinds) && !number("n"))) continue;
       out.set(of, { name: name.replace(/ \(.*\)$|, [^,]*$/, ""), at: flat.xy(number("lon"), number("lat")), height: number("h"), floors: number("f"), known: number("n") });
     }
-    return [...out.values()].filter(({ at }) => Math.hypot(...at) < REACH);
+    // The lookout on top of a tower is the same place as the tower.
+    const all = [...out.values()].filter(({ at }) => Math.hypot(...at) < REACH);
+    return all.filter(({ at }, i) => !all.slice(0, i).some((o) => Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < 60));
   } catch {
     return [];
   }

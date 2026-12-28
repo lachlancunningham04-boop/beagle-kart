@@ -436,8 +436,8 @@ function wear(shader: Shader): void {
       // A window somebody is in, see windows.ts. Only the glass glows: it is the blue part.
       `#include <emissivemap_fragment>
        vec2 room = floor(vSkin.xy);
-       float up = step(${(skinLayer("balcony") - 0.5).toFixed(1)}, vSkin.z) * step(0.66, fract(sin(dot(room, vec2(127.1, 311.7))) * 43758.5453));
-       float home = max(up, step(0.1, vSkin.z - floor(vSkin.z + 0.5))) * smoothstep(0.04, 0.3, worn.b - worn.r);
+       float lit = step(${(skinLayer("balcony") - 0.5).toFixed(1)}, vSkin.z) * step(0.72, fract(sin(dot(room, vec2(127.1, 311.7))) * 43758.5453));
+       float home = max(lit, step(0.1, vSkin.z - floor(vSkin.z + 0.5))) * smoothstep(0.04, 0.3, worn.b - worn.r);
        totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * lamps;`,
     );
 }
