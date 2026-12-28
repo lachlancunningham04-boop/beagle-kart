@@ -342,6 +342,9 @@ export function lay(site: Site): Laid {
   for (const { tags, at, r } of [
     ...facts.ways.filter(closed).map((w) => ({ tags: w.tags, at: middle(w.line.slice(1)), r: Math.sqrt(Math.abs(area(w.line)) / Math.PI) })),
     ...facts.dots.map((d) => ({ ...d, r: 0 })),
+    // Nobody lives in something four metres across and ten storeys high.
+    ...facts.outlines.filter((o) => !o.kind && !o.floors && o.height > 14 && Math.abs(area(o.shape)) < 24)
+      .map((o) => ({ tags: { man_made: "chimney" } as Record<string, string>, at: middle(o.shape), r: Math.sqrt(Math.abs(area(o.shape)) / Math.PI) })),
   ]) {
     const [what, usual] = TALL[tags.man_made!] ?? [];
     if (!what || !usual || !holds([-EDGE, -EDGE, EDGE, EDGE], ...at)) continue;

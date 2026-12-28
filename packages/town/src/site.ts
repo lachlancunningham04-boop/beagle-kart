@@ -1,5 +1,5 @@
 import type { Road } from "@beagle/kart";
-import { Dice, clamp, ease, holds, makeGrid, readGrid, round } from "./geo";
+import { Dice, away, clamp, ease, holds, inside, makeGrid, readGrid, round } from "./geo";
 import type { Lap } from "./lap";
 import { Mask } from "./mask";
 import { regionOf, type Kit } from "./regions";
@@ -85,6 +85,42 @@ export class Site {
 
   /** Height of the ground as it will be drawn. */
   ground = (x: number, y: number): number => readGrid(this.near, x, y) ?? readGrid(this.far, x, y) ?? 0;
+
+  /**
+   * Digs into the hill on one side of every building and fills in the other, so it has something
+   * flat to stand on. `keep` is anywhere that has to stay as it is.
+   */
+  terrace(shapes: Point[][], keep: (x: number, y: number) => boolean): void {
+    const { x: left, y: bottom, cell, across, up } = this.near;
+    const wants = new Map<number, [sum: number, count: number, most: number]>();
+    for (const shape of shapes) {
+      const [xs, ys] = [shape.map((p) => p[0]), shape.map((p) => p[1])];
+      const [i0, i1] = [Math.floor((Math.min(...xs) - left) / cell), Math.ceil((Math.max(...xs) - left) / cell)];
+      const [j0, j1] = [Math.floor((Math.min(...ys) - bottom) / cell), Math.ceil((Math.max(...ys) - bottom) / cell)];
+      const ring = [...shape, shape[0]!];
+      const under: number[] = [];
+      for (let j = Math.max(0, j0); j <= Math.min(up.length / across - 1, j1); j++) {
+        for (let i = Math.max(0, i0); i <= Math.min(across - 1, i1); i++) {
+          const [x, y] = [left + i * cell, bottom + j * cell];
+          if (inside(x, y, shape) || away(x, y, ring) < cell * 0.8) under.push(j * across + i);
+        }
+      }
+      if (!under.length) continue;
+      const level = under.map((k) => up[k]!).sort((a, b) => a - b)[under.length >> 1]!;
+      // Nobody moves half a hill for a shopping centre. That steps down it instead.
+      const most = under.length > 60 ? 200 : 350;
+      for (const k of under) {
+        const had = wants.get(k) ?? [0, 0, 0];
+        wants.set(k, [had[0] + level, had[1] + 1, Math.max(had[2], most)]);
+      }
+    }
+    for (const [k, [sum, count, most]] of wants) {
+      const [x, y] = [left + (k % across) * cell, bottom + Math.floor(k / across) * cell];
+      if (keep(x, y)) continue;
+      const by = clamp(sum / count - up[k]!, -most, most) * ease(5, 10, this.gap(x, y).gap - VERGE);
+      up[k] = Math.round(up[k]! + by);
+    }
+  }
 
   /** Metres from the edge of the road, less than 0 on it, and where along it that is. */
   gap(x: number, y: number): { gap: number; s: number; side: 1 | -1 } {

@@ -94,6 +94,16 @@ interface Job {
 
 const storeys = ({ floors, height }: Pick<Outline, "floors" | "height">) => floors || (height ? Math.round((height - 0.6) / 3.1) : 0);
 
+/** How many storeys a building with bits on it has. A chimney, a clock tower or a lift shaft doesn't make the rest any taller. */
+function reaches(outline: Outline, size: number): number {
+  let under = 0;
+  for (const p of [...(outline.pieces ?? [])].sort((a, b) => storeys(b) - storeys(a))) {
+    under += Math.abs(area(p.shape));
+    if (under > size * 0.2) return Math.max(storeys(outline), storeys(p));
+  }
+  return storeys(outline);
+}
+
 /** Whatever stands up out of an outline, and how many storeys are left of the rest. */
 function towersOf(outline: Outline, size: number): { base: number; towers: Outline[] } | null {
   const all = (outline.pieces ?? []).map((p) => ({ ...p, kind: outline.kind, tall: storeys(p), size: Math.abs(area(p.shape)) }));
@@ -283,6 +293,7 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     .map((outline) => ({ outline, size: Math.abs(area(outline.shape)), at: middle(outline.shape) }))
     .filter(({ outline, size, at }) => outline.kind !== "roof" && size >= 16 && holds(box, ...at) && survey.seaward(...at) < -2)
     .sort((a, b) => b.size - a.size);
+  site.terrace(list.map(({ outline }) => outline.shape), (x, y) => site.lines.near(x, y, 7) || survey.seaward(x, y) > -8);
   /** Puts something up on the roof of what is already there. */
   const raise = (outline: Outline, on: Building) => build({ outline, size: Math.abs(area(outline.shape)), at: middle(outline.shape), on });
   const build = ({ outline, size, at, on }: Job): void => {
@@ -294,7 +305,7 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     }
     const stands = on ? null : towersOf(outline, size);
     if (stands) outline = { ...outline, floors: stands.base, height: 0 };
-    else if (outline.pieces) outline = { ...outline, floors: Math.max(storeys(outline), ...outline.pieces.map(storeys)) };
+    else if (outline.pieces) outline = { ...outline, floors: reaches(outline, size) };
     if (site.lines.at(...at) && !stations.has(outline)) return; // it's a roof over the platform
     const here = site.gap(...at);
     const cut = blocks(outline.shape, on ? 3 : size > 9000 ? 9 : here.gap < 70 ? 5 : 2);
@@ -341,6 +352,8 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
         }];
       }),
     );
+    const feet = parts.flatMap((p) => [[p[0], p[1]] as Point, ...cornersOf(p, turn)]).map((p) => site.ground(...p)).sort((a, b) => a - b);
+    const level = feet[feet.length >> 1]!;
     const fronts: Building["fronts"] = [];
     const face = (wall: (typeof walls)[number], gap: number, signs: number[]) => fronts.push([wall.part, wall.side, round(gap), signs]);
     let onRoad: number | null = null; // where it opens straight on to our footpath
@@ -366,20 +379,35 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
       const called = mall ? SIGNED.mall : hotel && tall > 4 ? SIGNED.hotel : use ? SIGNED[use] : on ? "" : SIGNED[kind];
       // One front door, on the side nearest a street.
       const score = (w: (typeof walls)[number]) =>
-        Math.max(w.lap.towards - w.lap.gap / 40, w.other ? w.other.towards - w.other.gap / 40 : -9) + Math.min(w.wide, 9) / 18;
+        Math.max(w.lap.towards - w.lap.gap / 40, w.other ? w.other.towards - w.other.gap / 40 : -9) + Math.min(w.wide, 9) / 18 - Math.min(2, Math.abs(site.ground(w.mx + w.ox, w.my + w.oy) - level) / 2);
       const door = walls.reduce((a, b) => (score(b) > score(a) ? b : a));
       face(door, Math.min(door.lap.towards > 0.5 ? door.lap.gap : 99, door.other && door.other.towards > 0.5 ? door.other.gap : 99, 40), called && (sells.length || size > 260 || kind === "station") ? [names.sign((kind === "works" || showroom) && sells.length ? sells[0] : called)] : []);
     }
 
-    const feet = parts.flatMap((p) => [[p[0], p[1]] as Point, ...cornersOf(p, turn)]).map((p) => site.ground(...p)).sort((a, b) => a - b);
-    const floor = on ? on.floor : onRoad === null ? feet[feet.length >> 1]! + 0.12 : site.up(onRoad) + 0.06;
     const guess = { shop: dice.roll() < 0.35 ? 2 : 1, pub: 2, flats: 3, house: dice.roll() < 0.2 ? 2 : 1, hall: 1, shed: 1, garage: 1, church: 1, market: 1, office: 3, works: 1, station: 1 }[kind];
     const most = /^(flats|office)$/.test(kind) ? 80 : /^(shop|pub)$/.test(kind) ? 6 : mall ? 4 : use === "carpark" ? 10 : use ? 2 : 9;
     const levels = clamp(/^(shed|garage|church|works|station)$/.test(kind) || (kind === "market" && !mall) ? 1 : tall || (mall || use === "exchange" ? 2 : use === "carpark" ? 3 : use ? 1 : guess), 1, most);
+    // You walk in off the ground, wherever the door is.
+    const door = walls.find((w) => w.part === fronts[0]?.[0] && w.side === fronts[0][1]);
+    const step = onRoad !== null ? site.up(onRoad) + 0.06 : (door ? site.ground(door.mx + door.ox, door.my + door.oy) : level) + 0.12;
     const homes = kind === "shop" && (KINDS.find(([words]) => words.test(outline.kind))?.[1] === "flats" || tall >= 3);
     const manner = use ?? (mall ? "mall" : showroom ? "showroom" : hotel && levels > 4 ? "hotel" : kind === "shop" && cinema ? "cinema" : homes && !towers.length && levels > 1 ? "shoptop"
       : style(kind, prays, size, Math.max(...fronts.map(([part, side]) => parts[part]![side % 2 ? 3 : 2]), 0), tall));
     const coat = (manner && COATS[manner]) || {};
+    // On a hill the stumps are short at the top and long at the bottom.
+    const lift = coat.lift ? clamp(coat.lift - (step - feet[0]!) * 0.6, 0.5, coat.lift) : 0;
+    // The back can be dug into the hill, but not so far that it's a cellar: put another storey on, or
+    // failing that go up some steps.
+    const dug = feet.at(-1)! - 1.3 - (step + lift);
+    const has = tall ? levels : (coat.levels ?? levels);
+    const grows = !coat.levels && !use && !mall && /^(house|flats|shop|pub|office|hall)$/.test(kind);
+    const high = grows && !on ? Math.min(Math.max(has, Math.ceil(dug / 2.8) + 1), has + 2) : has;
+    const floor = on ? on.floor : Math.max(step, step + dug - (high - 1) * 2.8);
+    // On a corner that falls away, the shopfront with a drop under it goes back to being a wall.
+    const steps = fronts.filter(([part, side]) => {
+      const w = walls.find((q) => q.part === part && q.side === side)!;
+      return floor - site.ground(w.mx + w.ox, w.my + w.oy) < 1.2;
+    });
     const flatRoof = /^(shop|flats|market|office)$/.test(kind) || !!use;
     const tin = kind !== "house" || dice.roll() < 0.4;
     const done: Building = {
@@ -387,16 +415,16 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
       ...(manner && { style: manner }),
       turn: round(turn, 4),
       parts: parts.map((p) => p.map((v) => round(v, 2)) as Slab),
-      levels: tall ? levels : (coat.levels ?? levels),
+      levels: high,
       ...(on && { up: on.levels }),
-      floor: round(floor + (coat.lift ?? 0), 2),
+      floor: round(floor + lift, 2),
       low: round(feet[0]!, 2),
       roof: coat.roofs ? dice.pick(coat.roofs) : flatRoof ? dice.pick(finish.tin.slice(0, 3)) : kind === "station" ? dice.pick(finish.tin.slice(-2)) : dice.pick(tin ? finish.tin : finish.tiles),
       wall: coat.walls ? dice.pick(coat.walls) : kind === "shop" || kind === "market" ? dice.pick(SHOP_WALLS) : kind === "pub" || (kind === "house" && dice.roll() < 0.35) ? dice.pick(finish.bricks) : dice.pick(finish.homes),
       trim: dice.pick(kind === "flats" || kind === "office" ? ACCENTS : AWNINGS),
       seed: Math.floor(dice.roll() * 65536),
       near,
-      fronts,
+      fronts: on || !steps.length ? fronts : steps,
     };
     out.push(done);
     for (const p of parts) {

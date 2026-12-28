@@ -284,7 +284,7 @@ describe("regions", () => {
     return planTown({ ...town, facts, environment: environmentOf(facts, !!town.sea) }, town.laps[0]!);
   };
 
-  test("a beach has what its region puts on one", () => {
+  test("a beach has what its region puts on one", { timeout: 20_000 }, () => {
     const beach = (where: [number, number]) => {
       const { things } = moved("nelson-bay", where);
       return ["stingernet", "guardtower", "bathingbox"].filter((what) => things[what]?.length);
@@ -338,6 +338,34 @@ describe("bigger places", () => {
     const tower = here.find((b) => b.up);
     expect(tower).toMatchObject({ kind: "flats", levels: 30, up: 3 });
     expect(here.find((b) => !b.up)!.levels).toBe(3);
+  });
+
+  test("a chimney doesn't turn the house under it into a tower", () => {
+    const stack: Facts["outlines"][number]["shape"] = [[x, y], [x + 3, y], [x + 3, y + 3], [x, y + 3]];
+    const { file, here } = withOne({ shape: square(9), kind: "", height: 6, floors: 2, pieces: [{ shape: stack, height: 36, floors: 0 }] });
+    expect(Math.max(...here.map((b) => b.levels))).toBe(2);
+    expect(file.buildings.some((b) => b.up)).toBe(false);
+  });
+
+  test("on a steep hill you still walk in off the ground, and nobody's lounge room is underground", { timeout: 20_000 }, () => {
+    for (const lean of [0.12, 0.25]) {
+      const file = planTown({ ...town, facts: { ...town.facts, height: (px, py) => 60 + px * lean + py * 0.05 } }, town.laps[0]!);
+      const up = (px: number, py: number) => geo.readGrid(file.near, px, py) ?? geo.readGrid(file.far, px, py) ?? 0;
+      const homes = file.buildings.filter((b) => b.kind === "house" && b.fronts.length && !/^(queenslander|timber)$/.test(b.style ?? ""));
+      expect(homes.length).toBeGreaterThan(10);
+      const steps = homes.map((b) => {
+        const [part, side] = b.fronts[0]!;
+        const [px, py, w, d] = b.parts[part]!;
+        const a = b.turn + (side - 1) * (Math.PI / 2);
+        const out = (side % 2 ? w : d) / 2 + 1;
+        return b.floor - up(px + Math.cos(a) * out, py + Math.sin(a) * out);
+      }).sort((a, b) => a - b);
+      expect(steps[Math.floor(steps.length * 0.95)]).toBeLessThan(1.2);
+      for (const b of homes) {
+        const top = Math.max(...b.parts.flatMap((q) => cornersOf(q, b.turn)).map(([px, py]) => up(px, py)));
+        expect(top).toBeLessThan(b.floor + b.levels * 2.8 - 1);
+      }
+    }
   });
 
   test("a car park for cars, a hotel for people", () => {

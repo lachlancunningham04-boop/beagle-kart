@@ -193,7 +193,19 @@ export class Yard {
     parts.forEach(([x, y, w, d], n) => {
       this.heap.stand(x, y, up, turn);
       visit(w, d, n);
+      if (!this.b.up && /^(house|flats|shop|pub|office|hall)$/.test(this.b.kind) && !/^(queenslander|timber)$/.test(this.b.style ?? "")) this.downstairs(n);
     });
+  }
+
+  /** Where the hill drops away a whole storey there are rooms under the front door, looking out the back. */
+  private downstairs(n: number): void {
+    for (const wall of this.walls(n)) {
+      for (const t of spread(wall.length - 0.8, 3.3)) {
+        if (!this.bare(wall, t - 0.65) || !this.bare(wall, t + 0.65)) continue;
+        const low = this.ground(...this.world(wall, t, 0.4)) - this.b.floor;
+        for (let z = -1.3; z - 0.9 > low; z -= 2.8) this.heap.panel(wall, t, z, 0.05, 1.3, 1.2, PAINT.white, "window");
+      }
+    }
   }
 
   protected walls(n: number): Wall[] {
