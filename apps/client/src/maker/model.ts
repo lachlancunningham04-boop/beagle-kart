@@ -2,6 +2,7 @@
 // the map has come down, so it knows nothing the planner knows: only blocks, streets and water.
 
 import * as THREE from "three";
+import type { CourseFile } from "@beagle/protocol";
 import type { Point } from "@beagle/town";
 import { REACH, type Model } from "./modelof";
 
@@ -68,7 +69,7 @@ function standing({ blocks }: Model): THREE.BufferGeometry {
 
 export interface Shown {
   /** Draws a lap on the table, over any that was there. */
-  lap(line: ReadonlyArray<readonly [number, number, ...number[]]>): void;
+  lap(course: Pick<CourseFile, "centreline" | "closed">): void;
   /** Stops turning while nobody can see it. */
   rest(still: boolean): void;
   stop(): void;
@@ -163,11 +164,11 @@ export function showModel(frame: HTMLElement, model: Model): Shown {
     (mesh?.material as THREE.Material | undefined)?.dispose();
   };
   return {
-    lap(line) {
+    lap({ centreline, closed }) {
       if (ribbon) scene.remove(ribbon);
       bin(ribbon);
-      const curve = new THREE.CatmullRomCurve3(line.filter((_, i) => i % 4 === 0).map(([x, y]) => new THREE.Vector3(x, 3, -y)), true);
-      ribbon = new THREE.Mesh(new THREE.TubeGeometry(curve, 400, 6, 5, true), new THREE.MeshBasicMaterial({ color: "#ff5a3c" }));
+      const curve = new THREE.CatmullRomCurve3(centreline.filter((_, i) => i % 4 === 0).map(([x, y]) => new THREE.Vector3(x, 3, -y)), closed);
+      ribbon = new THREE.Mesh(new THREE.TubeGeometry(curve, 400, 6, 5, closed), new THREE.MeshBasicMaterial({ color: "#ff5a3c" }));
       scene.add(ribbon);
     },
     rest(quiet) {

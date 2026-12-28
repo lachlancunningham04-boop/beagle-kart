@@ -60,11 +60,11 @@ export class Hud {
     }
   }
 
-  /** `place` is 0 when racing alone. */
-  update(race: RaceState, kart: KartState, laps: number, place: number): void {
+  /** `place` is 0 when racing alone, and `left` is the metres to go. */
+  update(race: RaceState, kart: KartState, laps: number, place: number, left: number): void {
     const end = kart.finishTick >= 0 ? kart.finishTick : race.tick;
     this.set(this.time, showTime(Math.max(0, end - race.greenTick) / STEP_HZ));
-    this.set(this.left, kart.finishTick >= 0 ? "Finished" : `Lap ${Math.max(1, kart.lap)}/${laps}`);
+    this.set(this.left, kart.finishTick >= 0 ? "Finished" : laps > 1 ? `Lap ${Math.max(1, kart.lap)}/${laps}` : `${Math.ceil(Math.max(0, left) / 10) * 10} m to go`);
 
     const wait = (race.greenTick - race.tick) / STEP_HZ;
     [...this.lights.children].forEach((lamp, i) => lamp.classList.toggle("lit", wait <= 3 - i));

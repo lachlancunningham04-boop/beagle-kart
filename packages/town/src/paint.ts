@@ -74,7 +74,8 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
   const islands: Point[] = [];
   const ways = facts.ways.filter((w) => !/yes|building_passage/.test(w.tags.tunnel ?? "") && w.tags.area !== "yes" && !laid.raised.ways.has(w));
   const streets = ways.filter(paved);
-  const loop: Point[] = [...site.lap.course.centreline, site.lap.course.centreline[0]!].map(([x, y]) => [x, y]);
+  const { centreline, closed } = site.lap.course;
+  const loop: Point[] = [...centreline, ...(closed ? [centreline[0]!] : [])].map(([x, y]) => [x, y]);
 
   for (const a of facts.areas) if (/^land_use:(pitch|track)$/.test(a.kind)) fill(ground, "pitch", a.rings, 0.5);
   ground.push(...laid.ground);
@@ -259,7 +260,7 @@ function runs<T>({ road, lap }: Site, of: (way: Way) => T, usual: T): Array<[fro
     return way ? of(way) : usual;
   });
   // Not just where it crosses one.
-  const now = under.map((v, i) => (under[(i + 1) % steps] !== v && under[(i + steps - 1) % steps] !== v ? under[(i + 1) % steps]! : v));
+  const now = under.map((v, i) => ((i || lap.course.closed) && under[(i + 1) % steps] !== v && under[(i + steps - 1) % steps] !== v ? under[(i + 1) % steps]! : v));
   const out: Array<[number, number, T]> = [];
   for (const [i, v] of now.entries()) {
     const [s, to] = [i * PATCH, Math.min((i + 1) * PATCH, round(road.length, 2))];

@@ -109,6 +109,18 @@ export class Road {
     return over < 0 ? over + this.length : over;
   }
 
+  /** Where `s` falls in a list of `count` things spread evenly along the road: the two either side of it, and how far from one to the other. */
+  among(s: number, count: number): [i: number, j: number, t: number] {
+    if (this.course.closed) {
+      const t = (this.wrap(s) / this.length) * count;
+      const i = Math.floor(t) % count;
+      return [i, (i + 1) % count, t - Math.floor(t)];
+    }
+    const t = Math.min(1, Math.max(0, s / this.length)) * (count - 1); // a sprint has one at each end
+    const i = Math.min(count - 2, Math.floor(t));
+    return [i, i + 1, t - i];
+  }
+
   /** Metres along the road from `a` to `b`, the short way round. Below 0 if `b` is behind. */
   between(a: number, b: number): number {
     if (!this.course.closed) return b - a;

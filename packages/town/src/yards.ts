@@ -48,7 +48,8 @@ export function yards(site: Site, buildings: Building[], blocked: (mask: Mask) =
     end(points[0]?.[2] ?? 0);
   };
   for (const w of facts.ways) if (fronted(w)) stroll(w.line.flatMap((p, i) => between(w.line[i - 1], p)).map(([x, y]) => [x, y, widthOf(w) + 8]));
-  const lap = [...site.lap.course.centreline, site.lap.course.centreline[0]!];
+  const { centreline, closed } = site.lap.course;
+  const lap = [...centreline, ...(closed ? [centreline[0]!] : [])];
   stroll(lap.map(([x, y, width]) => [x, y, width + 10]));
 
   // Everything that has to stay clear.

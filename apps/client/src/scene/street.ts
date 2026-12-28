@@ -291,10 +291,13 @@ export function roadPaint(road: Road, startLine: number): THREE.Group {
     }
   });
   const edge = (side: 1 | -1) => (s: number) => ({ lateral: side * (half(s) - 0.5), up: 0.03 });
-  const flag = ribbon(road, startLine, startLine + 2.4, edge(1), edge(-1), 1, 1);
-  const uv = flag.getAttribute("uv");
-  for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) - startLine) / 2.4);
-  paint(flag, checks);
+  const { closed, gates } = road.course;
+  for (const at of closed ? [startLine] : [startLine, gates[gates.length - 1]!]) {
+    const flag = ribbon(road, at, at + 2.4, edge(1), edge(-1), 1, 1);
+    const uv = flag.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) - at) / 2.4);
+    paint(flag, checks);
+  }
   const boxes = road.course.grid.flatMap(([x, y]) => {
     const { s, lateral } = road.locate(x, y);
     const line = (from: number, to: number, a: number, b: number) =>
@@ -361,16 +364,33 @@ export function bumpPaint(road: Road, bumps: NonNullable<TownFile["bumps"]>): TH
 /** Post and rail all the way round: white along the bay, timber in town. */
 /** `open` says where there is a gap: a railway goes through, or a bridge has rails of its own. */
 export function fences(batch: Batch, road: Road, bay: Bay, open: (s: number, side: 1 | -1) => boolean = () => false): void {
-  for (const side of [1, -1] as const) {
-    const spots = [0];
-    for (let s = 0; (s = road.next(s, side, 1.3, 3)) < road.length - 1; ) spots.push(s);
+  type Post = { s: number; side: 1 | -1; out?: number };
+  const along = (side: 1 | -1) => {
+    const spots: Post[] = [{ s: 0, side }];
+    for (let s = 0; (s = road.next(s, side, 1.3, 3)) < road.length - 1; ) spots.push({ s, side });
+    return spots;
+  };
+  // A sprint gets one long fence, up one side, across the end and back down the other.
+  const across = (s: number, side: 1 | -1): Post[] => {
+    const half = road.at(s).width / 2 + 1.3;
+    const parts = Math.max(1, Math.round((half * 2) / 3));
+    return Array.from({ length: parts }, (_, i) => ({ s, side, out: side * half * (1 - (2 * i) / parts) }));
+  };
+  const runs = road.course.closed
+    ? [along(1), along(-1)]
+    : [[...along(1), ...across(road.length, 1), ...along(-1).slice(1).reverse(), ...across(0, -1)]];
+  for (const spots of runs) {
     const count = spots.length;
-    const at = (i: number) => spots[(i + count) % count]!;
+    const of = (i: number) => spots[(i + count) % count]!;
     const post = (i: number) => {
-      const p = road.edge(at(i), side, 1.3);
-      return toWorld(p.x, p.y, rise(at(i)));
+      const { s, side, out } = of(i);
+      const p = out === undefined ? road.edge(s, side, 1.3) : road.beside(s, out);
+      return toWorld(p.x, p.y, rise(s));
     };
-    const gone = (i: number) => open(road.wrap(at(i) + road.between(at(i), at(i + 1)) / 2), side);
+    const gone = (i: number) => {
+      const [{ s, side, out }, next] = [of(i), of(i + 1)];
+      return out === undefined && next.side === side && open(road.wrap(s + road.between(s, next.s) / 2), side);
+    };
     for (let i = 0; i < count; i++) {
       if (gone(i) && gone(i - 1)) continue;
       const a = post(i);
@@ -378,7 +398,7 @@ export function fences(batch: Batch, road: Road, bay: Bay, open: (s: number, sid
       const middle = a.clone().add(b).multiplyScalar(0.5);
       const turn = Math.atan2(-(b.z - a.z), b.x - a.x);
       const tilt = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
-      const white = bay(at(i), side);
+      const white = bay(of(i).s, of(i).side);
       batch.add(new THREE.CylinderGeometry(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, a.y + 0.45, a.z] });
       batch.add(new THREE.SphereGeometry(0.22, 7, 4), white ? PAINT.blue : PAINT.mustard, { at: [a.x, a.y + 1.02, a.z] });
       if (gone(i)) continue;

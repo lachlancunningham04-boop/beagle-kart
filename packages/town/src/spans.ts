@@ -76,6 +76,7 @@ export function reaches({ facts, land, water, sea }: Survey, lap: Lap, road: Roa
     const { x, y } = road.at(i * STEP);
     return (way && bridged(way)) || creek(x, y) || water.at(x, y) ? "deck" : null;
   });
+  if (!lap.course.closed) kinds[0] = kinds[steps - 1] = null; // nothing goes on over the join
   const first = kinds.indexOf(null);
   const out: Reach[] = [];
   if (first < 0) return out;
@@ -93,10 +94,10 @@ export function reaches({ facts, land, water, sea }: Survey, lap: Lap, road: Roa
       Object.assign(last, { s: road.wrap(last.s + (from + to) / 2), half: (to - from) / 2 });
     } else out.push({ sort: was, s, half, below: [] });
   }
-  const each = road.length / heights.length;
+  const each = road.length / (lap.course.closed ? heights.length : heights.length - 1);
   const bend = (r: Reach, to: (off: number, had: number) => number) =>
     heights.forEach((had, i) => (heights[i] = to(Math.max(0, Math.abs(road.between(r.s, i * each)) - r.half), had)));
-  const up = (s: number) => heights[Math.round(road.wrap(s) / each) % heights.length]!;
+  const up = (s: number) => heights[road.among(s + each / 2, heights.length)[0]]!;
   return out.filter((r) => {
     if (r.half < 2.5 || r.half * 2 > LONGEST) return false;
     r.half += r.sort === "tunnel" ? 1 : 3;

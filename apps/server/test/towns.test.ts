@@ -99,6 +99,21 @@ test("anything that isn't a sound town is turned away", async () => {
   expect(checkTown(extra)).not.toHaveProperty("junk");
 });
 
+test("a sprint is one lap with room to stop at the end", () => {
+  const sprint = (gates: number[], laps = 1) =>
+    bent((f) => {
+      delete f.course.rounds;
+      Object.assign(f.course, { closed: false, laps, gates });
+      f.course.centreline.splice(-20); // so the ends are nowhere near each other
+      f.bumps = [];
+      f.lanes = [];
+    });
+  expect(checkTown(sprint([44, 300, 600])).closed).toBe(false);
+  expect(() => checkTown(sprint([44, 300, 600], 3))).toThrow("its laps");
+  const long = town.course.centreline.length * 2 - 60;
+  expect(() => checkTown(sprint([44, 300, long]))).toThrow("its room to stop");
+});
+
 test("old towns are cleared out, but never one being raced on", async () => {
   const towns = new Towns();
   let now = 0;

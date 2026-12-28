@@ -113,6 +113,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   if (cables) root.add(cables);
   for (const s of file.bunting) root.add(bunting(road, s));
   root.add(banner(road, start + 1, file.course.name.toUpperCase()));
+  if (!road.course.closed) root.add(banner(road, road.course.gates.at(-1)! + 1, "FINISH"));
 
   const dogs = crowd(
     file.crowds.map(([middle, side, count]) =>
@@ -203,11 +204,11 @@ function waterside(road: Road, { shore }: TownFile): Bay {
     );
     return close.map((_, i) => {
       let votes = 0;
-      for (let d = -5; d <= 5; d++) votes += Number(close[(i + d + count) % count]);
+      for (let d = -5; d <= 5; d++) votes += Number(close[road.course.closed ? (i + d + count) % count : geo.clamp(i + d, 0, count - 1)]);
       return votes > 5;
     });
   });
-  return (s, side) => wet[side > 0 ? 0 : 1]![Math.floor(road.wrap(s) / step) % count]!;
+  return (s, side) => wet[side > 0 ? 0 : 1]![road.among(s, count)[0]]!;
 }
 
 function waters({ near, far }: NonNullable<TownFile["shore"]>, [west, south, east, north]: TownFile["box"]) {

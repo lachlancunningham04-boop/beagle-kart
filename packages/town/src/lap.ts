@@ -1,7 +1,7 @@
 // Turns a loop of real streets into a road worth racing: straights joined by round corners,
 // a start with room for eight karts, and marks out of 100 so the best one can be picked.
 
-import { Road } from "@beagle/kart";
+import { Road, firstCorner, recovers, unfair } from "@beagle/kart";
 import { courseFingerprint, type CourseFile, type Round } from "@beagle/protocol";
 import { away, clamp, ease, lerp, peak, round, simplify, turned } from "./geo";
 import { SLIMMEST, onFoot, widthOf, type Roundabout, type Underfoot } from "./streets";
@@ -9,6 +9,7 @@ import type { Point, Way } from "./types";
 
 const SPACING = 2;
 const LEAD_IN = 44; // metres of road before the start line, room for four rows of karts
+const RUN_OFF = 62; // and after the finish of a sprint, to pull up in
 const STARTING = 7; // metres of road two karts want to line up on
 const BROADEST = 22; // any wider and the race is only a car park
 const VERGE = 1.2; // from the road's edge to the fence
@@ -30,8 +31,9 @@ export interface Corner {
   radius: number;
 }
 
-/** A line made of straights and arcs, with no start yet. */
+/** A line made of straights and arcs, with no start yet. It comes back to where it began, unless it's `open`. */
 export interface Loop {
+  open: boolean;
   corners: Corner[];
   length: number;
   bend(s: number): number; // 1 / radius, above 0 to the left
@@ -50,7 +52,7 @@ type Pins = Map<Point, number>;
  * every little corner of the ring. Always the short way. The whole ring is open, so anybody who
  * wants the long way can have it.
  */
-function rounded(street: readonly Point[], rounds: Roundabout[]): { line: Point[]; pins: Pins } {
+function rounded(street: readonly Point[], rounds: Roundabout[], open: boolean): { line: Point[]; pins: Pins } {
   let line = [...street];
   const pins: Pins = new Map();
   for (const { at: [cx, cy], r } of rounds) {
@@ -99,24 +101,36 @@ function rounded(street: readonly Point[], rounds: Roundabout[]): { line: Point[
       return [cx + Math.cos(a) * reach, cy + Math.sin(a) * reach];
     });
     for (const p of apexes) pins.set(p, count === 1 ? 1.2 : reach - wide);
+    const was = line;
     line = [...rest, ...apexes];
+    if (!open) continue;
+    // Back to starting where it did, as long as that wasn't in the middle of one.
+    const at = line.indexOf(street[0]!);
+    if (at >= 0 && line[(at + line.length - 1) % line.length] === street[street.length - 1]) line = [...line.slice(at), ...line.slice(0, at)];
+    else {
+      const from = was.indexOf(street[0]!);
+      line = [...was.slice(from), ...was.slice(0, from)];
+    }
   }
   return { line, pins };
 }
 
 /** The street's own corners, without the wobbles in between. The finer it is, the more of them stay. */
-function corners(street: readonly Point[], pins: Pins, fine: boolean): Point[] | null {
+function corners(street: readonly Point[], pins: Pins, fine: boolean, open: boolean): Point[] | null {
   const [slack, merge] = fine ? [1.6, 13] : [4, 24];
+  const fewest = open ? 2 : 4;
   // Start somewhere that is certainly a corner: the point furthest from the first one.
-  const far = street.reduce((best, p, i) => {
+  const far = open ? 0 : street.reduce((best, p, i) => {
     const d = Math.hypot(p[0] - street[0]![0], p[1] - street[0]![1]);
     return d > best[0] ? ([d, i] as const) : best;
   }, [0, 0] as readonly [number, number])[1];
   const round = [...street.slice(far), ...street.slice(0, far)];
-  const ends = [0, Math.floor(round.length / 2), ...round.flatMap((p, i) => (pins.has(p) ? [i] : [])), round.length];
+  const ends = [0, ...(open ? [] : [Math.floor(round.length / 2)]), ...round.flatMap((p, i) => (pins.has(p) ? [i] : [])), open ? round.length - 1 : round.length];
   const cuts = [...new Set(ends)].sort((a, b) => a - b);
   const ring = [...round, round[0]!];
   const line = cuts.slice(1).flatMap((to, i) => simplify(ring.slice(cuts[i]!, to + 1), slack).slice(0, -1));
+  if (open) line.push(round[round.length - 1]!);
+  const inner = (i: number, room = 1) => !open || (i >= room && i < line.length - room); // the ends of a sprint stay where they are
 
   const get = (i: number) => line[(i + line.length) % line.length]!;
   const leg = (i: number) => Math.hypot(get(i + 1)[0] - get(i)[0], get(i + 1)[1] - get(i)[1]);
@@ -126,17 +140,17 @@ function corners(street: readonly Point[], pins: Pins, fine: boolean): Point[] |
   };
   // Where paths join they often double back a few metres. Nobody drives that: carry straight on.
   for (let go = 0; go < 40; go++) {
-    const at = line.findIndex((p, i) => !pins.has(p) && Math.abs(bend(i)) > HAIRPIN && Math.min(leg(i - 1), leg(i)) < 60);
+    const at = line.findIndex((p, i) => inner(i) && !pins.has(p) && Math.abs(bend(i)) > HAIRPIN && Math.min(leg(i - 1), leg(i)) < 60);
     if (at < 0) break;
     line.splice(at, 1);
-    if (line.length < 4) return null;
+    if (line.length < fewest) return null;
   }
   // Two corners on top of each other become one, where the streets either side would cross.
   for (let go = 0; go < 60; go++) {
     let shortest = merge;
     let at = -1;
     for (let i = 0; i < line.length; i++) {
-      if (leg(i) < shortest && !pins.has(get(i)) && !pins.has(get(i + 1))) [shortest, at] = [leg(i), i];
+      if (inner(i) && inner(i + 1) && leg(i) < shortest && !pins.has(get(i)) && !pins.has(get(i + 1))) [shortest, at] = [leg(i), i];
     }
     if (at < 0) break;
     const [a, b, c, d] = [get(at - 1), get(at), get(at + 1), get(at + 2)];
@@ -148,27 +162,29 @@ function corners(street: readonly Point[], pins: Pins, fine: boolean): Point[] |
     if (!(Math.hypot(meet[0] - mid[0], meet[1] - mid[1]) < 22)) meet = mid;
     line.splice(at, 1, meet);
     line.splice((at + 1) % line.length, 1);
-    if (line.length < 4) return null;
+    if (line.length < fewest) return null;
   }
-  for (let i = line.length - 1; i >= 0; i--) if (!pins.has(line[i]!) && Math.abs(bend(i)) < 0.05) line.splice(i, 1);
-  return line.length < 4 ? null : line;
+  for (let i = line.length - 1; i >= 0; i--) if (inner(i) && !pins.has(line[i]!) && Math.abs(bend(i)) < 0.05) line.splice(i, 1);
+  return line.length < fewest ? null : line;
 }
 
 /** Straights and arcs along the street, or null where a kart wouldn't fit. */
-export function smooth(street: readonly Point[], ground: Underfoot, rounds: Roundabout[] = []): Loop | null {
-  const { line, pins } = rounded(street, rounds);
-  return along(line, pins, ground, true) ?? along(line, pins, ground, false);
+export function smooth(street: readonly Point[], ground: Underfoot, rounds: Roundabout[] = [], open = false): Loop | null {
+  const { line, pins } = rounded(street, rounds, open);
+  return along(line, pins, ground, true, open) ?? along(line, pins, ground, false, open);
 }
 
-function along(street: readonly Point[], pins: Pins, ground: Underfoot, fine: boolean): Loop | null {
-  const line = corners(street, pins, fine);
+function along(street: readonly Point[], pins: Pins, ground: Underfoot, fine: boolean, open: boolean): Loop | null {
+  const line = corners(street, pins, fine, open);
   if (!line) return null;
   const n = line.length;
   const legs = line.map((p, i) => {
     const q = line[(i + 1) % n]!;
     return { length: Math.hypot(q[0] - p[0], q[1] - p[1]), way: Math.atan2(q[1] - p[1], q[0] - p[0]) };
   });
-  const turns = line.map((_, i) => turned(legs[i]!.way - legs[(i + n - 1) % n]!.way));
+  // On a sprint the last leg would be the one back to the start. Nobody goes along it.
+  if (open) legs[n - 1] = { length: 0, way: legs[n - 2]!.way };
+  const turns = line.map((_, i) => (open && !i ? 0 : turned(legs[i]!.way - legs[(i + n - 1) % n]!.way)));
   if (turns.some((t) => Math.abs(t) > HAIRPIN)) return null;
   const tan = turns.map((t) => Math.tan(Math.abs(t) / 2));
   // As round as it can be without leaving the street, then squeezed to fit between its neighbours.
@@ -177,6 +193,7 @@ function along(street: readonly Point[], pins: Pins, ground: Underfoot, fine: bo
   const radius = turns.map((t, i) => clamp(cuts[i]! / (1 / Math.cos(t / 2) - 1), TIGHTEST + 0.5, 170));
   for (let go = 0; go < 6; go++) {
     legs.forEach(({ length }, i) => {
+      if (open && i === n - 1) return;
       const j = (i + 1) % n;
       const need = radius[i]! * tan[i]! + radius[j]! * tan[j]! + 0.8;
       if (need <= length) return;
@@ -191,16 +208,18 @@ function along(street: readonly Point[], pins: Pins, ground: Underfoot, fine: bo
 
   const pieces: Array<[from: number, x: number, y: number, heading: number, bend: number]> = [];
   const out: Corner[] = [];
+  const inner = (i: number) => !open || (i > 0 && i < n - 1);
   let s = 0;
   for (let i = 0; i < n; i++) {
     const [x, y] = line[i]!;
-    const [come, go] = [legs[(i + n - 1) % n]!.way, legs[i]!.way];
+    const [come, go] = [legs[open && !i ? 0 : (i + n - 1) % n]!.way, legs[i]!.way];
     const cut = radius[i]! * tan[i]!;
     const arc = radius[i]! * Math.abs(turns[i]!);
     pieces.push([s, x - Math.cos(come) * cut, y - Math.sin(come) * cut, come, Math.sign(turns[i]!) / radius[i]!]);
-    out.push({ s: s + arc / 2, turn: turns[i]!, radius: radius[i]! });
+    if (inner(i)) out.push({ s: s + arc / 2, turn: turns[i]!, radius: radius[i]! });
     s += arc;
     pieces.push([s, x + Math.cos(go) * cut, y + Math.sin(go) * cut, go, 0]);
+    if (open && i === n - 1) break;
     const straight = legs[i]!.length - cut - radius[(i + 1) % n]! * tan[(i + 1) % n]!;
     if (straight < 0.3) return null;
     s += straight;
@@ -208,12 +227,13 @@ function along(street: readonly Point[], pins: Pins, ground: Underfoot, fine: bo
   const length = s;
   const piece = (at: number) => {
     let k = pieces.length - 1;
-    while (pieces[k]![0] > at) k--;
+    while (k && pieces[k]![0] > at) k--;
     return pieces[k]!;
   };
-  const wrap = (at: number) => ((at % length) + length) % length;
+  const wrap = (at: number) => (open ? at : ((at % length) + length) % length);
   let feet: Array<Way | null> = [];
   const loop: Loop = {
+    open,
     corners: out,
     length,
     bend: (at) => piece(wrap(at))[4],
@@ -223,18 +243,18 @@ function along(street: readonly Point[], pins: Pins, ground: Underfoot, fine: bo
       if (k === 0) return [x + Math.cos(h) * d, y + Math.sin(h) * d, h];
       return [x + (Math.sin(h + k * d) - Math.sin(h)) / k, y - (Math.cos(h + k * d) - Math.cos(h)) / k, h + k * d];
     },
-    under: (at) => feet[Math.floor(wrap(at) / FOOT)] ?? null,
+    under: (at) => feet[clamp(Math.floor(wrap(at) / FOOT), 0, feet.length - 1)] ?? null,
     dots: [],
   };
-  const closed = [...street, street[0]!];
-  if (out.some((c) => { const [x, y] = loop.pose(c.s); return away(x, y, closed) > STRAY; })) return null;
+  const whole = open ? street : [...street, street[0]!];
+  if (out.some((c) => { const [x, y] = loop.pose(c.s); return away(x, y, whole) > STRAY; })) return null;
   const dots = (loop.dots = Array.from({ length: Math.floor(length / 10) }, (_, i) => loop.pose(i * 10)));
   let was: Way | null = null;
   feet = Array.from({ length: Math.ceil(length / FOOT) }, (_, i) => (was = ground.at(...loop.pose((i + 0.5) * FOOT)) ?? was));
   const half = dots.map((_, i) => roadWidth(loop.under(i * 10)) / 2 + APART / 2);
   for (let i = 0; i < dots.length; i++) {
     const [x, y] = dots[i]!;
-    for (let j = i + 7; j < dots.length && j < i + dots.length - 7; j++) {
+    for (let j = i + 7; j < dots.length && (open || j < i + dots.length - 7); j++) {
       const [dx, dy] = [x - dots[j]![0], y - dots[j]![1]];
       if (dx * dx + dy * dy < (half[i]! + half[j]!) ** 2) return null;
     }
@@ -242,8 +262,9 @@ function along(street: readonly Point[], pins: Pins, ground: Underfoot, fine: bo
   return loop;
 }
 
-/** The same loop, driven the other way. */
+/** The same road, driven the other way. */
 export const backwards = (loop: Loop): Loop => ({
+  open: loop.open,
   length: loop.length,
   corners: loop.corners.map((c) => ({ ...c, s: loop.length - c.s, turn: -c.turn })).reverse(),
   bend: (s) => -loop.bend(loop.length - s),
@@ -276,7 +297,7 @@ export function ringsOf(loop: Loop, rounds: Roundabout[], built: Sights["built"]
     while (far(from) < outer && middle - from < 60) from -= 0.5;
     while (far(to) < outer && to - middle < 60) to += 0.5;
     // In once and out once, and not back past it later on.
-    for (let s = to + 24; s < from + loop.length - 24; s += 2) if (far(s) < outer + roadWidth(loop.under(s)) / 2 + 4) return [];
+    for (let s = loop.open ? 0 : to + 24; s < (loop.open ? loop.length : from + loop.length - 24); s += 2) if ((!loop.open || s < from - 24 || s > to + 24) && far(s) < outer + roadWidth(loop.under(s)) / 2 + 4) return [];
     const angle = (s: number) => { const [x, y] = loop.pose(s); return Math.atan2(y - cy, x - cx); };
     if (Math.abs(turned(angle(to) - angle(from))) < 0.7) return []; // the way in and the way out are on top of each other
     for (let a = 0; a < 6.28; a += 0.1) for (const d of [island + 1, ride, outer, outer + VERGE]) {
@@ -290,6 +311,7 @@ export function ringsOf(loop: Loop, rounds: Roundabout[], built: Sights["built"]
 function straights(loop: Loop): Array<{ from: number; length: number }> {
   const steps = Math.floor(loop.length / 2);
   const easy = Array.from({ length: steps }, (_, i) => Math.abs(loop.bend(i * 2)) < GENTLE);
+  if (loop.open) easy[0] = false; // no run goes on over the join
   const first = easy.indexOf(false);
   if (first < 0) return [{ from: 0, length: loop.length }];
   const out: Array<{ from: number; length: number }> = [];
@@ -357,7 +379,7 @@ function judge(loop: Loop, { main, busy, water, built, height, landmarks, wet: c
   const shops = share(busy);
   const beside = share((x, y, h) => [-70, -35, 35, 70].some((d) => water(x - Math.sin(h) * d, y + Math.cos(h) * d)));
   const ups = dots.map(([x, y]) => height(x, y));
-  const climb = ups.reduce((t, u, i) => t + Math.max(0, u - ups[(i + ups.length - 1) % ups.length]!), 0);
+  const climb = ups.reduce((t, u, i) => t + (loop.open && !i ? 0 : Math.max(0, u - ups[(i + ups.length - 1) % ups.length]!)), 0);
   const lost = share((x, y, h, i) => [-1, 0, 1].some((d) => built(x - Math.sin(h) * d * Math.min(5.5, sizes[i]! / 2 + 1.5), y + Math.cos(h) * d * Math.min(5.5, sizes[i]! / 2 + 1.5))));
   const through = share((x, y) => built(x, y));
   const seen = landmarks.map((l) => ({ ...l, share: share((x, y, _h, i) => l.near(x, y, ways[i]!)) })).filter((l) => l.share > (l.brief ? 0 : 0.04));
@@ -369,7 +391,7 @@ function judge(loop: Loop, { main, busy, water, built, height, landmarks, wet: c
     sizes: 7 * clamp(Math.sqrt(sizes.reduce((t, w) => t + (w - usual) ** 2, 0) / sizes.length) / 2.2, 0, 1),
     passing: 8 * clamp(runs.filter((r) => r.length > 55).length / 2, 0, 1),
     view: coast ? 6 * clamp(shops * 2.2, 0, 1) + 7 * clamp(beside * 3, 0, 1) : 12 * clamp(shops * 2.2, 0, 1),
-    time: 8 * peak(loop.length, 850, 1350, 1900),
+    time: loop.open ? 24 * peak(loop.length, 900, 2300, 3200) : 8 * peak(loop.length, 850, 1350, 1900),
     hills: 5 * peak(climb, 0, 22, 90),
     demolition: -120 * lost - 400 * through,
   };
@@ -391,7 +413,11 @@ function judge(loop: Loop, { main, busy, water, built, height, landmarks, wet: c
 /** Where the start line goes: a straight with a street of shops beside it if there is one. */
 function start(loop: Loop, { shops, main }: Sights, rings: Through[]): { line: number; good: number } | null {
   let best: { line: number; good: number } | null = null;
-  for (let line = 0; line < loop.length; line += 6) {
+  // A sprint starts near one end, so there's some of it left.
+  const [from, last] = loop.open ? [LEAD_IN, Math.min(LEAD_IN + 300, loop.length - 900)] : [0, loop.length];
+  const ahead = (s: number, line: number) => (loop.open ? s - line : (((s - line) % loop.length) + loop.length) % loop.length);
+  const first = (line: number) => loop.corners.filter((c) => Math.abs(c.turn) > 0.5 && ahead(c.s, line) > 12).sort((a, b) => ahead(a.s, line) - ahead(b.s, line))[0];
+  for (let line = from; line < last; line += 6) {
     const clear = (from: number, to: number) => {
       for (let d = from; d <= to; d += 3) if (Math.abs(loop.bend(line + d)) > GENTLE) return false;
       return true;
@@ -403,7 +429,10 @@ function start(loop: Loop, { shops, main }: Sights, rings: Through[]): { line: n
     while (run < 130 && Math.abs(loop.bend(line + run)) < GENTLE) run += 4;
     const [x, y] = loop.pose(line);
     const busy = shops.filter((p) => Math.hypot(p[0] - x, p[1] - y) < 45).length;
-    const good = peak(run, 30, 85, 190) * 2 + Math.min(1.5, busy / 6) + 1.5 * main(x, y, loop.under(line)) - (rings.some((r) => onGrid(loop, r, line)) ? 5 : 0);
+    // They all get to the first corner together, so it wants to be a wide one.
+    const bend = first(line);
+    const slim = bend !== undefined && [-12, 0, 12].some((d) => roadWidth(loop.under(bend.s + d)) < 6.5);
+    const good = peak(run, 30, 85, 190) * 2 - (slim ? 4 : 0) + Math.min(1.5, busy / 6) + 1.5 * main(x, y, loop.under(line)) - (rings.some((r) => onGrid(loop, r, line)) ? 5 : 0);
     if (!best || good > best.good) best = { line, good };
   }
   return best;
@@ -411,21 +440,28 @@ function start(loop: Loop, { shops, main }: Sights, rings: Through[]): { line: n
 
 /** Whether a roundabout is where the karts line up. */
 function onGrid(loop: Loop, { from, to }: Through, line: number): boolean {
-  const after = (s: number) => (((s - line + LEAD_IN) % loop.length) + loop.length) % loop.length;
-  return after(from) < LEAD_IN + 20 || after(to) < LEAD_IN + 20 || after(from) > after(to) || after(to) > loop.length - 24;
+  const after = (s: number) => (loop.open ? s - line + LEAD_IN : (((s - line + LEAD_IN) % loop.length) + loop.length) % loop.length);
+  return after(from) < LEAD_IN + 20 || after(to) < LEAD_IN + 20 || after(from) > after(to) || after(to) > lengthFrom(loop, line) - 24;
 }
+
+/** Metres of road there'll be with the start line there. */
+const lengthFrom = (loop: Loop, line: number) => (loop.open ? loop.length - line + LEAD_IN : loop.length);
 
 function build(loop: Loop, line: number, id: string, name: string, rings: Through[], built: Sights["built"]): CourseFile {
   const shift = line - LEAD_IN;
   const pose = (s: number) => loop.pose(s + shift);
-  const own = (s: number) => (((s - shift) % loop.length) + loop.length) % loop.length;
-  const count = Math.round(loop.length / SPACING);
+  const { open } = loop;
+  const long = lengthFrom(loop, line);
+  const own = (s: number) => (open ? s - shift : (((s - shift) % long) + long) % long);
+  const count = Math.round(long / SPACING);
+  const points = open ? count + 1 : count;
+  const nth = (i: number) => (open ? clamp(i, 0, count) : ((i % count) + count) % count);
   // As wide as whatever we're driving on, and no sudden steps between one and the next.
-  const sizes = Array.from({ length: count }, (_, i) => {
-    const s = (i * loop.length) / count;
+  const sizes = Array.from({ length: points }, (_, i) => {
+    const s = (i * long) / count;
     const [x, y, h] = pose(s);
     let wide = Math.min(BROADEST, roadWidth(loop.under(s + shift)));
-    if (rings.some((r) => { const along = (((s + shift - r.from + 14) % loop.length) + loop.length) % loop.length; return along < r.to - r.from + 28; })) wide = Math.min(wide, MOUTH);
+    if (rings.some((r) => { const past = s + shift - r.from + 14; const along = open ? past : ((past % long) + long) % long; return along >= 0 && along < r.to - r.from + 28; })) wide = Math.min(wide, MOUTH);
     // No wider than it can be without folding over on the inside of a bend, or going through a wall.
     for (const d of [-10, -5, 0, 5, 10]) wide = Math.min(wide, 2 * (1 / Math.max(1e-6, Math.abs(loop.bend(s + shift + d))) - 3.2));
     for (let out = 2.5; out < wide / 2 + 1.8; out += 0.5) {
@@ -433,47 +469,27 @@ function build(loop: Loop, line: number, id: string, name: string, rings: Throug
     }
     return Math.max(SLIMMEST, wide, lerp(SLIMMEST, STARTING, ease(-LEAD_IN + 4, -LEAD_IN + 16, -Math.abs(s - LEAD_IN + 8))));
   });
-  const eased = (list: number[]) => list.map((_, i) => [-3, -2, -1, 0, 1, 2, 3].reduce((t, d) => t + list[(i + d + count) % count]!, 0) / 7);
+  const eased = (list: number[]) => list.map((_, i) => [-3, -2, -1, 0, 1, 2, 3].reduce((t, d) => t + list[nth(i + d)]!, 0) / 7);
   const soft = eased(eased(sizes));
-  const width = (s: number) => soft[((Math.round((s / loop.length) * count) % count) + count) % count]!;
-  const marks = loop.corners.map((c) => ({ ...c, s: own(c.s) })).sort((a, b) => a.s - b.s);
-  const first = marks.find((c) => c.s > LEAD_IN + 20 && Math.abs(c.turn) > 0.5);
+  const width = (s: number) => soft[nth(Math.round((s / long) * count))]!;
+  const marks = loop.corners.map((c) => ({ ...c, s: own(c.s) })).filter((c) => c.s > 0).sort((a, b) => a.s - b.s);
   const offset = (s: number, lateral: number): Point => {
     const [x, y, h] = pose(s);
     return [round(x - Math.sin(h) * lateral, 2), round(y + Math.cos(h) * lateral, 2)];
   };
-  const stops = Array.from({ length: count }, (_, i) => (i * loop.length) / count);
+  const stops = Array.from({ length: points }, (_, i) => (i * long) / count);
+  const finish = long - RUN_OFF; // of a sprint
 
-  // Scent lines cut across the good corners, never the first one: the pack is still together.
-  const scents: Array<{ s: number; turn: number; reach: number }> = [];
-  for (const c of [...marks].sort((a, b) => Math.abs(b.turn) - Math.abs(a.turn))) {
-    const reach = Math.round(clamp(Math.abs(c.turn) * c.radius * 0.5 + 14, 24, 34));
-    const room = c.s - reach > (first?.s ?? 0) + 30 && c.s + reach < loop.length - 4 && !rings.some((r) => {
-      const middle = own((r.from + r.to) / 2);
-      return Math.abs(loop.length / 2 - Math.abs(loop.length / 2 - Math.abs(middle - c.s))) < reach + (r.to - r.from) / 2 + 6;
-    });
-    if (scents.length < 3 && c.radius < 45 && Math.abs(c.turn) > 0.8 && room && scents.every((o) => Math.abs(o.s - c.s) > 110)) {
-      scents.push({ s: c.s, turn: c.turn, reach });
-    }
-  }
-  scents.sort((a, b) => a.s - b.s);
   const file: CourseFile = {
     id,
     name,
     fingerprint: "",
-    closed: true,
-    laps: 3,
+    closed: !open,
+    laps: open ? 1 : 3,
     centreline: stops.map((s) => [...offset(s, 0), round(width(s), 2)]),
     barriers: [],
-    gates: [LEAD_IN, ...[1, 2, 3].map((k) => round(LEAD_IN + ((loop.length - LEAD_IN) * k) / 4, 2))],
-    scentLines: scents.map(({ s: apex, turn, reach }) => ({
-      width: 3.6,
-      path: Array.from({ length: reach + 1 }, (_, i) => {
-        const s = apex - reach + 2 * i;
-        const out = Math.max(0, width(s) / 2 - 1.9);
-        return offset(s, Math.sign(turn) * lerp(out * 0.75, -out * 0.95, ease(0, 1, Math.min(1, Math.abs(s - apex) / reach))));
-      }),
-    })),
+    gates: [LEAD_IN, ...(open ? [1, 2, 3, 4] : [1, 2, 3]).map((k) => round(LEAD_IN + (((open ? finish : long) - LEAD_IN) * k) / 4, 2))],
+    scentLines: [],
     grid: [0, 1, 2, 3].flatMap((row) =>
       [1, -1].map((side) => {
         const s = LEAD_IN - 3 - row * 6;
@@ -484,17 +500,55 @@ function build(loop: Loop, line: number, id: string, name: string, rings: Throug
   };
   if (rings.length) file.rounds = rings.map((r) => r.round);
   const road = new Road(file);
+  // Not in the middle of a corner, because that's where a kart gets put back.
+  file.gates = file.gates.map((gate, k) => {
+    if (!k) return gate;
+    const tries = Array.from({ length: 11 }, (_, i) => i * 6).flatMap((d) => [d, -d]);
+    if (open && k === 4) {
+      // A finish wants to be seen coming, so it goes back to where there's a straight before it.
+      const seen = (at: number) => [15, 30, 45].every((d) => Math.abs(turned(road.at(at - d).heading - road.at(at).heading)) < 0.3);
+      tries.splice(0, tries.length, ...Array.from({ length: 26 }, (_, i) => -i * 6));
+      const best = tries.find((d) => seen(gate + d) && recovers(road, gate + d));
+      if (best !== undefined) return round(gate + best, 2);
+    }
+    return round(gate + (tries.find((d) => recovers(road, gate + d)) ?? 0), 2);
+  });
+
+  // Scent lines cut across the good corners, never the first one: the pack is still together.
+  const packed = firstCorner(road)?.to ?? LEAD_IN;
+  const scents: Array<{ s: number; turn: number; reach: number }> = [];
+  for (const c of [...marks].sort((a, b) => Math.abs(b.turn) - Math.abs(a.turn))) {
+    const reach = Math.round(clamp(Math.abs(c.turn) * c.radius * 0.5 + 14, 24, 34));
+    const room = c.s - reach > packed + 8 && c.s + reach < (open ? finish : long - 4) && !rings.some((r) => {
+      const middle = own((r.from + r.to) / 2);
+      const apart = Math.abs(middle - c.s);
+      return (open ? apart : Math.min(apart, long - apart)) < reach + (r.to - r.from) / 2 + 6;
+    });
+    if (scents.length < 3 && c.radius < 45 && Math.abs(c.turn) > 0.8 && room && scents.every((o) => Math.abs(o.s - c.s) > 110)) {
+      scents.push({ s: c.s, turn: c.turn, reach });
+    }
+  }
+  scents.sort((a, b) => a.s - b.s);
+  file.scentLines = scents.map(({ s: apex, turn, reach }) => ({
+    width: 3.6,
+    path: Array.from({ length: reach + 1 }, (_, i) => {
+      const s = apex - reach + 2 * i;
+      const out = Math.max(0, width(s) / 2 - 1.9);
+      return offset(s, Math.sign(turn) * lerp(out * 0.75, -out * 0.95, ease(0, 1, Math.min(1, Math.abs(s - apex) / reach))));
+    }),
+  }));
   file.barriers = ([1, -1] as const).map((side) => {
     const fence: Point[] = [];
     for (let s = 0; s < road.length - 0.5; s = road.next(s, side, VERGE, SPACING)) {
       const { x, y } = road.edge(s, side, VERGE);
       fence.push([round(x, 2), round(y, 2)]);
     }
+    if (open) { const { x, y } = road.edge(road.length, side, VERGE); fence.push([round(x, 2), round(y, 2)]); }
     return fence;
   });
   // Something to sniff out on the way round the far side, where that's a good bit further.
-  for (const { detour, span } of road.rings) {
-    if (detour.length - 40 < span * 1.3) continue;
+  for (const { detour, span, from } of road.rings) {
+    if (detour.length - 40 < span * 1.3 || from < packed) continue;
     const spare = (detour.length - 40) * 0.1 + 20;
     const path: Point[] = [];
     for (let s = spare; s <= detour.length - spare; s += SPACING) {
@@ -507,14 +561,14 @@ function build(loop: Loop, line: number, id: string, name: string, rings: Throug
   return { ...file, fingerprint: courseFingerprint(file) };
 }
 
-/** The best few laps in town, the best one first and no two of them much alike. */
-export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabout[], sights: Sights, name: string, id: string, most = 4): Lap[] {
+/** The best few laps in town, or sprints if they're `open`, the best one first and no two of them much alike. */
+export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabout[], sights: Sights, name: string, id: string, most = 4, open = false): Lap[] {
   // Thousands of them, and lots are nearly the same.
   const step = Math.max(1, streets.length / ENOUGH);
   const good = streets
     .filter((_, i) => Math.floor(i / step) !== Math.floor((i - 1) / step))
     .flatMap((street) => {
-      const loop = smooth(street, ground, rounds);
+      const loop = smooth(street, ground, rounds, open);
       return loop ? [{ loop, ...judge(loop, sights) }] : [];
     })
     .sort((a, b) => b.marks - a.marks);
@@ -527,7 +581,7 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
   }
   good.sort((a, b) => b.marks - a.marks);
   const out: Array<Lap & { dots: Point[] }> = [];
-  const add = ({ loop, marks, why, passes, along }: (typeof good)[number]) => {
+  const add = ({ loop, marks, why, passes, along }: (typeof good)[number], anyhow = false) => {
     if (out.length === most) return;
     // Cutting a corner can still clip a building the street goes round.
     for (let s = 0; s < loop.length; s += 1.5) {
@@ -538,20 +592,22 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
       const [x, y] = loop.pose((i * loop.length) / 60);
       return [x, y];
     });
-    if (out.some((other) => dots.filter(([x, y]) => away(x, y, [...other.dots, other.dots[0]!]) < 14).length > 42)) return;
+    if (out.some((other) => dots.filter(([x, y]) => away(x, y, open ? other.dots : [...other.dots, other.dots[0]!]) < 14).length > 42)) return;
     const other = backwards(loop);
     const [ours, theirs] = [loop, other].map((l) => ringsOf(l, rounds, sights.built)) as [Through[], Through[]];
     const [here, there] = [start(loop, sights, ours), start(other, sights, theirs)];
     if (!here && !there) return;
-    const flip = (there?.good ?? -1) > (here?.good ?? -1);
+    const flip = (there?.good ?? -Infinity) > (here?.good ?? -Infinity);
     const way = flip ? other : loop;
     const { line } = (flip ? there : here)!;
     const course = build(way, line, id, name, (flip ? theirs : ours).filter((r) => !onGrid(way, r, line)), sights.built);
-    const own = (s: number) => (((s - line + LEAD_IN) % way.length) + way.length) % way.length;
+    const road = new Road(course);
+    if (!anyhow && unfair(road).length) return;
+    const own = (s: number) => (open ? s - line + LEAD_IN : (((s - line + LEAD_IN) % way.length) + way.length) % way.length);
     out.push({
       course,
-      road: new Road(course),
-      corners: way.corners.map((c) => ({ ...c, s: own(c.s) })).sort((a, b) => a.s - b.s),
+      road,
+      corners: way.corners.map((c) => ({ ...c, s: own(c.s) })).filter((c) => c.s > 0).sort((a, b) => a.s - b.s),
       marks: clamp(Math.round(marks), 0, 100),
       why,
       passes,
@@ -566,6 +622,8 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
   for (const wanted of [passing((l) => l.brief), passing((l) => l.worth > 2 && !l.brief)]) {
     for (const g of good) if (!out.some(wanted) && wanted(g) && g.marks > good[0]!.marks - 30) add(g);
   }
-  good.forEach(add);
+  for (const g of good) add(g);
+  // A town with no fair laps still gets one. It'll be a squeeze.
+  for (const g of good) if (!out.length) add(g, true);
   return out.sort((a, b) => b.marks - a.marks);
 }

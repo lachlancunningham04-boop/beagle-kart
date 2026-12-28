@@ -138,13 +138,13 @@ function show(file: TownFile): void {
   const first = !showing;
   showing = file;
   tell("");
-  model?.lap(file.course.centreline);
+  model?.lap(file.course);
   face(!first && !table.hidden);
   if (!canvas.hidden) drawTown(canvas, file);
   go.disabled = false;
   const homes = file.buildings.length;
   const trees = Object.keys(TREES).reduce((n, kind) => n + (file.things[kind]?.length ?? 0), 0);
-  pick("[data-about]").textContent = `${PLACES[file.environment ?? "coast"]}: ${(new Road(file.course).length / 1000).toFixed(1)} km lap, ${homes} buildings, ${trees} trees.${sights[wanted] ? ` It goes ${sights[wanted]}.` : ""}`;
+  pick("[data-about]").textContent = `${PLACES[file.environment ?? "coast"]}: ${file.course.closed ? `${(new Road(file.course).length / 1000).toFixed(1)} km lap` : `${(new Road(file.course).raceLength / 1000).toFixed(1)} km sprint`}, ${homes} buildings, ${trees} trees.${sights[wanted] ? ` It goes ${sights[wanted]}.` : ""}`;
 }
 
 worker.onmessage = ({ data }: MessageEvent<Answer>) => {
@@ -161,19 +161,19 @@ worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       face(true);
     }).catch(() => (table.hidden = true));
   } else if ("laps" in data) {
-    if (!data.laps.length) return tell("There's no block here the karts can lap. Try a town with a few streets in a grid.");
+    if (!data.laps.length) return tell("There isn't a kilometre of road here to race on. Try somewhere a bit bigger.");
     sights = data.laps.map(({ along, passes }) => tour(along, passes));
     laps.replaceChildren(
       ...data.laps.map(({ course, marks }, i) => {
         const el = button("", `${marks}`, () => choose(i));
         el.className = "tile";
-        el.setAttribute("aria-label", `Lap ${i + 1}, ${marks} out of 100${sights[i] ? `, ${sights[i]}` : ""}`);
+        el.setAttribute("aria-label", `${course.closed ? "Lap" : "Sprint"} ${i + 1}, ${marks} out of 100${sights[i] ? `, ${sights[i]}` : ""}`);
         el.innerHTML = `${roadMap(new Road(course))}<span>${marks}</span>`;
         return el;
       }),
     );
     choice.hidden = false;
-    model?.lap(data.laps[0]!.course.centreline);
+    model?.lap(data.laps[0]!.course);
     choose(0);
   } else {
     made[data.lap] = data.town;

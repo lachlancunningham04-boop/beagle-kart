@@ -9,7 +9,7 @@ import { Mask } from "./mask";
 import { shortCuts } from "./cuts";
 import { kerbed } from "./kerbs";
 import { bridged, crossings } from "./spans";
-import { Underfoot, everyLap, outdoors, raceable, roundabouts, subway } from "./streets";
+import { Underfoot, everyLap, everySprint, outdoors, raceable, roundabouts, subway } from "./streets";
 import type { Box, Environment, Facts, Grid, Point, Way } from "./types";
 
 export const EDGE = 1080; // how far the land goes each way, on whole squares of the far grid
@@ -78,7 +78,10 @@ export function survey(found: Facts, id: string): Survey {
   sights.landmarks.push(...levels(facts.ways, streets));
   const ways = [...streets, ...shortCuts(facts, streets, water, built)];
   const closed = everyLap(ways, sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near), downtown.main);
-  const laps = bestLaps(closed, new Underfoot(ways), roundabouts(facts.ways), sights, facts.name, id);
+  const [under, rounds] = [new Underfoot(ways), roundabouts(facts.ways)];
+  const laps = bestLaps(closed, under, rounds, sights, facts.name, id);
+  // A town with one road, or not many ways round it, gets a race from one end to the other.
+  if (laps.length < 4) laps.push(...bestLaps(everySprint(ways, downtown.main, laps.length ? 12 : 24), under, rounds, sights, facts.name, id, 4 - laps.length, true));
   return { facts, environment: environmentOf(facts, sea), shops, sea, water, seaward, land, downtown, laps };
 }
 

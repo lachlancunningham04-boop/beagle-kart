@@ -189,8 +189,8 @@ interface Edge {
   length: number;
 }
 
-/** Junctions and the raceable ways between them, with every dead end trimmed off. */
-function network(ways: Way[], reach: number): Edge[] {
+/** Junctions and the raceable ways between them, with every dead end trimmed off unless they're wanted. */
+function network(ways: Way[], reach: number, ended = false): Edge[] {
   const at = new Map<number, Point>();
   const links = new Map<number, Set<number>>();
   const link = (a: number, b: number) => links.set(a, (links.get(a) ?? new Set()).add(b));
@@ -203,7 +203,7 @@ function network(ways: Way[], reach: number): Edge[] {
       link(b, a);
     }
   }
-  const ends = [...links.keys()].filter((n) => links.get(n)!.size === 1);
+  const ends = ended ? [] : [...links.keys()].filter((n) => links.get(n)!.size === 1);
   for (let n = ends.pop(); n !== undefined; n = ends.pop()) {
     for (const other of links.get(n) ?? []) {
       links.get(other)!.delete(n);
@@ -213,7 +213,7 @@ function network(ways: Way[], reach: number): Edge[] {
   }
   const edges: Edge[] = [];
   for (const [n, next] of links) {
-    if (next.size < 3) continue;
+    if (next.size === 2) continue;
     for (const first of next) {
       const path = [n, first];
       while (links.get(path[path.length - 1]!)!.size === 2) {
@@ -350,4 +350,88 @@ export function everyLap(ways: Way[], sights: Array<(x: number, y: number) => bo
   });
   search(faces.flatMap((round, f) => (round.some((e) => grand[e]! > 20) ? [f] : [])), KEPT, (c) => 1.5 * [...c.ring].reduce((t, e) => t + grand[e]!, 0));
   return [...found.values()];
+}
+
+const LEAST = 1000; // metres of a sprint
+const MOST = 2600;
+const PIECE = 250; // long roads are cut up this fine, so a sprint can start part of the way along
+const STARTS = 60;
+
+/**
+ * Lines from one place to another, for a town with nothing to go round. They're the quickest way
+ * between two spots a long way apart, or the way that keeps to `main` streets. `each` is
+ * how many to keep from each start.
+ */
+export function everySprint(ways: Way[], main: (x: number, y: number, way: Way) => number, each = 24, reach = 960): Point[][] {
+  let extra = 0;
+  const under = new Underfoot(ways);
+  const edges = network(ways, reach, true).flatMap((edge) => {
+    const pieces: Edge[] = [];
+    let line = [edge.line[0]!];
+    let from = edge.from;
+    const cut = (to: number) => {
+      pieces.push({ from, to, line, length: lengthOf(line) });
+      line = [line[line.length - 1]!];
+      from = to;
+    };
+    const parts = Math.ceil(edge.length / PIECE);
+    let along = 0;
+    for (let i = 1; i < edge.line.length; i++) {
+      const [a, b] = [edge.line[i - 1]!, edge.line[i]!];
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      while (pieces.length + 1 < parts && along + long > ((pieces.length + 1) * edge.length) / parts) {
+        const t = (((pieces.length + 1) * edge.length) / parts - along) / long;
+        line.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        cut(--extra);
+      }
+      line.push(b);
+      along += long;
+    }
+    cut(edge.to);
+    return pieces;
+  }).map((edge) => {
+    const steps = [...walk(edge.line, 12)].map(([x, y]) => { const way = under.at(x, y); return way ? main(x, y, way) : 0; });
+    return { ...edge, grand: steps.reduce((t, v) => t + v, 0) / (steps.length || 1) };
+  });
+  const heads = new Map<number, number[]>();
+  edges.forEach(({ from, to }, e) => { for (const n of [from, to]) heads.set(n, [...(heads.get(n) ?? []), e]); });
+  const best = (n: number) => Math.max(...heads.get(n)!.map((e) => edges[e]!.grand));
+  const starts = [...heads.keys()].sort((a, b) => best(b) - best(a) || a - b).slice(0, STARTS);
+  const out: Point[][] = [];
+  for (const keen of [0, 0.6]) {
+    for (const start of starts) {
+      const known = new Map<number, { cost: number; length: number; grand: number; by: number; done: boolean }>([[start, { cost: 0, length: 0, grand: 0, by: -1, done: false }]]);
+      const queue = new Set([start]);
+      while (queue.size) {
+        let n = start;
+        let least = Infinity;
+        for (const k of queue) if (known.get(k)!.cost < least) [n, least] = [k, known.get(k)!.cost];
+        queue.delete(n);
+        const here = known.get(n)!;
+        here.done = true;
+        for (const e of heads.get(n)!) {
+          const { from, to, length, grand } = edges[e]!;
+          const other = from === n ? to : from;
+          const cost = here.cost + length * (1 - keen * grand);
+          const had = known.get(other);
+          if (had?.done || (had && had.cost <= cost) || here.length + length > MOST) continue;
+          known.set(other, { cost, length: here.length + length, grand: here.grand + length * grand, by: e, done: false });
+          queue.add(other);
+        }
+      }
+      const ends = [...known].filter(([, k]) => k.length > LEAST).sort((a, b) => b[1].grand + b[1].length / 2 - a[1].grand - a[1].length / 2 || a[0] - b[0]);
+      for (const [end] of ends.slice(0, each)) {
+        const line: Point[] = [];
+        for (let n = end; n !== start; ) {
+          const edge = edges[known.get(n)!.by]!;
+          const back = edge.to === n;
+          line.push(...(back ? [...edge.line].reverse() : edge.line).slice(0, -1));
+          n = back ? edge.from : edge.to;
+          if (n === start) line.push((back ? edge.line[0] : edge.line[edge.line.length - 1])!);
+        }
+        out.push(line.reverse());
+      }
+    }
+  }
+  return out;
 }

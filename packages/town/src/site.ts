@@ -22,7 +22,7 @@ const ROOM = 140; // metres built in detail either side of the lap
 export class Site {
   readonly road: Road;
   readonly box: Box;
-  readonly heights: number[]; // of the road, all the way round
+  readonly heights: number[]; // of the road, all the way along
   readonly near: Grid;
   readonly far: Grid;
   readonly solid: Mask; // buildings
@@ -46,6 +46,7 @@ export class Site {
     const { centreline } = lap.course;
     let along = 0;
     for (const [i, [ax, ay]] of centreline.entries()) {
+      if (!lap.course.closed && i === centreline.length - 1) break;
       const [bx, by] = centreline[(i + 1) % centreline.length]!;
       const long = Math.hypot(bx - ax, by - ay);
       this.pieces.push([ax, ay, bx - ax, by - ay, long, along]);
@@ -67,22 +68,25 @@ export class Site {
     this.dice = new Dice([...lap.course.fingerprint].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 7));
     const count = Math.round(this.road.length / CELL);
     const raw = Array.from({ length: count }, (_, i) => {
-      const { x, y } = this.road.at((i * this.road.length) / count);
+      const { x, y } = this.road.at(i * this.each(count));
       return survey.land(x, y);
     });
     // By the sea, 0 is the sea. Anywhere else it is the middle of the lap.
     this.base = survey.sea ? 0 : [...raw].sort((a, b) => a - b)[raw.length >> 1]!;
-    this.heights = profile(raw.map((v) => v - this.base), this.road.length, survey.sea ? 0.9 : -Infinity);
+    this.heights = profile(raw.map((v) => v - this.base), this.each(count), lap.course.closed, survey.sea ? 0.9 : -Infinity);
     this.reaches = reaches(survey, lap, this.road, (x, y) => this.lines.at(x, y), this.heights, this.base);
     this.level();
     this.near = makeGrid(this.box, CELL, this.lie);
     this.far = makeGrid([-EDGE, -EDGE, EDGE, EDGE], FAR_CELL, this.lie);
   }
 
+  /** Metres from one height to the next. A sprint has one at each end. */
+  private each = (count: number): number => this.road.length / (this.road.course.closed ? count : count - 1);
+
   /** Both ways round a roundabout have to come out at the same height, so the whole thing is flat. */
   private level(): void {
     const { heights, road } = this;
-    const each = road.length / heights.length;
+    const each = this.each(heights.length);
     for (const { from, span } of road.rings) {
       const flat = this.up(from + span / 2);
       heights.forEach((v, i) => {
@@ -96,9 +100,8 @@ export class Site {
   /** Height of the road. */
   up = (s: number): number => {
     const { heights, road } = this;
-    const t = (road.wrap(s) / road.length) * heights.length;
-    const i = Math.floor(t) % heights.length;
-    return heights[i]! + (heights[(i + 1) % heights.length]! - heights[i]!) * (t - Math.floor(t));
+    const [i, j, t] = road.among(s, heights.length);
+    return heights[i]! + (heights[j]! - heights[i]!) * t;
   };
 
   /** Height of the ground as it will be drawn. */
@@ -228,7 +231,7 @@ export class Site {
 }
 
 /** Smoothed so a kart never leaves the ground, and shaved to a slope one can climb. */
-function profile(raw: number[], length: number, low: number): number[] {
+function profile(raw: number[], each: number, closed: boolean, low: number): number[] {
   const n = raw.length;
   const soften = (v: number[], spread: number) => {
     const reach = Math.ceil(spread * 3);
@@ -236,17 +239,17 @@ function profile(raw: number[], length: number, low: number): number[] {
       let [sum, total] = [0, 0];
       for (let d = -reach; d <= reach; d++) {
         const w = Math.exp((-d * d) / (2 * spread * spread));
-        sum += w * v[(i + d + n * 9) % n]!;
+        sum += w * v[closed ? (i + d + n * 9) % n : clamp(i + d, 0, n - 1)]!;
         total += w;
       }
       return sum / total;
     });
   };
   const up = soften(raw.map((v) => Math.max(v, low)), 3);
-  const most = (STEEPEST * length) / n;
+  const most = STEEPEST * each;
   for (let go = 0, moved = true; moved && go < 4000; go++) {
     moved = false;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
       const j = (i + 1) % n;
       const over = Math.abs(up[j]! - up[i]!) - most;
       if (over <= 1e-4) continue;

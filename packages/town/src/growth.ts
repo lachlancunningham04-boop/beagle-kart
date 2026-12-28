@@ -314,6 +314,8 @@ export function dress(site: Site, buildings: Building[], { raised }: Laid): Pick
   };
   watch(start - 12, [1], 5);
   watch(start + 8, [1, -1], 6);
+  const finish = lap.course.closed ? null : lap.course.gates[lap.course.gates.length - 1]!;
+  if (finish !== null) watch(finish - 6, [1, -1], 6);
   const tight = [...corners].filter((c) => Math.abs(c.turn) > 0.6).sort((a, b) => Math.abs(b.turn) - Math.abs(a.turn));
   for (const c of tight.slice(0, 6)) watch(c.s, [c.turn > 0 ? -1 : 1], 6); // on the outside, where the view is
   const shops = buildings
@@ -342,6 +344,7 @@ export function dress(site: Site, buildings: Building[], { raised }: Laid): Pick
     [round(road.wrap(straights[0]!)), "#ffbf2e"],
     [round(road.wrap(straights[1]!)), "#f4483f"],
   ];
+  if (finish !== null) gates.push([round(finish + 1), "#3aa0f2"]);
   const bunting: number[] = [round(road.wrap(straights[1]!))];
   for (const g of shops) if (sky(g.s) && bunting.length < 5 && bunting.every((b) => Math.abs(road.between(b, g.s)) > 45)) bunting.push(round(g.s));
 

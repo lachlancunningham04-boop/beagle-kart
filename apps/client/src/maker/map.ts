@@ -101,7 +101,7 @@ export function drawTown(canvas: HTMLCanvasElement, file: TownFile): void {
 
   const lap = new Path2D();
   file.course.centreline.forEach(([x, y], i) => (i ? lap.lineTo(x, y) : lap.moveTo(x, y)));
-  lap.closePath();
+  if (file.course.closed) lap.closePath();
   for (const [x, y, island, outer] of file.course.rounds ?? []) {
     const r = (island + outer) / 2;
     lap.moveTo(x + r, y);

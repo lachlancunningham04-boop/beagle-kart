@@ -393,7 +393,7 @@ function frame(now: number): void {
     sound.weather(air.rain.value, air.gale.value, clock);
     for (const each of shown) trails(each, dt);
     const place = shown.length > 1 ? placings(road, race.state).findIndex((k) => k.id === race.myId) + 1 : 0;
-    hud.update({ ...race.state, karts: shown }, kart, course.laps, place);
+    hud.update({ ...race.state, karts: shown }, kart, course.laps, place, road.raceLength - progress(road, kart));
   }
   field.update(shown, race.myId, controls.steer, chase.camera.position, clock, dt);
   pace(elapsed); // before drawing, because a change of sharpness wipes the canvas
@@ -552,7 +552,7 @@ function describe(): void {
     document.querySelector("[data-course]")!.append(credit); // a longer one, so it gets its own line
     document.body.classList.add("made");
   }
-  document.querySelector("[data-length]")!.textContent = `${course.laps} laps, ${(road.length / 1000).toFixed(1)} km each`;
+  document.querySelector("[data-length]")!.textContent = course.closed ? `${course.laps} laps, ${(road.length / 1000).toFixed(1)} km each` : `One way, ${(road.raceLength / 1000).toFixed(1)} km`;
   hud.drawMap(roadMap(road));
   try {
     const best = Number(localStorage.getItem(BEST_KEY));

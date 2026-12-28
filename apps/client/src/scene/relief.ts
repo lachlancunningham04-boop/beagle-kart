@@ -33,10 +33,8 @@ export function layOut(course: Road, heights: Lie): void {
 /** Height of the road, `s` metres round the lap. */
 export function rise(s: number): number {
   const { road: ups } = lie;
-  const t = (road.wrap(s) / road.length) * ups.length;
-  const i = Math.floor(t) % ups.length;
-  const a = ups[i]!;
-  return a + (ups[(i + 1) % ups.length]! - a) * (t - Math.floor(t));
+  const [i, j, t] = road.among(s, ups.length);
+  return ups[i]! + (ups[j]! - ups[i]!) * t;
 }
 
 /** How much higher the tarmac is than that, on a speed hump. */

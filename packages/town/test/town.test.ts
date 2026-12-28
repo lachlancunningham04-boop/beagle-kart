@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace } from "@beagle/kart";
+import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace, unfair } from "@beagle/kart";
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
 import { GROWS, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Grid, type Survey } from "../src/index";
@@ -30,6 +30,7 @@ describe.each(Object.keys(towns))("%s", (name) => {
     for (const { course } of town.laps) {
       const road = new Road(course);
       const line = course.gates[0]!;
+      expect(unfair(road)).toEqual([]);
       expect(courseFingerprint(course)).toBe(course.fingerprint);
       const [before, after] = [road.at(road.length - 0.01), road.at(0.01)];
       expect(Math.hypot(before.x - after.x, before.y - after.y)).toBeLessThan(0.05);
@@ -91,6 +92,42 @@ describe.each(Object.keys(towns))("%s", (name) => {
       if (/^(tuft|flowers|yacht|cruiser|sailboat)$/.test(kind)) continue;
       for (const [x, y] of spots) expect(clear(x, y), kind).toBeGreaterThan(0.8);
     }
+  });
+});
+
+describe("a town with one road", () => {
+  const town = survey(saved("walhalla"), "walhalla");
+  const best = town.laps[0]!;
+
+  test("gets sprints, as fair as any lap", () => {
+    expect(town.laps.length).toBeGreaterThan(1);
+    for (const { course, road } of town.laps) {
+      expect(course.closed).toBe(false);
+      expect(course.laps).toBe(1);
+      expect(unfair(road)).toEqual([]);
+      expect(road.raceLength).toBeGreaterThan(800);
+      expect(road.length - course.gates.at(-1)!).toBeGreaterThan(50); // to pull up in
+    }
+  });
+
+  test("eight dogs race it and stop before the road runs out", () => {
+    const { road } = best;
+    const race = lineUp(road, [..."abcdefgh"]);
+    for (let i = 0; i < 200 * STEP_HZ && race.phase !== "finished"; i++) stepRace(road, race, (kart) => dogDrives(road, kart));
+    expect(race.phase).toBe("finished");
+    for (let i = 0; i < 10 * STEP_HZ; i++) stepRace(road, race, (kart) => dogDrives(road, kart));
+    for (const k of race.karts) {
+      expect(k.speed).toBe(0);
+      expect(road.length - k.s).toBeGreaterThan(3);
+    }
+  });
+
+  test("its hills don't join one end to the other", () => {
+    const file = planTown(town, best);
+    const each = best.road.length / (file.road.length - 1);
+    file.road.slice(1).forEach((up, i) => expect(Math.abs(up - file.road[i]!) / each).toBeLessThan(0.25));
+    expect(Math.abs(file.road[0]! - file.road.at(-1)!)).toBeGreaterThan(5);
+    expect(file.gates.length).toBe(4); // and one over the finish
   });
 });
 

@@ -11,7 +11,7 @@ Everything up to the finished file happens on one person's phone or laptop.
 | Step | Where | What it does |
 |---|---|---|
 | 1. Gather | `packages/town/src/gather.ts` | Finds the town by name (Nominatim), then its busiest spot, streets and shops (OpenStreetMap through Overpass), building outlines and water (Overture), hills (Mapterhorn) and well known places (Wikidata, skipped after 9 s) |
-| 2. Survey | `survey.ts`, `streets.ts`, `lap.ts` | Works out the climate, the region, the water and downtown, tries up to 2,800 laps and keeps the best four |
+| 2. Survey | `survey.ts`, `streets.ts`, `lap.ts` | Works out the climate, the region, the water and downtown, tries up to 2,800 laps and keeps the best four that are fair for eight karts (`packages/kart/src/fair.ts`). A town with fewer than four gets sprints as well, from one end of the road to the other |
 | 3. Plan | `plan.ts` and the files it calls | Puts up buildings, paving, parking, plants, trains, bridges and signs round the lap that was picked. Gives a `TownFile` |
 | 4. Keep | `apps/client/src/shelf.ts` | Saves the file in that browser |
 | 5. Share | `apps/server/src/towns.ts` | Mates get the same file from the race server, which checks it first |
@@ -31,7 +31,7 @@ server. A zipped town is about 100 to 172 KB. Nobody has timed it on a phone.
 ## What is left
 
 1. [x] Get all of it on `main`
-2. [ ] Fair lap rules for a full grid, and sprints for one-road towns (finishes 3.1)
+2. [x] Fair lap rules for a full grid, and sprints for one-road towns (finishes 3.1)
 3. [ ] Towns that outlive a race, and a second map source for when Overpass is busy
 4. [ ] Build the next town while the race is on (the build queue in 3.3)
 5. [ ] A library of our own models of real landmarks

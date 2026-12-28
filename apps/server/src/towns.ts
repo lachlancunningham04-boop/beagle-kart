@@ -92,12 +92,13 @@ export function checkTown(file: unknown): CourseFile {
   const course = file.course as unknown as CourseFile;
   need(typeof course.id === "string" && /^[\w-]{1,80}$/.test(course.id), "its id");
   need(typeof course.name === "string" && course.name.length > 0 && course.name.length <= 60, "its name");
-  need(course.closed === true && Number.isInteger(course.laps) && number(course.laps, 1, 9), "its laps");
+  need(typeof course.closed === "boolean" && Number.isInteger(course.laps) && number(course.laps, 1, course.closed ? 9 : 1), "its laps");
 
   const line = course.centreline;
   need(list(line, 50, 2500) && line.every((p) => place(p, 3) && number(p[2], 3, 40)), "its road");
   let long = 0;
   line.forEach(([x, y], i) => {
+    if (!course.closed && i === line.length - 1) return; // a sprint stops there
     const [nx, ny] = line[(i + 1) % line.length]!;
     const gap = Math.hypot(nx - x, ny - y);
     need(gap > 0.5 && gap < 4, "a gap in its road");
@@ -106,6 +107,7 @@ export function checkTown(file: unknown): CourseFile {
   need(list(course.barriers, 0, 8) && course.barriers.every((b) => list(b, 2, 3000) && b.every((p) => place(p, 2))), "its fences");
   const { gates } = course;
   need(list(gates, 2, 12) && gates.every((s, i) => number(s, i ? gates[i - 1]! + 10 : 0, long)), "its gates");
+  need(course.closed || gates[gates.length - 1]! < long - 40, "its room to stop");
   need(
     list(course.scentLines, 0, 12) &&
       course.scentLines.every((l) => thing(l) && number(l.width, 1, 10) && list(l.path, 2, 200) && l.path.every((p) => place(p, 2))),
