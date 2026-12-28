@@ -1,10 +1,47 @@
-import { type Controls, followRoad, type SimKart } from "./kart";
+import type { RaceState } from "@beagle/protocol";
+import { type Controls, FEEL, followRoad, NO_INPUT, type SimKart, STEP_HZ } from "./kart";
+import { progress } from "./race";
+import { roll } from "./rng";
 import type { Ring, Road } from "./road";
 
 const WORTH_IT = 1.45; // how much further a dog will go for a change
 
-/** The dog takes the wheel: it follows the road, and its nose where there is a scent. */
-export function dogDrives(road: Road, kart: SimKart): Controls {
+/** The five who fill empty places, and how each of them drives. */
+export interface Bot {
+  name: string;
+  pace: number; // share of top speed it keeps to
+  lane: number; // -1 .. 1, where on the road it likes to be
+  nose: boolean; // follows scents
+  start: number; // seconds of wheelspin on the grid
+  itches: number; // seconds it holds on to things, about
+}
+export const BOTS: readonly Bot[] = [
+  { name: "Otto", pace: 0.96, lane: 0, nose: true, start: 1.5, itches: 3 },
+  { name: "Mabel", pace: 0.95, lane: 0.5, nose: true, start: 1.2, itches: 6 },
+  { name: "Pip", pace: 0.96, lane: -0.6, nose: false, start: 2.4, itches: 1 }, // always jumps the start
+  { name: "Banjo", pace: 0.94, lane: 0.2, nose: true, start: 0.8, itches: 4 },
+  { name: "Dot", pace: 0.91, lane: -0.3, nose: false, start: 0.5, itches: 8 },
+];
+export const botId = (bot: Bot) => `bot:${bot.name}`;
+export const botOf = (id: string) => BOTS.find((b) => botId(b) === id) ?? null;
+
+/** A bot at the wheel. It eases off when it's well in front of everybody who isn't one. */
+export function botDrives(road: Road, race: RaceState, kart: SimKart, bot: Bot): Controls {
+  if (race.phase === "countdown") return { ...NO_INPUT, drift: race.greenTick - race.tick < bot.start * STEP_HZ };
+  const lane = Math.max(0, road.at(kart.s).width / 2 - 2) * bot.lane;
+  const controls = dogDrives(road, kart, bot.nose ? null : lane, lane);
+  const people = race.karts.filter((k) => !botOf(k.id) && k.outTick < 0 && k.finishTick < 0).map((k) => progress(road, k));
+  const clear = people.length ? progress(road, kart) - Math.max(...people) : 0;
+  const day = roll((race.seed + bot.name.charCodeAt(0) * 7919) >>> 0)[0]; // good days and bad ones
+  const pace = FEEL.topSpeed * (bot.pace + (day - 0.5) * 0.07) * (clear > 90 ? 0.8 : clear > 35 ? 0.92 : 1);
+  if (kart.boostLeft <= 0 && kart.speed > pace) controls.brake = true;
+  // On the button for one tick, now and then.
+  if (kart.item) controls.item = (race.tick + bot.name.charCodeAt(0) * 17) % Math.round(bot.itches * STEP_HZ) === 0;
+  return controls;
+}
+
+/** The dog takes the wheel: it follows the road, and its nose where there is a scent. `only` keeps it to one lane. */
+export function dogDrives(road: Road, kart: SimKart, only: number | null = null, usual = 0): Controls {
   const ring = road.rings.find((r) => {
     const along = road.between(r.from, kart.s);
     return along > -18 && along < r.span + 2;
@@ -15,7 +52,8 @@ export function dogDrives(road: Road, kart: SimKart): Controls {
   }
   if (ring) return followRoad(road, kart, -ring.turn * 1.2);
   const ahead = kart.s + 3 + kart.speed * 0.3;
-  let lane = 0;
+  let lane = only ?? usual;
+  if (only !== null) return followRoad(road, kart, lane);
   for (const { spots, detour } of road.scents) {
     if (detour) continue;
     let nearest = 6; // metres along the road; further than this it has not smelt it yet

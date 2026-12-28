@@ -3,23 +3,34 @@
 
 import { randomInt } from "node:crypto";
 import { Room, ServerError, type Client } from "@colyseus/core";
-import { NO_INPUT, Road, STEP_HZ, dogDrives, lineUp, stepRace, type Controls } from "@beagle/kart";
+import { BOTS, NO_INPUT, Road, STEP_HZ, botDrives, botId, botOf, dogDrives, lineUp, placings, stepRace, type Controls } from "@beagle/kart";
 import {
   CODE_LENGTH,
   CODE_LETTERS,
+  HOWLS,
   NAME_LENGTH,
+  POINTS,
   PROTOCOL_VERSION,
   RULES,
+  YARD_SIZE,
   type CourseFile,
+  type Cup,
   type InputPacket,
   type JoinRequest,
   type KartState,
+  type Mode,
   type NextTown,
   type Player,
   type RaceNotice,
   type RaceState,
   type RoomInfo,
+  type Rules,
+  type Yard,
+  type YardBall,
+  type YardSpot,
 } from "@beagle/protocol";
+import { publicName } from "./names";
+import type { Featured } from "./featured";
 import type { Towns } from "./towns";
 
 const SEND_EVERY = 3; // ticks: 20 times a second
@@ -30,6 +41,14 @@ const STRAGGLERS = 40 * STEP_HZ; // after the first across the line
 const COMING_BACK = 60; // seconds a seat is kept
 const MOVING = 45 * STEP_HZ; // how long everyone waits for a slow phone to load the next town
 const QUEUE = 8; // towns, one each
+const ROUNDS = 4; // in a cup, with the bots' towns making up the numbers
+const LAST_FEW = 5 * STEP_HZ; // for the bots to finish, once the people have
+const GATHER = 15 * STEP_HZ; // before a quick race, for others to turn up
+const BREATHER = 20 * STEP_HZ; // between quick races
+const BETWEEN = 45 * STEP_HZ; // between rounds of a cup
+const YARD_EVERY = 6;
+const HOWL_GAP = STEP_HZ * 0.7;
+const EMPTY = 60 * STEP_HZ; // how long a public race waits for somebody
 
 /** What one phone has pressed, for ticks the race has not reached yet. */
 class Hands {
@@ -66,21 +85,47 @@ const cleanName = (name: unknown): string =>
     .trim()
     .slice(0, NAME_LENGTH) || "Mate";
 
+const cleanRules = (rules: unknown): Rules => {
+  const { items, knockout, bots } = (typeof rules === "object" && rules ? rules : RULES) as Partial<Rules>;
+  return { items: items === true, knockout: knockout === true, bots: Number.isInteger(bots) ? Math.min(BOTS.length, Math.max(0, bots!)) : 0 };
+};
+
+const numbers = (v: unknown, size: number, most: number): v is number[] =>
+  Array.isArray(v) && v.length === size && v.every((n) => typeof n === "number" && Math.abs(n) <= most);
+
+type Lined = NextTown & { key: string | null; course: CourseFile; from: string };
+
 export class RaceRoom extends Room {
   private static readonly open = new Map<string, RaceNotice>(); // by code
+  private static readonly public = new Set<RaceRoom>();
 
   override maxClients = 8;
   override maxMessagesPerSecond = 240;
 
   private road!: Road;
-  private race: RaceState = { tick: 0, phase: "waiting", greenTick: 0, ackTick: -1, karts: [], hotScents: [], rules: RULES, seed: 0, bags: [], loose: [] };
+  private race: RaceState = this.empty(0);
   private readonly players = new Map<string, Player>();
   private readonly hands = new Map<string, Hands>();
   private races = 0;
   private racedHere = false;
   private towns!: Towns;
   private town: string | null = null; // the key of the one we're in
-  private queue: Array<NextTown & { key: string; course: CourseFile; from: string }> = [];
+  private queue: Lined[] = [];
+  private featured: Featured[] = [];
+  private mode: Mode = "mates";
+  private rules: Rules = RULES;
+  private startTick = 0;
+  private bots: Player[] = [];
+  private readonly run: NextTown[] = []; // the rounds of this cup so far, with the one we're in
+  private cupOver = false;
+  private home: string | null = null; // who put in the town we're in
+  private alone = 0; // the tick the last person left
+  private noneLeft = 0; // the tick the last person finished
+  private readonly yard = new Map<string, YardSpot>();
+  private ball: { at: YardBall; by: string } | null = null;
+  private yardMoved = false;
+  private readonly hadTheirs = new Set<string>(); // whose town this cup has been to
+  private readonly howled = new Map<string, number>();
   private readonly loading = new Set<string>(); // who isn't back from moving town yet
   private loadingUntil = 0;
   private closed = false;
@@ -90,7 +135,21 @@ export class RaceRoom extends Room {
     return RaceRoom.open.get(code) ?? null;
   }
 
-  override async onCreate({ course: usual, towns, town }: { course: CourseFile; towns: Towns; town?: unknown }): Promise<void> {
+  /** A public race with room in it, one that's about to start if there is one. */
+  static seat(): string | null {
+    const open = [...RaceRoom.public].filter((r) => r.players.size < r.maxClients);
+    return (open.find((r) => !r.racing) ?? open[0])?.roomId ?? null;
+  }
+
+  private empty(tick: number): RaceState {
+    return { tick, phase: "waiting", greenTick: 0, ackTick: -1, karts: [], hotScents: [], rules: RULES, seed: 0, bags: [], loose: [] };
+  }
+
+  override async onCreate(asked: { course: CourseFile; towns: Towns; featured: Promise<Featured[]>; town?: unknown; mode?: unknown; rules?: unknown }): Promise<void> {
+    const { course: usual, towns, town } = asked;
+    this.featured = await asked.featured;
+    this.mode = asked.mode === "cup" || asked.mode === "quick" ? asked.mode : "mates";
+    this.rules = this.mode === "quick" ? { items: true, knockout: false, bots: BOTS.length } : cleanRules(asked.rules);
     const key = typeof town === "string" ? town : null;
     const course = key === null ? usual : (await towns.get(key))?.course;
     if (RaceRoom.open.size >= MAX_ROOMS) throw new ServerError(503, "Too many races on right now. Try again soon.");
@@ -106,6 +165,11 @@ export class RaceRoom extends Room {
     RaceRoom.open.set(code, { fingerprint: course.fingerprint, town: key });
     this.roomId = code;
     void this.setPrivate(true);
+    if (this.mode === "quick") {
+      RaceRoom.public.add(this);
+      this.autoDispose = false; // it's made before anybody is in it
+      this.home = this.featured.find((f) => f.key === key)?.from ?? null;
+    }
 
     this.onMessage("input", (client: Client, input: InputPacket) =>
       this.hands.get(client.sessionId)?.take(input, this.race.tick),
@@ -113,11 +177,27 @@ export class RaceRoom extends Room {
     this.onMessage("ready", (client: Client, ready: boolean) => this.setReady(client.sessionId, ready === true));
     this.onMessage("name", (client: Client, name: string) => {
       const player = this.players.get(client.sessionId);
-      if (!player) return;
+      if (!player || this.mode === "quick") return;
       player.name = cleanName(name);
       this.tellAll();
     });
     this.onMessage("next", (client: Client, key: string) => this.lineUpTown(client.sessionId, key));
+    this.onMessage("rules", (client: Client, rules: Rules) => {
+      if (client.sessionId !== this.host || this.mode === "quick" || this.racing) return;
+      this.rules = cleanRules(rules);
+      this.tellAll();
+    });
+    this.onMessage("yard", (client: Client, moved: { at: YardSpot; ball: YardBall | null }) => {
+      if (this.racing || !numbers(moved?.at, 5, 100) || Math.hypot(moved.at[0], moved.at[1]) > YARD_SIZE + 1) return;
+      this.yard.set(client.sessionId, moved.at);
+      if (numbers(moved.ball, 4, 100)) this.ball = { at: moved.ball, by: client.sessionId };
+      this.yardMoved = true;
+    });
+    this.onMessage("howl", (client: Client, howl: number) => {
+      if (!Number.isInteger(howl) || !HOWLS[howl] || this.race.tick - (this.howled.get(client.sessionId) ?? -Infinity) < HOWL_GAP) return;
+      this.howled.set(client.sessionId, this.race.tick);
+      this.broadcast("howl", { id: client.sessionId, howl });
+    });
     this.setFixedTimestep(() => this.tick(), STEP_HZ);
   }
 
@@ -133,8 +213,11 @@ export class RaceRoom extends Room {
     let slot = 0;
     while (taken.has(slot)) slot++;
     const id = client.sessionId;
-    this.players.set(id, { id, name: cleanName(request.name), slot, ready: request.ready === true, here: true, bot: false, points: 0, won: 0 });
+    const name = this.mode === "quick" ? publicName([...this.players.values()].map((p) => p.name)) : cleanName(request.name);
+    this.players.set(id, { id, name, slot, ready: request.ready === true && this.mode !== "quick", here: true, bot: false, points: 0, won: 0 });
     this.hands.set(id, new Hands());
+    if (this.mode !== "quick" && this.players.size === 1) this.home = id; // the first town is whoever made the race's
+    if (this.mode === "quick" && !this.racing && !this.loading.size && !this.startTick) this.startTick = this.race.tick + GATHER;
     this.tellAll();
   }
 
@@ -156,10 +239,14 @@ export class RaceRoom extends Room {
     this.players.delete(client.sessionId);
     this.loading.delete(client.sessionId);
     this.hands.delete(client.sessionId);
+    this.yard.delete(client.sessionId);
+    this.howled.delete(client.sessionId);
+    this.alone = this.race.tick;
     this.tellAll();
   }
 
   override onDispose(): void {
+    RaceRoom.public.delete(this);
     RaceRoom.open.delete(this.roomId);
     this.closed = true;
     for (const key of [this.town, ...this.queue.map((t) => t.key)]) if (key !== null) this.towns.letGo(key);
@@ -167,29 +254,34 @@ export class RaceRoom extends Room {
 
   /** Puts a town in the queue. Everyone gets one at a time, so a second go swaps theirs. */
   private async lineUpTown(id: string, key: unknown): Promise<void> {
-    if (typeof key !== "string") return;
+    if (typeof key !== "string" || this.mode === "quick") return;
     const course = (await this.towns.get(key))?.course;
     const player = this.players.get(id);
     if (!course || !player || this.closed) return;
     const town = { key, course, name: course.name, by: player.name, from: id };
     const theirs = this.queue.findIndex((t) => t.from === id);
     if (theirs < 0 && this.queue.length >= QUEUE) return;
+    if (theirs < 0 && this.inCup && this.hadTheirs.has(id)) return; // one each, and it's been raced
     this.towns.hold(key);
-    if (theirs < 0) this.queue.push(town);
-    else this.towns.letGo(this.queue.splice(theirs, 1, town)[0]!.key);
+    if (theirs < 0) this.queue.splice(this.queue.filter((t) => !botOf(t.from)).length, 0, town); // before the bots' towns
+    else this.letGo(this.queue.splice(theirs, 1, town)[0]!.key);
     this.tellAll();
   }
 
   /** Off to the next town. Phones hear about it, load it and come back to their seats. False if we're there already. */
   private moveOn(): boolean {
-    const { key, course } = this.queue.shift()!;
+    const { key, course, name, by, from } = this.queue.shift()!;
+    this.run.push({ name, by });
+    this.hadTheirs.add(from);
+    this.home = from;
     if (this.town !== null) this.towns.letGo(this.town); // the queue was holding the new one, and now we are
     const same = this.town === key;
     this.town = key;
     if (same) return false;
     this.road = new Road(course);
     this.racedHere = false;
-    this.race = { tick: this.race.tick, phase: "waiting", greenTick: 0, ackTick: -1, karts: [], hotScents: [], rules: RULES, seed: 0, bags: [], loose: [] };
+    this.race = this.empty(this.race.tick);
+    this.startTick = this.mode === "mates" ? 0 : this.race.tick + MOVING; // one stuck phone doesn't hold up a cup
     RaceRoom.open.set(this.roomId, { fingerprint: course.fingerprint, town: key });
     this.loadingUntil = this.race.tick + MOVING;
     for (const player of this.players.values()) {
@@ -203,7 +295,7 @@ export class RaceRoom extends Room {
   private setReady(id: string, ready: boolean): void {
     const player = this.players.get(id);
     const kart = this.race.karts.find((k) => k.id === id);
-    const driving = this.racing && kart && kart.finishTick < 0;
+    const driving = this.racing && kart && kart.finishTick < 0 && kart.outTick < 0;
     if (!player || driving) return;
     player.ready = ready;
     if (ready) this.loading.delete(id);
@@ -217,10 +309,16 @@ export class RaceRoom extends Room {
   private tick(): void {
     this.startIfReady();
     const { race } = this;
+    const was = race.phase;
     stepRace(this.road, race, (kart) => this.controlsFor(kart));
-    if (race.phase === "racing" && this.isOver()) {
-      race.phase = "finished";
+    if (race.phase === "racing" && this.isOver()) race.phase = "finished";
+    if (race.phase === "finished" && was !== "finished") this.settle();
+    if (!this.racing && this.yardMoved && race.tick % YARD_EVERY === 0) {
+      this.broadcast("yard", { karts: Object.fromEntries(this.yard), ball: this.ball?.at ?? null, by: this.ball?.by ?? null } satisfies Yard);
+      this.ball = null;
+      this.yardMoved = false;
     }
+    if (this.mode === "quick" && !this.players.size && race.tick > this.alone + EMPTY) return void this.disconnect();
     if (race.tick % SEND_EVERY) return;
     for (const client of this.clients) {
       client.send("state", { ...race, ackTick: this.hands.get(client.sessionId)?.newest ?? -1 });
@@ -228,29 +326,134 @@ export class RaceRoom extends Room {
   }
 
   private controlsFor(kart: KartState): Controls {
+    const bot = botOf(kart.id);
+    if (bot) {
+      kart.bot = true;
+      return botDrives(this.road, this.race, kart, bot);
+    }
     const hands = this.players.get(kart.id)?.here ? this.hands.get(kart.id)!.at(this.race.tick) : null;
     kart.bot = hands === null;
     return hands ?? dogDrives(this.road, kart);
   }
 
   private isOver(): boolean {
-    const left = this.race.karts.filter((k) => k.finishTick < 0);
+    const left = this.race.karts.filter((k) => k.finishTick < 0 && k.outTick < 0);
     const first = Math.min(...this.race.karts.filter((k) => k.finishTick >= 0).map((k) => k.finishTick));
-    return left.every((k) => k.bot && !this.players.get(k.id)?.here) || this.race.tick > first + STRAGGLERS;
+    if (this.race.tick > first + STRAGGLERS) return true;
+    if (left.some((k) => this.players.get(k.id)?.here)) {
+      this.noneLeft = 0;
+      return false;
+    }
+    this.noneLeft ||= this.race.tick;
+    return !left.some((k) => botOf(k.id)) || this.race.tick > this.noneLeft + LAST_FEW;
+  }
+
+  /** The race is over: points if it's a cup, and what happens next. */
+  private settle(): void {
+    const everyone = [...this.players.values(), ...this.bots];
+    if (this.mode === "cup") {
+      for (const player of everyone) player.won = 0;
+      placings(this.road, this.race).forEach(({ id }, i) => {
+        const player = everyone.find((p) => p.id === id);
+        if (player) player.points += player.won = POINTS[i]!;
+      });
+      this.cupOver = !this.queue.length;
+      if (!this.cupOver) this.startTick = this.race.tick + BETWEEN;
+    }
+    if (this.mode === "quick") {
+      const at = this.featured.findIndex((f) => f.key === this.town);
+      this.addFeatured(this.featured[(at + 1) % this.featured.length]!);
+      this.startTick = this.race.tick + BREATHER;
+    }
+    this.tellAll();
+  }
+
+  private addFeatured({ key, name, dog, course, from }: Featured): void {
+    if (key !== null) this.towns.hold(key);
+    this.queue.push({ key, name, course, by: dog, from });
+  }
+
+  private letGo(key: string | null): void {
+    if (key !== null) this.towns.letGo(key);
+  }
+
+  private get inCup(): boolean {
+    return this.mode === "cup" && this.run.length > 0 && !this.cupOver;
+  }
+
+  private get host(): string {
+    return ([...this.players.values()].find((p) => p.here) ?? [...this.players.values()][0])?.id ?? "";
+  }
+
+  /** The bots' towns that make a short cup up to size. */
+  private spare(): Featured[] {
+    const have = [...(this.startsHere ? [this.town] : []), ...this.queue.map((t) => t.key)];
+    return this.featured.filter((f) => !have.includes(f.key)).slice(0, Math.max(0, ROUNDS - have.length));
+  }
+
+  /** Whether the next cup's first race is in the town we're in. */
+  private get startsHere(): boolean {
+    return !(this.racedHere && this.queue.length);
+  }
+
+  private openCup(): void {
+    for (const player of [...this.players.values(), ...this.bots]) player.points = player.won = 0;
+    this.bots = [];
+    this.run.length = 0;
+    this.hadTheirs.clear();
+    this.cupOver = false;
+    for (const town of this.spare()) this.addFeatured(town);
+    if (!this.startsHere) return;
+    this.racedHere = false;
+    this.run.push(this.hereTown());
+    if (this.home) this.hadTheirs.add(this.home);
+  }
+
+  private hereTown(): NextTown {
+    return { name: this.road.course.name, by: this.players.get(this.home ?? "")?.name ?? botOf(this.home ?? "")?.name ?? "" };
+  }
+
+  private cup(): Cup | null {
+    if (this.mode !== "cup") return null;
+    const line = this.queue.map(({ name, by }) => ({ name, by }));
+    if (this.run.length) return { round: this.run.length, towns: this.cupOver ? [...this.run] : [...this.run, ...line], home: this.home, over: this.cupOver };
+    return { round: 0, towns: [this.hereTown(), ...line, ...this.spare().map(({ name, dog }) => ({ name, by: dog }))], home: this.home, over: false };
+  }
+
+  /** The bots for this race, each in a place nobody else wants. */
+  private fill(people: number): void {
+    const count = Math.min(this.rules.bots, this.road.course.grid.length - people);
+    const taken = new Set([...this.players.values()].map((p) => p.slot));
+    this.bots = BOTS.slice(0, count).map((bot) => {
+      let slot = 7;
+      while (taken.has(slot)) slot--;
+      taken.add(slot);
+      const id = botId(bot);
+      const before = this.bots.find((b) => b.id === id);
+      return { id, name: bot.name, slot, ready: true, here: true, bot: true, points: before?.points ?? 0, won: before?.won ?? 0 };
+    });
   }
 
   private startIfReady(): void {
     if (this.racing) return;
     const here = [...this.players.values()].filter((p) => p.here);
-    if (here.length < 2 || !here.every((p) => p.ready)) return;
+    if (!here.length || here.length + this.rules.bots < 2) return;
+    const due = this.startTick > 0 && this.race.tick >= this.startTick;
+    if (!due && !here.every((p) => p.ready)) return;
+    if (this.mode === "cup" && !this.inCup) this.openCup();
     if (this.racedHere && this.queue.length && this.moveOn()) return;
     if (this.loading.size && this.race.tick < this.loadingUntil) return;
     this.loading.clear();
     this.racedHere = true;
-    // A different front row every race.
-    const grid = here.map((_, i) => here[(i + this.races) % here.length]!.id);
+    this.startTick = this.noneLeft = 0;
+    this.fill(here.length);
+    // A different front row every race. In a cup it's whoever lives here, then the last first.
+    const all = [...here, ...this.bots];
+    const turned = all.map((_, i) => all[(i + this.races) % all.length]!);
+    if (this.mode === "cup") turned.sort((a, b) => Number(b.id === this.home) - Number(a.id === this.home) || a.points - b.points);
     this.races++;
-    this.race = lineUp(this.road, grid, this.race.tick);
+    if (this.mode === "quick") this.rules = { ...this.rules, knockout: this.races % 3 === 0 };
+    this.race = lineUp(this.road, turned.map((p) => p.id), this.race.tick, this.rules, randomInt(2 ** 31));
     for (const player of here) {
       player.ready = false;
       this.hands.set(player.id, new Hands());
@@ -261,14 +464,14 @@ export class RaceRoom extends Room {
   private tellAll(): void {
     const info: RoomInfo = {
       code: this.roomId,
-      players: [...this.players.values()],
+      players: [...this.players.values(), ...this.bots],
       road: { fingerprint: this.road.course.fingerprint, town: this.town },
       next: this.queue.map(({ name, by }) => ({ name, by })),
-      mode: "mates",
-      rules: RULES,
-      host: [...this.players.keys()][0] ?? "",
-      cup: null,
-      startTick: 0,
+      mode: this.mode,
+      rules: this.rules,
+      host: this.host,
+      cup: this.cup(),
+      startTick: this.startTick,
     };
     this.broadcast("room", info);
   }

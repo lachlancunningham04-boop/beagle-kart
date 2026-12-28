@@ -15,6 +15,7 @@ export function bump(road: Road, karts: SimKart[], mine?: string): void {
     for (let j = i + 1; j < karts.length; j++) {
       const a = karts[i]!;
       const b = karts[j]!;
+      if (a.outTick >= 0 || b.outTick >= 0) continue;
       if (mine === undefined || a.id === mine || b.id === mine) touch(road, a, b);
     }
   }

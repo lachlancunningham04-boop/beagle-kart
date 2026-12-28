@@ -37,6 +37,20 @@ export const FEEL = {
   vergeWidth: 1.2,
   kartHalfWidth: 0.8,
   kartLength: 2.7,
+  revBest: [1.3, 1.95] as const, // seconds of drift held on the grid for the best start: press it just after the 2 shows
+  revLeast: 0.3,
+  startBoost: [0.5, 1.4] as const, // worst .. best
+  spluttering: 0.7, // seconds going nowhere, if it was held too long
+  dashBoost: 0.9,
+  zoomies: 2,
+  tailFar: 10, // metres behind someone that still counts as on their tail
+  tailWide: 1.5,
+  tailTime: 1.4, // seconds there for a slingshot
+  tailBoost: 0.9,
+  dizzyFor: 2.6, // the first bit of it spinning, the rest safe
+  spinFor: 1,
+  spinSpeed: 9,
+  coneFor: 12,
   bumpSlow: 0.08, // most speed a bump can take, as a share
   bumpTurn: 0.05, // most a bump can turn you, rad
 };
@@ -82,6 +96,21 @@ export function spawn(id: string, slot: number, road: Road): SimKart {
   };
 }
 
+/** Sitting on the grid: hold drift to get the wheels going before green. */
+export function rev(kart: SimKart, input: Controls, green: boolean): SimKart {
+  const spun = input.drift ? kart.rev + DT : 0;
+  if (!green) return { ...kart, rev: spun };
+  const [from, to] = FEEL.revBest;
+  const [least, most] = FEEL.startBoost;
+  if (spun > to) return { ...kart, rev: -FEEL.spluttering };
+  if (spun < FEEL.revLeast) return { ...kart, rev: 0 };
+  const good = Math.min(1, (spun - FEEL.revLeast) / (from - FEEL.revLeast));
+  return { ...kart, rev: 0, boostLeft: least + (most - least) * good };
+}
+
+/** Whether it's still going round in circles from being hit. */
+export const spinning = (kart: SimKart) => kart.dizzy > FEEL.dizzyFor - FEEL.spinFor;
+
 /**
  * Advance one kart by one fixed step. The kart passed in is left untouched. A finished kart
  * ignores `input`: the dog pulls up after a sprint, and takes a lap of honour on a loop.
@@ -126,6 +155,7 @@ function drive(kart: SimKart, input: Controls, road: Road, done: boolean): void 
   // Input arrives over the network, so don't trust its range.
   const steer = Number.isFinite(input.steer) ? Math.min(1, Math.max(-1, input.steer)) : 0;
   const onVerge = road.gap(kart.x, kart.y, kart.s) > 0;
+  if (spinning(kart)) input = NO_INPUT;
 
   // Drift: hold to slide, let go to spend the charge.
   if (kart.driftDir === 0) {
@@ -211,7 +241,8 @@ function engine(kart: SimKart, brake: boolean, onVerge: boolean, hold = Infinity
   if (kart.driftDir !== 0) target *= FEEL.driftDrag;
   if (onVerge && !boosting) target = Math.min(target, FEEL.vergeSpeed);
   target = Math.min(target, hold);
-  if (brake) target = 0;
+  if (spinning(kart)) target = Math.min(target, FEEL.spinSpeed);
+  if (brake || kart.rev < 0) target = 0;
   const lifting = hold === target;
   const rate =
     kart.speed < target
@@ -224,6 +255,9 @@ function engine(kart: SimKart, brake: boolean, onVerge: boolean, hold = Infinity
   const gap = target - kart.speed;
   kart.speed += Math.sign(gap) * Math.min(Math.abs(gap), rate * DT);
   kart.boostLeft = Math.max(0, kart.boostLeft - DT);
+  kart.dizzy = Math.max(0, kart.dizzy - DT);
+  kart.cone = Math.max(0, kart.cone - DT);
+  kart.rev = Math.min(0, kart.rev + DT);
 }
 
 /**

@@ -1,12 +1,14 @@
-import { RULES, type CourseFile, type HotScent, type RaceState } from "@beagle/protocol";
+import { RULES, type CourseFile, type HotScent, type RaceState, type Rules } from "@beagle/protocol";
 import { bump } from "./bump";
-import { type Controls, coast, FEEL, NO_INPUT, type SimKart, STEP_HZ, spawn, step } from "./kart";
+import { extras, onPad } from "./extras";
+import { scramble, tail } from "./items";
+import { type Controls, coast, FEEL, NO_INPUT, rev, type SimKart, STEP_HZ, spawn, step } from "./kart";
 import { Road } from "./road";
 
 export const COUNTDOWN_SECONDS = 3.4;
 
 /** Karts on the grid in the order given, held until green. `tick` is the room's clock now. */
-export function lineUp(road: Road, ids: readonly string[], tick = 0): RaceState {
+export function lineUp(road: Road, ids: readonly string[], tick = 0, rules: Rules = RULES, seed = 1): RaceState {
   if (ids.length > road.course.grid.length) throw new Error("more karts than grid places");
   return {
     tick,
@@ -15,9 +17,9 @@ export function lineUp(road: Road, ids: readonly string[], tick = 0): RaceState 
     ackTick: tick,
     hotScents: [],
     karts: ids.map((id, slot) => spawn(id, slot, road)),
-    rules: RULES,
-    seed: 0,
-    bags: [],
+    rules,
+    seed,
+    bags: rules.items ? extras(road).bags.map(() => 0) : [],
     loose: [],
   };
 }
@@ -34,22 +36,64 @@ export function stepRace(
 ): void {
   race.tick++;
   race.hotScents = race.hotScents.filter((h) => h.untilTick > race.tick);
-  if (race.phase === "waiting" || race.tick < race.greenTick) return;
-  if (race.phase === "countdown") race.phase = "racing";
+  if (race.phase === "waiting") return;
+  if (race.phase === "countdown") {
+    const green = race.tick >= race.greenTick;
+    race.karts = race.karts.map((kart) => {
+      const input = controls(kart);
+      return input ? rev(kart, input, green) : kart;
+    });
+    if (!green) return;
+    race.phase = "racing";
+  }
   // Trails lit on this tick count from the next, so the order of karts doesn't matter.
   const lit: HotScent[] = [];
-  race.karts = race.karts.map((before) => {
+  const were = race.karts;
+  const pressed = new Map<string, Controls>();
+  race.karts = were.map((before) => {
+    if (before.outTick >= 0) return { ...before, speed: 0, boostLeft: 0 };
     const input = before.finishTick >= 0 ? NO_INPUT : controls(before);
     if (!input) return coast(before, road);
+    pressed.set(before.id, input);
     const result = step(before, input, road, race.tick, race.hotScents);
     for (const line of result.lit) {
       lit.push({ line, by: before.id, untilTick: race.tick + FEEL.hotFor * STEP_HZ });
     }
-    return result.kart;
+    const { kart } = result;
+    if (kart.finishTick < 0) {
+      tail(kart, were);
+      if (onPad(road, kart)) kart.boostLeft = Math.max(kart.boostLeft, FEEL.dashBoost);
+    }
+    return kart;
   });
   bump(road, race.karts, mine);
   race.hotScents.push(...lit);
-  if (race.karts.every((k) => k.finishTick >= 0)) race.phase = "finished";
+  if (race.rules.items) scramble(road, race, pressed);
+  if (race.rules.knockout && mine === undefined) knockOut(road, race); // a phone waits to be told
+  if (race.karts.every((k) => k.finishTick >= 0 || k.outTick >= 0)) race.phase = "finished";
+}
+
+/** How many are left after each of the two cuts, a third and two thirds of the way. */
+export function survivors(started: number): [number, number] {
+  const left = (share: number) => Math.min(started, Math.max(2, Math.ceil(started * share)));
+  return [left(0.625), left(0.375)];
+}
+
+/** The cut coming up: how far into the race it is and how many get past it. Null after the last one. */
+export function nextCut(road: Road, race: RaceState): { at: number; keep: number } | null {
+  const keeps = survivors(race.karts.length);
+  const left = race.karts.filter((k) => k.outTick < 0).length;
+  const i = keeps.findIndex((keep) => left > keep);
+  return i < 0 ? null : { at: (road.raceLength * (i + 1)) / 3, keep: keeps[i]! };
+}
+
+/** Once enough are past the cut, everybody else is out. */
+function knockOut(road: Road, race: RaceState): void {
+  const cut = nextCut(road, race);
+  if (!cut) return;
+  const order = placings(road, race).filter((k) => k.outTick < 0);
+  if (progress(road, order[cut.keep - 1]!) < cut.at) return;
+  for (const kart of order.slice(cut.keep)) if (kart.finishTick < 0) kart.outTick = race.tick;
 }
 
 /** Metres raced since the start line, over every lap so far. Below 0 on the grid. */
@@ -63,12 +107,10 @@ export function progress(road: Road, kart: SimKart): number {
   return (kart.lap - 1 + over - back) * road.length + lap;
 }
 
-/** The karts from first to last. */
+/** The karts from first to last. Out later beats out sooner. */
 export function placings(road: Road, race: RaceState): SimKart[] {
-  const done = (k: SimKart) => (k.finishTick >= 0 ? k.finishTick : Infinity);
-  return [...race.karts].sort((a, b) =>
-    done(a) === done(b) ? progress(road, b) - progress(road, a) : done(a) - done(b),
-  );
+  const rank = (k: SimKart) => (k.finishTick >= 0 ? k.finishTick : k.outTick < 0 ? 1e12 : 1e13 - k.outTick);
+  return [...race.karts].sort((a, b) => rank(a) - rank(b) || progress(road, b) - progress(road, a));
 }
 
 /** A whole race, stepped from each kart's controls. Used offline and by the server. */

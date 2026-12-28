@@ -68,6 +68,13 @@ export class Towns {
     }
   }
 
+  /** Checks a town that came with the game and keeps it for good. */
+  async stock(zipped: Buffer): Promise<{ key: string; course: CourseFile }> {
+    const { key, course } = await open(zipped);
+    this.keep(key, { course, zipped, races: 1 });
+    return { key, course };
+  }
+
   private held(key: string): Town | null {
     const town = this.kept.get(key);
     if (!town) return null;

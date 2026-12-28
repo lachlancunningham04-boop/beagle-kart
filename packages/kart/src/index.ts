@@ -1,5 +1,7 @@
 export * from "./bump";
 export * from "./dog";
+export * from "./extras";
+export * from "./items";
 export * from "./kart";
 export * from "./race";
 export * from "./road";

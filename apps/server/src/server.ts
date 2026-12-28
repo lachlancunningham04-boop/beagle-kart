@@ -1,10 +1,11 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Server } from "@colyseus/core";
+import { Server, matchMaker } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { RACES, ROOM, TOWNS, courseFingerprint, type CourseFile, type TownKey } from "@beagle/protocol";
+import { FEATURED, QUICK, RACES, ROOM, TOWNS, courseFingerprint, type CourseFile, type FeaturedTown, type QuickRace, type TownKey } from "@beagle/protocol";
 import express from "express";
+import { feature } from "./featured";
 import { RaceRoom } from "./room";
 import { BIGGEST, BadTown, TooBusy, Towns } from "./towns";
 
@@ -22,6 +23,9 @@ export function loadCourse(id: string): CourseFile {
 /** The rooms, the towns people have built, and the built game if there is one, on a single port. `saved` is the folder the towns go in. */
 export function createServer(course = loadCourse("nelson-bay"), site = here("../../client/dist"), saved: string | null = null): Server {
   const towns = new Towns(saved);
+  const featured = feature(course, towns, here("../featured"));
+  let turn = 0; // so public races don't all start in the same town
+  let making: Promise<string> | null = null;
   const server = new Server({
     greet: false,
     transport: new WebSocketTransport({ maxPayload: 4096, pingInterval: 3000, pingMaxRetries: 2 }),
@@ -49,6 +53,20 @@ export function createServer(course = loadCourse("nelson-bay"), site = here("../
         if (race) res.json(race);
         else res.status(404).json({ error: "No such race" });
       });
+      app.get(`/${FEATURED}`, async (_req, res) => {
+        res.json((await featured).map(({ key, name, dog }): FeaturedTown => ({ key, name, dog })));
+      });
+      app.get(`/${QUICK}`, async (_req, res) => {
+        res.set("Cache-Control", "no-store");
+        const all = await featured;
+        try {
+          // Two people asking at once get the same new one.
+          const code = RaceRoom.seat() ?? (await (making ??= matchMaker.createRoom(ROOM, { mode: "quick", town: all[turn++ % all.length]!.key ?? undefined }).then((r) => r.roomId).finally(() => (making = null))));
+          res.json({ code, ...RaceRoom.find(code)! } satisfies QuickRace);
+        } catch {
+          res.status(503).json({ error: "Too many races on right now" });
+        }
+      });
       if (!existsSync(site)) return;
       // The build leaves small copies of the pages and scripts (see vite.config.ts).
       const files = new Set(readdirSync(site, { recursive: true, encoding: "utf8" }).map((name) => `/${name.replaceAll("\\", "/")}`));
@@ -70,6 +88,6 @@ export function createServer(course = loadCourse("nelson-bay"), site = here("../
       );
     },
   });
-  server.define(ROOM, RaceRoom, { course, towns });
+  server.define(ROOM, RaceRoom, { course, towns, featured });
   return server;
 }
