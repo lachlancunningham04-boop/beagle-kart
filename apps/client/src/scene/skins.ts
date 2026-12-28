@@ -202,6 +202,19 @@ const SKINS = {
       }
     },
   },
+  block: {
+    // Big squared stones.
+    metres: 2.4,
+    draw(g, random) {
+      fill(g, "#c9c3c0");
+      for (let row = 0; row < 4; row++) {
+        for (let i = -1; i < 3; i++) {
+          g.fillStyle = ["#ffffff", "#f1ece8", "#e6dfdb", "#f9f5f1"][Math.floor(random() * 4)]!;
+          g.fillRect(i * 32 + (row % 2) * 16 + 1, row * 16 + 1, 30, 14);
+        }
+      }
+    },
+  },
   window: {
     // One whole window, frame and all.
     metres: 1,

@@ -22,6 +22,7 @@ import { SEA_LEVEL, buildSea } from "./sea";
 import { signs, wires, type Sign } from "./signs";
 import { sky } from "./sky";
 import { painting } from "./skins";
+import { spans } from "./spans";
 import { banner, bumpPaint, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
 import * as town from "./town";
 import { LAMP_HIGH } from "./works";
@@ -79,6 +80,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   await breathe();
   railways(big, small, lines, look, file.region);
   bridges(big, lines, road, look);
+  spans(big, small, lines.spans ?? [], road, look, file.region);
   await breathe();
   furniture(big, small, things, file.region);
   litter(small, things, look);
@@ -100,7 +102,8 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const taken = (s: number, side: number) =>
     (side > 0 && file.poles.some((p) => Math.abs(road.between(p, s)) < 2)) ||
     [start, ...file.gates.map(([at]) => at)].some((at) => Math.abs(road.between(at, s)) < 3) ||
-    lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, s)) < reach + 1);
+    lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, s)) < reach + 1) ||
+    (lines.under ?? []).some(([at, reach]) => Math.abs(road.between(at, s)) < reach + 2);
   const lit = lamps(road, (x, y, r) => clear(x, y, r) && !on(x, y, "street", "lot", "water"), taken, things("lamp").map(([x, y]) => new THREE.Vector3(x, height(x, y) + LAMP_HIGH, -y)));
   root.add(lit.root);
   const harbour = marina(file, things, look);

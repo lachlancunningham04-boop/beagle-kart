@@ -502,3 +502,56 @@ describe("bigger places", () => {
     expect(before.famous).toBeUndefined();
   });
 });
+
+describe("bridges and tunnels", () => {
+  /** The best lap of Temora, with something new halfway along a long straight bit of it. */
+  const town = towns["temora"]!;
+  const lap = town.laps[0]!;
+  const { road } = lap;
+  const straight = (s: number) => [-30, -15, 15, 30].every((d) => Math.cos(road.at(s + d).heading - road.at(s).heading) > 0.995);
+  const quiet = (s: number) => town.facts.ways.every((w) => w.line.every(([x, y]) => Math.hypot(x - road.at(s).x, y - road.at(s).y) > 14));
+  const middle = Array.from({ length: Math.floor(road.length / 3) }, (_, i) => i * 3).find((s) => s > 60 && straight(s) && quiet(s))!;
+  const p = road.at(middle);
+  const up = (file: ReturnType<typeof planTown>, s: number) => file.road[Math.round((road.wrap(s) / road.length) * file.road.length) % file.road.length]!;
+  /** The street there with something else said about it. */
+  const tagged = (tags: Record<string, string>) => {
+    const under = (s: number) => {
+      const way = lap.under(s);
+      return way && Math.abs(road.between(middle, s)) < 11 ? { nodes: [-1, -2], line: [[p.x, p.y], [p.x + 20, p.y]] as Facts["ways"][number]["line"], tags: { ...way.tags, ...tags } } : way;
+    };
+    return planTown(town, { ...lap, under });
+  };
+
+  test("a railway bridge goes over the lap, high enough for the camera, with nothing standing in the road", { timeout: 20_000 }, () => {
+    const across = (d: number): [number, number] => [p.x - Math.sin(p.heading) * d, p.y + Math.cos(p.heading) * d];
+    const rail = (a: number, b: number, tags = {}): Facts["ways"][number] => ({ tags: { railway: "rail", ...tags }, nodes: [a, b], line: [across(a), across(b)] });
+    const file = planTown({ ...town, facts: { ...town.facts, ways: [...town.facts.ways, rail(-220, -14), rail(-14, 14, { bridge: "yes" }), rail(14, 220)] } }, lap);
+    const bridge = file.lines!.spans!.find((s) => s.sort === "over" && s.line.some(([x, y]) => Math.hypot(x - p.x, y - p.y) < 4));
+    if (bridge?.sort !== "over") throw new Error("no bridge");
+    expect(bridge.carries).toBe("rail");
+    const above = bridge.line.filter(([x, y]) => road.gap(x, y) < 1.3);
+    expect(above.length).toBeGreaterThan(0);
+    for (const [, , high, how] of above) {
+      expect(how).toBe(1);
+      expect(high - up(file, middle)).toBeGreaterThan(6);
+    }
+    for (const [x, y] of bridge.piers) expect(road.gap(x, y)).toBeGreaterThan(1.8);
+    // It's up there, so there's nothing to stop for down here.
+    expect(file.lines!.gaps.filter(([s]) => Math.abs(road.between(s, middle)) < 10)).toEqual([]);
+  });
+
+  test("the ground drops away under a bridge on the lap", { timeout: 20_000 }, () => {
+    const file = tagged({ bridge: "yes" });
+    expect(file.lines!.spans!.filter((s) => s.sort === "deck")).toHaveLength(1);
+    expect(up(file, middle) - geo.readGrid(file.near, p.x, p.y)!).toBeGreaterThan(2);
+  });
+
+  test("a tunnel has a hill over it, and nothing on the road through", { timeout: 20_000 }, () => {
+    const file = tagged({ tunnel: "yes" });
+    expect(file.lines!.spans!.filter((s) => s.sort === "tunnel")).toHaveLength(1);
+    const [x, y] = [p.x - Math.sin(p.heading) * (p.width / 2 + 13), p.y + Math.cos(p.heading) * (p.width / 2 + 13)];
+    expect(geo.readGrid(file.near, x, y)! - up(file, middle)).toBeGreaterThan(3);
+    const inside = (s: number) => Math.abs(road.between(s, middle)) < 9;
+    expect([...(file.bumps ?? []).map(([s]) => s), ...file.bunting, ...file.gates.map(([s]) => s)].filter(inside)).toEqual([]);
+  });
+});

@@ -129,7 +129,7 @@ export function dug({ sort, below }: Reach, into: number, out: number, up: numbe
   const ease = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   if (sort === "tunnel") {
     const top = Math.max(up + ROOF - 0.3, land);
-    const hill = top + (land - top) * ease(10, 28, out);
+    const hill = top + (land - top) * ease(14, 30, out);
     return had + (hill - had) * ease(5, 10, out) * ease(3, 5, into);
   }
   const low = Math.min(land, up - 2.6);
@@ -214,7 +214,11 @@ export function raise(site: Site): Raised {
     if (used.has(way)) continue;
     used.add(way);
     const spots = [...walk(way.line, 2)];
-    if (spots.filter(([x, y]) => site.gap(x, y).gap < 0).length > spots.length * 0.6) continue; // that's the one we're on
+    const same = spots.filter(([x, y, along]) => {
+      const { gap, s } = site.gap(x, y);
+      return gap < 0 && Math.abs(Math.cos(along - road.at(s).heading)) > 0.7;
+    });
+    if (same.length > spots.length * 0.6) continue; // that's the one we're on
     const sort = carries(way);
     const before = new Set(used);
     const start = on(sort, [...way.line].reverse(), way.nodes[0]!, (w) => bridged(w) && w !== way, 400);
@@ -315,6 +319,23 @@ export function raise(site: Site): Raised {
   }
   for (const { sort, s, half, below } of ours) {
     if (sort === "tunnel") {
+      // What goes over the top of it is lying on the hill, and the land there is down at the road.
+      for (const way of facts.ways) {
+        if (!(paved(way) || walked(way) || track(way)) || way.tags.tunnel || out.ways.has(way)) continue;
+        const on: Array<[number, number, number, 2]> = [];
+        let clear = true;
+        for (const [x, y] of walk(way.line, 2)) {
+          const spot = site.gap(x, y);
+          const off = Math.abs(road.between(s, spot.s));
+          if (spot.gap > 12 || off > half + 12) continue;
+          if (spot.gap < 12 && off > half - 1) clear = false;
+          on.push([round(x, 2), round(y, 2), round(Math.max(site.up(spot.s) + ROOF - 0.1, spot.gap > 11 ? site.ground(x, y) : 0), 2), 2]);
+        }
+        if (!clear || on.length < 6) continue;
+        const what = carries(way) as "rail" | "road" | "path";
+        out.spans.push({ sort: "over", build: kit.spans[what], carries: what, wide: round(wideOf(way)), line: on, piers: [] });
+        out.lines.push({ line: on.map(([x, y]): Point => [x, y]), wide: wideOf(way), rail: what === "rail" });
+      }
       out.spans.push({ sort, face: kit.spans.portal, s: round(s), reach: round(half) });
       out.under.push([round(s), round(half + 3)]);
       continue;

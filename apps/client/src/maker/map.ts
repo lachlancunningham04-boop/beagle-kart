@@ -60,6 +60,11 @@ export function drawTown(canvas: HTMLCanvasElement, file: TownFile): void {
     g.fillStyle = "#c98d5b";
     slab(x, y, turn, long, wide);
   }
+  for (const span of file.lines?.spans ?? []) {
+    if (span.sort !== "over") continue;
+    [g.lineWidth, g.strokeStyle] = [span.wide, span.carries === "rail" ? "#8a5a44" : "#c98d5b"];
+    trace(span.line.map(([x, y]) => [x, y]));
+  }
   for (const { line, sort } of file.lines?.rails ?? []) {
     if (sort !== "tram") {
       [g.lineWidth, g.strokeStyle] = [2.6, "#8a5a44"];
