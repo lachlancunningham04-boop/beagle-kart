@@ -9,6 +9,7 @@ import {
   CODE_LETTERS,
   NAME_LENGTH,
   PROTOCOL_VERSION,
+  RULES,
   type CourseFile,
   type InputPacket,
   type JoinRequest,
@@ -72,7 +73,7 @@ export class RaceRoom extends Room {
   override maxMessagesPerSecond = 240;
 
   private road!: Road;
-  private race: RaceState = { tick: 0, phase: "waiting", greenTick: 0, ackTick: -1, karts: [], hotScents: [] };
+  private race: RaceState = { tick: 0, phase: "waiting", greenTick: 0, ackTick: -1, karts: [], hotScents: [], rules: RULES, seed: 0, bags: [], loose: [] };
   private readonly players = new Map<string, Player>();
   private readonly hands = new Map<string, Hands>();
   private races = 0;
@@ -132,7 +133,7 @@ export class RaceRoom extends Room {
     let slot = 0;
     while (taken.has(slot)) slot++;
     const id = client.sessionId;
-    this.players.set(id, { id, name: cleanName(request.name), slot, ready: request.ready === true, here: true });
+    this.players.set(id, { id, name: cleanName(request.name), slot, ready: request.ready === true, here: true, bot: false, points: 0, won: 0 });
     this.hands.set(id, new Hands());
     this.tellAll();
   }
@@ -188,7 +189,7 @@ export class RaceRoom extends Room {
     if (same) return false;
     this.road = new Road(course);
     this.racedHere = false;
-    this.race = { tick: this.race.tick, phase: "waiting", greenTick: 0, ackTick: -1, karts: [], hotScents: [] };
+    this.race = { tick: this.race.tick, phase: "waiting", greenTick: 0, ackTick: -1, karts: [], hotScents: [], rules: RULES, seed: 0, bags: [], loose: [] };
     RaceRoom.open.set(this.roomId, { fingerprint: course.fingerprint, town: key });
     this.loadingUntil = this.race.tick + MOVING;
     for (const player of this.players.values()) {
@@ -263,6 +264,11 @@ export class RaceRoom extends Room {
       players: [...this.players.values()],
       road: { fingerprint: this.road.course.fingerprint, town: this.town },
       next: this.queue.map(({ name, by }) => ({ name, by })),
+      mode: "mates",
+      rules: RULES,
+      host: [...this.players.keys()][0] ?? "",
+      cup: null,
+      startTick: 0,
     };
     this.broadcast("room", info);
   }

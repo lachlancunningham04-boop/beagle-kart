@@ -71,6 +71,13 @@ export function spawn(id: string, slot: number, road: Road): SimKart {
     nextGate: 0,
     finishTick: -1,
     bot: false,
+    rev: 0,
+    tail: 0,
+    item: null,
+    bags: 0,
+    dizzy: 0,
+    cone: 0,
+    outTick: -1,
     scent: road.course.scentLines.map(() => 0),
   };
 }

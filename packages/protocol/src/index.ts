@@ -2,7 +2,8 @@
 // v2 adds what a live room needs: joining, who is here, and scent progress, so a phone can
 // predict its own boosts. v3 lets a room race through a town somebody built. v5 has roundabouts
 // you can take either way round. v6 lets a room line up towns and move on to the next one.
-// Every change bumps PROTOCOL_VERSION.
+// v7 has the ways to play (mates, a cup, a quick race), bots, points, items, the start boost and
+// tailing, and what goes on in the Yard before a race. Every change bumps PROTOCOL_VERSION.
 //
 // Units everywhere: metres, seconds, radians.
 // Axes: x east, y north. Heading 0 points along +x and grows anticlockwise, so steering
@@ -10,7 +11,7 @@
 // "s" is distance along the centreline from its first point. "Lateral" is distance off
 // the centreline, positive to the driver's left.
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** What a phone sends, 60 times a second. Karts accelerate by themselves. */
 export interface InputPacket {
@@ -20,6 +21,9 @@ export interface InputPacket {
   drift: boolean;
   item: boolean;
 }
+
+/** What a snack bag can have in it. The cone is the one from the vet: the next thing to hit you bounces off. */
+export type Item = "zoomies" | "ball" | "mud" | "cone";
 
 /** One kart in the race state the server sends, 20 times a second. */
 export interface KartState {
@@ -38,6 +42,24 @@ export interface KartState {
   nextGate: number; // position in CourseFile.gates
   finishTick: number; // -1 until finished; has a fraction, for close finishes
   bot: boolean; // a bot, or the dog driving for a dropped player
+  rev: number; // seconds of wheels spinning on the grid; below 0, seconds until it gets going
+  tail: number; // 0 .. 1, how ready a slingshot is from sitting on somebody's tail
+  item: Item | null;
+  bags: number; // opened so far
+  dizzy: number; // seconds since something hit it, counting down; it can't be hit again until it's 0
+  cone: number; // seconds left wearing one
+  outTick: number; // when it was knocked out, or -1
+}
+
+/** Something loose on the road. */
+export interface Loose {
+  kind: "ball" | "mud";
+  by: string; // kart id
+  x: number;
+  y: number;
+  s: number;
+  lateral: number;
+  untilTick: number;
 }
 
 /** A scent line someone took cleanly: hot for everyone but the kart that lit it. */
@@ -55,7 +77,22 @@ export interface RaceState {
   ackTick: number; // newest input tick of yours the server holds; its lead over `tick` sets the phone's clock
   karts: KartState[];
   hotScents: HotScent[];
+  rules: Rules;
+  seed: number; // what's in the bags comes from this
+  bags: number[]; // the tick each snack bag is back on the road
+  loose: Loose[];
 }
+
+/** How a race is run, picked by whoever made the room. */
+export interface Rules {
+  items: boolean;
+  knockout: boolean; // the back of the pack goes out twice before the finish
+  bots: number; // how many may fill empty places
+}
+export const RULES: Rules = { items: false, knockout: false, bots: 0 };
+
+/** Mates with a code, a cup with a race in everyone's town, or strangers. */
+export type Mode = "mates" | "cup" | "quick";
 
 /** Letters in a race code. No I, O, 0 or 1, which get misread aloud. */
 export const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -72,6 +109,8 @@ export interface JoinRequest {
   name: string;
   ready: boolean;
   town?: string; // only when making a race: the key of the town to race through, or Nelson Bay
+  mode?: Mode; // only when making one
+  rules?: Rules;
 }
 
 /**
@@ -91,6 +130,20 @@ export interface RaceNotice {
   town: string | null; // its key, or null for Nelson Bay
 }
 
+/** GET `quick`: the code of a public race with room in it. The server makes one if there isn't. */
+export const QUICK = "quick";
+export interface QuickRace extends RaceNotice {
+  code: string;
+}
+
+/** GET `featured`: towns that are always ready, and the dog that lives in each. */
+export const FEATURED = "featured";
+export interface FeaturedTown {
+  key: string | null; // null for Nelson Bay
+  name: string;
+  dog: string;
+}
+
 /** Someone in the room. `id` is also their kart's id. */
 export interface Player {
   id: string;
@@ -98,7 +151,34 @@ export interface Player {
   slot: number; // 0 .. 7, theirs while they stay; picks the kart's colours
   ready: boolean; // the race starts once everyone here is
   here: boolean; // false while their connection is down and the dog drives
+  bot: boolean;
+  points: number; // this cup
+  won: number; // of those, from the last race
 }
+
+/** Points for a cup race, first to last. */
+export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1] as const;
+
+/** A night of races, one in each town. */
+export interface Cup {
+  round: number; // from 1; 0 while towns are still going in
+  towns: NextTown[]; // every round in order, the ones that are over too
+  home: string | null; // whose town this one is
+  over: boolean; // the last race has been run
+}
+
+/** Where somebody has got to in the Yard, or the ball. Metres from the middle. */
+export type YardSpot = [x: number, y: number, heading: number, speed: number, slip: number];
+export type YardBall = [x: number, y: number, vx: number, vy: number];
+export interface Yard {
+  karts: Record<string, YardSpot>;
+  ball: YardBall | null; // only when somebody has just hit it
+  by: string | null;
+}
+export const YARD_SIZE = 34; // metres from the middle to the fence
+
+/** Said without typing, by number. */
+export const HOWLS = ["Nice one!", "Watch out!", "Rematch!", "Woohoo!"] as const;
 
 /** Sent to everyone whenever it changes. */
 export interface RoomInfo {
@@ -106,6 +186,11 @@ export interface RoomInfo {
   players: Player[];
   road: RaceNotice; // a phone on any other road has to load this one
   next: NextTown[]; // the towns to race after it, soonest first
+  mode: Mode;
+  rules: Rules;
+  host: string; // who picks the rules
+  cup: Cup | null;
+  startTick: number; // the race goes then, ready or not; 0 if it waits for everyone
 }
 
 /** A town waiting its turn, and the name of whoever put it in. */
@@ -118,12 +203,17 @@ export interface NextTown {
 export interface FromServer {
   state: RaceState;
   room: RoomInfo;
+  yard: Yard; // ten times a second between races, if anyone moved
+  howl: { id: string; howl: number };
 }
 export interface FromPhone {
   input: InputPacket;
   ready: boolean;
   name: string;
   next: string; // the key of a town to race later
+  rules: Rules; // from the host
+  yard: { at: YardSpot; ball: YardBall | null };
+  howl: number;
 }
 
 /** A path on the road that gives a boost to a kart that follows it. */

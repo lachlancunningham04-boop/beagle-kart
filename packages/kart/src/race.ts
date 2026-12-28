@@ -1,4 +1,4 @@
-import type { CourseFile, HotScent, RaceState } from "@beagle/protocol";
+import { RULES, type CourseFile, type HotScent, type RaceState } from "@beagle/protocol";
 import { bump } from "./bump";
 import { type Controls, coast, FEEL, NO_INPUT, type SimKart, STEP_HZ, spawn, step } from "./kart";
 import { Road } from "./road";
@@ -15,6 +15,10 @@ export function lineUp(road: Road, ids: readonly string[], tick = 0): RaceState 
     ackTick: tick,
     hotScents: [],
     karts: ids.map((id, slot) => spawn(id, slot, road)),
+    rules: RULES,
+    seed: 0,
+    bags: [],
+    loose: [],
   };
 }
 
