@@ -54,7 +54,7 @@ flowchart LR
 | **3.2 Same road** | Frozen editions, fingerprint check, R2 delivery | Map picker; scenery from the kit | Every phone and the server confirm the same course before the lights |
 | **3.3 Cup night** | Cup flow, home advantage, build queue; photo finish | Tested on three contrasting regions | Next town is ready before the current race ends |
 
-- [ ] 3.1 Any town (the map maker builds loops from any town, in eight environments, with placement rules for shops, paving and parking, real railways, rivers, parks and industry, real high rises and shopping centres, and a 3D model to watch while it builds; sprints and the live-pack rules are still to do)
+- [ ] 3.1 Any town (the map maker builds loops from any town, in eight environments, with placement rules for shops, paving and parking, real railways, rivers, parks and industry, real high rises and shopping centres, twisty laps down lanes and paths at their real width, roundabouts and speed humps, and a 3D model to watch while it builds; sprints and the live-pack rules are still to do)
 - [x] 3.2 Same road (the race server passes the town file round from memory; R2 can wait until towns need to outlive a race)
 - [ ] 3.3 Cup night
 - [ ] **Gate 3:** four mates race four towns in a night without waiting on a build

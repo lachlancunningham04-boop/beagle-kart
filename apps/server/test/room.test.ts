@@ -120,7 +120,8 @@ test("two phones 150 ms away race, agree on the result, and go again within thre
     expect(Math.abs(mine(phone.race!.state) - mine(phone.state!))).toBeLessThan(2);
     const fixes = phone.fixes.sort((p, q) => p - q);
     console.log("own kart corrections, m: usual", fixes[Math.floor(fixes.length / 2)]!.toFixed(3), "worst", fixes.at(-1)!.toFixed(3), phone.race!.stats);
-    expect(fixes[Math.floor(fixes.length * 0.9)]).toBeLessThan(0.3);
+    // It was 0.19 m at 20 m/s. At 27, and turning harder, the same wait on the line comes to 0.37.
+    expect(fixes[Math.floor(fixes.length * 0.9)]).toBeLessThan(0.45);
     phone.park();
   }
   const green = a.state!.greenTick;
