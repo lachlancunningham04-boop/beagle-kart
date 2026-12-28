@@ -33,7 +33,8 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   seaside(site, shores, put);
   for (const stand of [...laid.stands, ...furnish(site, laid, buildings, painting.bays)]) put(...stand);
 
-  const kinds = GROWS[site.survey.environment];
+  const { environment } = site.survey;
+  const kinds: Growing = { ...GROWS[environment], ...site.kit.grows[environment] };
   trees(site, kinds, buildings, painting, put);
 
   for (const [i, [x, y, turn]] of painting.bays.entries()) if (holds(site.box, x, y)) put("car", x, y, turn + (dice.roll() < 0.5 ? Math.PI : 0), 1, (i * 7) % 6);

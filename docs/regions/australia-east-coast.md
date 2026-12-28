@@ -52,7 +52,25 @@ exact number or colour before relying on it.
 - *Main streets* (search summary): older shops have parapets and post-supported verandahs; from the 1910s councils began requiring cantilevered awnings without posts. Old upper floors and parapets often survive above the awning ([Victorian shops example](https://vhd.heritagecouncil.vic.gov.au/places/22225)). State-by-state differences not found.
 - *Industry* (search summary): North Queensland has sugar mills and huge bulk sugar sheds at ports such as Mackay ([bulk sugar terminals](https://www.canegrowers.com.au/bulk-sugar-terminals)); Latrobe Valley has brown coal power stations, with Hazelwood closed in 2017 ([Latrobe Valley](https://en.wikipedia.org/wiki/Latrobe_Valley)); Tasmania has apples and hardwood timber ([Tasmanian apples](https://en.wikipedia.org/wiki/Tasmanian_apples)). Hunter coal was searched for but not confirmed.
 
+## Built so far (2026-12-28)
+
+- **Region layers**: `packages/town/src/regions.ts`. Add a place there; the smallest one wins.
+- **Buildings**: 18 styles, including Queenslander, fibro, terrace, cream brick, Georgian and Innisfail deco, plus temple, mosque and gurdwara.
+- **Beaches**: stinger nets (North Queensland), guard towers and flags, ocean pools (NSW, only where the map has one), bathing boxes (Port Phillip).
+- **Rail**: cane trains on narrow track, trams, freight only in Tasmania, and each state's gauge.
+- **Trees**: Tasmania is gum trees with oaks in the streets, not an English wood.
+- **Checked on real towns**: Innisfail, Palm Cove, Gordonvale, Paddington, Fitzroy, Bronte, Battery Point (pictures); Mossman, Burleigh Heads, Woolgoolga, Brighton, Rye (counts only).
+
+Known gaps:
+
+- Rye and Brighton get no bathing boxes: the map has no beach at Rye, and Brighton's lap is too far from the sand.
+- Woolgoolga's Sikh temples are outside its lap, so they don't show.
+- Not made: sugar mills and sheds, power stations, orchards, low-set concrete block houses, state flags.
+- Tram colours and flag measurements came from memory and still need checking against a source.
+
 ## Where the code goes
+
+These are the notes from before any of it was built.
 
 Read these files a section at a time; several are long. Line counts and numbers are as of
 2026-12-27.

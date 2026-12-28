@@ -277,6 +277,44 @@ describe("regions", () => {
     for (const style of [...styles("nelson-bay"), ...styles("temora")]) expect(style).not.toMatch(/queenslander|creambrick|georgian/);
   });
 
+  /** A saved town, picked up and put down somewhere else. */
+  const moved = (name: string, where: [number, number], ways: Facts["ways"] = []) => {
+    const town = towns[name]!;
+    const facts = { ...town.facts, where, ways: [...town.facts.ways, ...ways] };
+    return planTown({ ...town, facts, environment: environmentOf(facts, !!town.sea) }, town.laps[0]!);
+  };
+
+  test("a beach has what its region puts on one", () => {
+    const beach = (where: [number, number]) => {
+      const { things } = moved("nelson-bay", where);
+      return ["stingernet", "guardtower", "bathingbox"].filter((what) => things[what]?.length);
+    };
+    expect(beach([-16.74, 145.67])).toEqual(["stingernet"]); // Palm Cove
+    expect(beach([-33.9, 151.26])).toEqual(["guardtower"]); // Bronte
+    expect(beach([-37.91, 144.99])).toEqual(["bathingbox"]); // Brighton
+    expect(beach([-42.88, 147.33])).toEqual([]); // Hobart
+  });
+
+  test("bathing boxes stand apart from each other", () => {
+    const boxes = moved("nelson-bay", [-37.91, 144.99]).things["bathingbox"]!;
+    expect(boxes.length).toBeGreaterThan(10);
+    boxes.forEach(([x, y], i) => boxes.slice(i + 1).forEach(([u, v]) => expect(Math.hypot(x - u, y - v)).toBeGreaterThan(2.9)));
+  });
+
+  test("a narrow railway only carries sugar cane where cane grows", () => {
+    const line: Facts["ways"] = [{ tags: { railway: "narrow_gauge", gauge: "610" }, nodes: [], line: [[-900, -30], [900, 30]] }];
+    const sorts = (where: [number, number]) => new Set(moved("temora", where, line).lines!.rails.map((r) => r.sort));
+    expect(sorts([-17.09, 145.79])).toContain("cane"); // Gordonvale
+    expect(sorts([-37.8, 145])).not.toContain("cane");
+  });
+
+  test("Tasmania is as cool as England and still full of gum trees", () => {
+    const { environment, things } = moved("temora", [-42.88, 147.33]);
+    expect(environment).toBe("green");
+    expect(things["gum"]!.length).toBeGreaterThan(50);
+    expect(things["fir"]).toBeUndefined();
+  });
+
   test("worship goes by who worships there", () => {
     expect([worship("sikh"), worship("muslim"), worship("buddhist"), worship("christian"), worship("jewish"), worship()]).toEqual(["gurdwara", "mosque", "temple", "church", null, null]);
   });

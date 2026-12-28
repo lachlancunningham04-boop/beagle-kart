@@ -200,7 +200,7 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     const picked = pickStyle(kit.houses, dice.roll());
     // A row of terraces needs a street to stand on, and nobody put a mansion on stumps.
     if (picked === "terrace" && wide < 4) return "cottage";
-    return picked === "queenslander" && (size > 420 || tall > 1) ? "brick" : picked;
+    return picked === "queenslander" && (size > 420 || tall > 2) ? "brick" : picked;
   };
   const waiting = new Set(survey.shops); // for a building to go in
 

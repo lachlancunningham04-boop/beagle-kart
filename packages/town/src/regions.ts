@@ -3,7 +3,8 @@
 // To add a place, add a layer under the one it sits in. Where the facts come from is in
 // docs/regions.
 
-import type { Region, Style } from "./types";
+import type { Growing } from "./environment";
+import type { Environment, Region, Style } from "./types";
 
 type Spot = [lon: number, lat: number];
 type Mix = Array<[style: Style, often: number]>;
@@ -22,6 +23,7 @@ export interface Kit {
   kerb: string | null; // null leaves it to the environment
   beach: string[]; // what is put along the sand
   flags: string[];
+  grows: Partial<Record<Environment, Partial<Growing>>>; // where the trees aren't what the climate would say
 }
 
 interface Layer {
@@ -52,7 +54,7 @@ const MURRAY = line(
 );
 
 const PLAIN: Kit = {
-  houses: [], flats: [], shops: [], churches: [], gauge: 1.435, carriages: true, train: "#2f7fd6", tram: "#d9483b", cane: false, kerb: null, beach: [], flags: [],
+  houses: [], flats: [], shops: [], churches: [], gauge: 1.435, carriages: true, train: "#2f7fd6", tram: "#d9483b", cane: false, kerb: null, beach: [], flags: [], grows: {},
 };
 
 const QUEENSLAND: Layer = {
@@ -179,7 +181,11 @@ const WORLD: Layer[] = [
       {
         id: "australia",
         covers: (lat, lon) => lat > -44 && lat < -9 && lon > 112 && lon < 154,
-        kit: { flags: ["australia", "aboriginal"] },
+        kit: {
+          flags: ["australia", "aboriginal"],
+          // As cool and wet as England, and still all gum trees. The oaks are in the streets.
+          grows: { green: { wild: ["gum", "gum2", "gum", "gum2", "oak"], street: ["oak", "gum2", "birch"], beach: ["pine"] } },
+        },
         within: [QUEENSLAND, TASMANIA, VICTORIA, NEW_SOUTH_WALES],
       },
     ],
