@@ -469,7 +469,7 @@ export class Mates {
         const town = document.createElement("b");
         town.textContent = name;
         const whose = document.createElement("span");
-        whose.textContent = by ? `${by}'s town` : "";
+        whose.textContent = !by ? "" : by === this.me?.name ? "Your town" : `${by}'s town`;
         li.append(town, whose);
         return li;
       }),

@@ -117,14 +117,19 @@ export class Park {
 
   /** Who's in the park. Bots bring themselves. */
   cast(drivers: Driver[], myId: string): void {
+    const mine = this.dogs.get(this.myId)?.kart;
+    const changed = this.myId !== myId;
     this.myId = myId;
     for (const id of this.dogs.keys()) if (!drivers.some((d) => d.id === id)) this.dogs.delete(id);
-    drivers.forEach(({ id }, i) => {
-      if (this.dogs.has(id)) return;
-      // Everybody comes in through the gate and stops in a line along the south side.
-      const x = id === myId ? 0 : (i % 2 ? 1 : -1) * (3.4 + Math.floor(i / 2) * 3.4);
-      this.dogs.set(id, { kart: parked(id, x, -YARD_SIZE + 12 + Math.abs(x) * 0.3), to: null, up: 0, rise: 0, wet: 0 });
-    });
+    for (const { id, slot } of drivers) {
+      if (this.dogs.has(id)) continue;
+      // Everybody comes in through the gate and stops in a line along the south side, each in their own spot.
+      const x = (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * 3.4;
+      const kart = parked(id, x, -YARD_SIZE + 12 + Math.abs(x) * 0.3);
+      // We may have been driving about already, before we heard who we are.
+      if (changed && mine && id === myId && this.keen > 0) Object.assign(kart, mine, { id });
+      this.dogs.set(id, { kart, to: null, up: 0, rise: 0, wet: 0 });
+    }
     this.field.cast(drivers, myId);
   }
 
@@ -374,7 +379,8 @@ function trot(kart: KartState, id: string, dt: number): void {
   const spot = (at: number): [number, number] => {
     const angle = way * at * (0.34 + (n % 5) * 0.03) + n;
     const out = 17 + (n % 4) * 3 + Math.sin(angle * 3 + n) * 3.5;
-    return [Math.cos(angle) * out, Math.sin(angle) * out];
+    const y = Math.sin(angle) * out;
+    return [Math.cos(angle) * out, y < 0 ? y * 0.6 : y]; // clear of everyone parked along the south side
   };
   const at = (Date.now() / 1000) % 7200;
   const [x, y] = spot(at);

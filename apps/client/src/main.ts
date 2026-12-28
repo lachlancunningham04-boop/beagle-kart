@@ -330,7 +330,7 @@ function standings(): void {
   const ready = mates.me?.ready ?? false;
   const [then] = info?.next ?? [];
   const wait = mates.countdown;
-  const soon = wait === null || !over ? "" : wait > 0 ? ` in ${wait} s` : " now";
+  const soon = wait === null || !over ? "" : wait > 0 ? ` in ${wait}\u00a0s` : " now";
   hud.queue(
     info?.cup
       ? info.cup.over
@@ -403,6 +403,7 @@ function finished(): void {
   setTimeout(() => {
     if (mode !== "done" || race !== over) return;
     hud.pad.hidden = true;
+    hud.result.dataset.mode = live ? (mates.info?.mode ?? "mates") : "alone";
     if (canBuild) next.put(hud.result, hud.result.querySelector(".small"));
     if (live) standings();
     else hud.finish(seconds, best);
@@ -554,7 +555,7 @@ function frame(now: number): void {
   last = now;
   const dt = Math.min(0.1, Math.max(0, elapsed));
   clock += dt;
-  howls.hidden = !mates.link || mode === "done";
+  howls.hidden = !mates.link || !(playing || mode === "race");
   if (!scenery || (mode === "title" && lobby)) return yardFrame(elapsed, dt);
   stand(null);
   if (mode !== "title" && !frozen) {
@@ -808,6 +809,7 @@ async function open(): Promise<void> {
   renderer.setAnimationLoop(frame);
   const asked = canRaceMates ? invitation() : null;
   void moveIn();
+  document.documentElement.classList.remove("arriving");
   if (!asked) return canBuild ? next.resume() : undefined;
   toTitle("[data-lobby]");
   void mates.invited(asked).then(() => {

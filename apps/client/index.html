@@ -6,6 +6,14 @@
     <meta name="theme-color" content="#58789c" />
     <title>Beagle Kart</title>
     <script type="module" src="/src/main.ts"></script>
+    <script>
+      // Straight into somebody's race, or on to the next town: skip past the front page.
+      if (/^#\w{4}$/.test(location.hash)) {
+        const { classList } = document.documentElement;
+        classList.add("arriving");
+        setTimeout(() => classList.remove("arriving"), 15000); // in case the town never turns up
+      }
+    </script>
   </head>
   <body>
     <canvas id="scene" aria-label="The race"></canvas>
@@ -25,7 +33,7 @@
     <div id="howls" hidden>
       <div class="says" data-says hidden></div>
       <button type="button" class="panel round" data-howl aria-label="Howl" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 9.5h4L15 5v14l-7-4.5H4z" /><path d="M18 9.5a4 4 0 0 1 0 5" /></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" /><path d="M12 7v3.5M12 13v.2" /></svg>
       </button>
     </div>
 
@@ -82,6 +90,7 @@
         <span data-t="Beagle"><i>Beagle</i></span>
         <span data-t="Kart"><i>Kart</i></span>
       </h1>
+      <p class="away">Off to the park</p>
       <div class="deck" data-home>
         <section class="card panel" data-course>
           <div class="view">
@@ -123,8 +132,8 @@
           </button>
           <button type="button" class="go" data-pick data-first data-quick>Quick Race</button>
         </div>
-        <button type="button" class="go trip" data-pick data-trip>Road Trip Cup</button>
         <div class="pair">
+          <button type="button" class="go trip" data-pick data-trip>Road Trip Cup</button>
           <button type="button" class="go mates" data-pick data-mates>Race a mate</button>
           <button type="button" class="go solo" data-pick data-drive>Drive alone</button>
         </div>

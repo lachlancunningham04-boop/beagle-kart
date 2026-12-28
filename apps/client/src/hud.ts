@@ -113,7 +113,7 @@ export class Hud {
     this.tow.parentElement!.classList.toggle("on", kart.tail > 0.05);
     this.cutLine.hidden = !cut;
     if (!cut) return;
-    this.set(this.cutLine, `${cut.safe ? "" : "Get into the "}top ${cut.keep}${cut.safe ? " stay in" : ""}: ${Math.ceil(Math.max(0, cut.room) / 10) * 10} m`);
+    this.set(this.cutLine, `${cut.safe ? `Top ${cut.keep} stay in` : `Get into the top ${cut.keep}`}: ${Math.ceil(Math.max(0, cut.room) / 10) * 10} m`);
     this.cutLine.classList.toggle("close", !cut.safe);
   }
 
