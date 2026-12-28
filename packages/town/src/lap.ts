@@ -320,7 +320,8 @@ export interface Sights {
 export interface Landmark {
   what: string;
   worth: number; // marks
-  near(x: number, y: number): boolean;
+  brief?: true; // gone in a moment, like a bridge overhead, so once past it is plenty
+  near(x: number, y: number, way?: Way | null): boolean;
 }
 
 export interface Lap {
@@ -359,9 +360,9 @@ function judge(loop: Loop, { main, busy, water, built, height, landmarks, wet: c
   const climb = ups.reduce((t, u, i) => t + Math.max(0, u - ups[(i + ups.length - 1) % ups.length]!), 0);
   const lost = share((x, y, h, i) => [-1, 0, 1].some((d) => built(x - Math.sin(h) * d * Math.min(5.5, sizes[i]! / 2 + 1.5), y + Math.cos(h) * d * Math.min(5.5, sizes[i]! / 2 + 1.5))));
   const through = share((x, y) => built(x, y));
-  const seen = landmarks.map((l) => ({ ...l, share: share((x, y) => l.near(x, y)) })).filter((l) => l.share > 0.04);
+  const seen = landmarks.map((l) => ({ ...l, share: share((x, y, _h, i) => l.near(x, y, ways[i]!)) })).filter((l) => l.share > (l.brief ? 0 : 0.04));
   const fun = {
-    landmarks: Math.min(16, seen.reduce((t, l) => t + l.worth * clamp(l.share * 7, 0, 1), 0)),
+    landmarks: Math.min(16, seen.reduce((t, l) => t + l.worth * (l.brief ? 1 : clamp(l.share * 7, 0, 1)), 0)),
     rhythm: 16 * peak(real.length / km, 4, 14, 30) + 5 * clamp(spread / 0.6, 0, 1) + 4 * peak(lefts / (tight.length || 1), -0.35, 0.5, 1.35),
     winding: 14 * clamp(1 - long / 0.35, 0, 1),
     paths: 15 * peak(paths, -0.03, 0.4, 1),
@@ -559,10 +560,12 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
       dots,
     });
   };
-  // One of them goes past something, if anything does and it's still a good race.
-  const sight = (g: { passes: string[] }) => g.passes.some((p) => sights.landmarks.some((l) => l.what === p && l.worth > 2));
+  // One of them goes under or over a bridge, and one goes past something, if anything does and it's still a good race.
+  const passing = (is: (l: Landmark) => unknown) => (g: { passes: string[] }) => g.passes.some((p) => sights.landmarks.some((l) => l.what === p && is(l)));
   for (const g of good) if (out.length < most - 1) add(g);
-  if (!out.some(sight)) for (const g of good) if (!out.some(sight) && sight(g) && g.marks > good[0]!.marks - 30) add(g);
+  for (const wanted of [passing((l) => l.brief), passing((l) => l.worth > 2 && !l.brief)]) {
+    for (const g of good) if (!out.some(wanted) && wanted(g) && g.marks > good[0]!.marks - 30) add(g);
+  }
   good.forEach(add);
   return out.sort((a, b) => b.marks - a.marks);
 }

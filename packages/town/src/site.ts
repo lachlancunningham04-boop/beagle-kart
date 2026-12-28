@@ -3,6 +3,7 @@ import { Dice, away, clamp, ease, holds, inside, makeGrid, readGrid, round } fro
 import type { Lap } from "./lap";
 import { Mask } from "./mask";
 import { regionOf, type Kit } from "./regions";
+import { dug, reaches, type Reach } from "./spans";
 import { creeksOf, type Creek } from "./water";
 import { EDGE, type Survey } from "./survey";
 import type { Box, Grid, Point } from "./types";
@@ -32,6 +33,7 @@ export class Site {
   readonly dice: Dice;
   readonly start: number;
   readonly kit: Kit; // how things are done round here
+  readonly reaches: Reach[]; // where the lap is on a bridge or in a tunnel
   private readonly base: number; // what counts as height 0
   private readonly pieces: Array<[x: number, y: number, dx: number, dy: number, long: number, s: number]> = [];
   private readonly bank: Float32Array; // metres to the nearest creek, for every square of `lines`
@@ -71,6 +73,7 @@ export class Site {
     // By the sea, 0 is the sea. Anywhere else it is the middle of the lap.
     this.base = survey.sea ? 0 : [...raw].sort((a, b) => a - b)[raw.length >> 1]!;
     this.heights = profile(raw.map((v) => v - this.base), this.road.length, survey.sea ? 0.9 : -Infinity);
+    this.reaches = reaches(survey, lap, this.road, (x, y) => this.lines.at(x, y), this.heights, this.base);
     this.level();
     this.near = makeGrid(this.box, CELL, this.lie);
     this.far = makeGrid([-EDGE, -EDGE, EDGE, EDGE], FAR_CELL, this.lie);
@@ -185,6 +188,11 @@ export class Site {
     return this.road.edge(s, side, gap);
   }
 
+  /** Whether the lap is on a bridge or in a tunnel here, or close to one. */
+  spanned(s: number, room = 0): boolean {
+    return this.reaches.some((r) => Math.abs(this.road.between(r.s, s)) < r.half + room);
+  }
+
   /** Room for something `r` metres across its middle, off the road and off everything else. */
   free(x: number, y: number, r: number): boolean {
     return holds(this.box, x, y, -r) && !this.taken.near(x, y, r);
@@ -213,7 +221,9 @@ export class Site {
       if (sea > -20) up = under + (up - under) * ease(0.5, beach.near(x, y, 14) ? 16 : 7, -sea);
     }
     const keep = ease(5, 9, out);
-    return bed * (1 - keep) + up * keep;
+    const flat = bed * (1 - keep) + up * keep;
+    if (out > 60) return flat;
+    return this.reaches.reduce((now, r) => dug(r, r.half - Math.abs(this.road.between(r.s, s)), out, this.up(s), up, now, x, y), flat);
   };
 }
 

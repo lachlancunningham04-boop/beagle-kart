@@ -135,10 +135,29 @@ export interface Lines {
   rails: Array<{ line: Point[]; sort: "rail" | "old" | "tram" | "cane"; over?: "lap" | "street" }>;
   platforms: Array<[x: number, y: number, w: number, d: number, turn: number]>;
   /** Gaps in the fence round the lap, `reach` metres each way: a railway or some water goes through. */
-  gaps: Array<[s: number, side: 1 | -1, reach: number, what: "rail" | "creek"]>;
+  gaps: Array<[s: number, side: 1 | -1, reach: number, what: "rail" | "creek" | "span"]>;
   bridges: Array<[x: number, y: number, turn: number, long: number, wide: number]>; // other streets and paths over a creek
   wires: Array<{ line: Point[]; high: number }>; // from pole to pole
+  spans?: Span[];
+  under?: Array<[s: number, reach: number]>; // where something goes over the top of the lap
 }
+
+/** What holds a bridge up, and what the ends of it and the legs are built of. */
+export type Frame = "beam" | "girder" | "truss" | "timber" | "arch";
+export type Face = "concrete" | "sandstone" | "bluestone" | "brick" | "wood";
+export type Build = [frame: Frame, face: Face];
+export type Carries = "road" | "path" | "rail" | "creek";
+
+/** Something that goes over or under something else. */
+export type Span =
+  /** Goes over the lap, or over a street near it. Each point is [x, y, height, 0 a bank, 1 up in the air or 2 lying on a tunnel]. */
+  | { sort: "over"; build: Build; carries: Carries; wide: number; line: Array<[x: number, y: number, up: number, how: 0 | 1 | 2]>; piers: Array<[x: number, y: number, up: number, turn: number]> }
+  /** The lap goes over this one, `reach` metres each way from `s`. Legs are measured from the middle. */
+  | { sort: "deck"; build: Build; s: number; reach: number; legs: number[] }
+  /** And through this one. */
+  | { sort: "tunnel"; face: Face; s: number; reach: number }
+  /** The end of a tunnel nobody races through. `turn` is the way you'd come out, and the hill goes back `deep` metres. */
+  | { sort: "mouth"; face: Face; carries: Carries; x: number; y: number; turn: number; wide: number; deep: number };
 
 /** One thing put down somewhere. Turns are anticlockwise from east. */
 export type Spot = [x: number, y: number, turn: number, scale: number, tint: number];

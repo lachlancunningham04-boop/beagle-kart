@@ -18,10 +18,10 @@ const CLOSED = 28; // side streets to put a barrier across
 const dot = ([x, y]: Point): Point => [round(x), round(y)];
 const ring = ([x, y]: Point, r: number): Point[] => Array.from({ length: 24 }, (_, i) => dot([x + Math.cos((i * Math.PI) / 12) * r, y + Math.sin((i * Math.PI) / 12) * r]));
 
-export function calm(site: Site, { stands, over, busy }: Laid): NonNullable<TownFile["bumps"]> {
+export function calm(site: Site, { stands, over, busy, raised }: Laid): NonNullable<TownFile["bumps"]> {
   const { survey, lap, road, box, solid, taken } = site;
   const { facts } = survey;
-  const streets = facts.ways.filter(paved);
+  const streets = facts.ways.filter((w) => paved(w) && !raised.ways.has(w));
   const street = nearestOf(streets);
   const keep = (x: number, y: number, r: number) => {
     solid.disc(x, y, r);
@@ -56,6 +56,7 @@ export function calm(site: Site, { stands, over, busy }: Laid): NonNullable<Town
   const add = (s: number, what: Bump) => {
     if (Math.abs(road.between(site.start, s)) < CLEAR || bumps.some(([other]) => Math.abs(road.between(other, s)) < SPREAD)) return;
     if (road.rings.some((r) => Math.abs(road.between(r.from + r.span / 2, s)) < r.span / 2 + 9)) return;
+    if (site.spanned(s, 6)) return;
     if (site.creeks.length && site.lines.near(...at(s), 4)) return; // there's a bridge or a railway here already
     bumps.push([round(road.wrap(s)), what]);
   };

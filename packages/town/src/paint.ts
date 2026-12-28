@@ -72,7 +72,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
   const ground: Stroke[] = [];
   const bays: Painting["bays"] = [];
   const islands: Point[] = [];
-  const ways = facts.ways.filter((w) => !/yes|building_passage/.test(w.tags.tunnel ?? "") && w.tags.area !== "yes");
+  const ways = facts.ways.filter((w) => !/yes|building_passage/.test(w.tags.tunnel ?? "") && w.tags.area !== "yes" && !laid.raised.ways.has(w));
   const streets = ways.filter(paved);
   const loop: Point[] = [...site.lap.course.centreline, site.lap.course.centreline[0]!].map(([x, y]) => [x, y]);
 

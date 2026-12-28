@@ -10,6 +10,7 @@ import { cornersOf, nearestOf } from "./buildings";
 import { Dice, area, away, clamp, holds, inside, lengthOf, middle, round, simplify, walk } from "./geo";
 import { Mask } from "./mask";
 import { within, type Site } from "./site";
+import { mouths, raise, type Raised } from "./spans";
 import { paved, widthOf } from "./streets";
 import { EDGE } from "./survey";
 import type { Building, Lines, Outline, Paint, Point, Stroke, Way } from "./types";
@@ -32,6 +33,7 @@ export interface Laid {
   ground: Stroke[]; // over the grass and under the streets
   over: Stroke[]; // and over the streets
   stations: Set<Outline>;
+  raised: Raised; // whatever has been lifted off the ground
   busy: Mask; // the streets, the railway and whatever else has been put down so far
 }
 
@@ -49,7 +51,7 @@ export function lay(site: Site): Laid {
   const dice = new Dice(site.dice.roll() * 2 ** 31);
   const laid: Laid = {
     lines: { rails: [], platforms: [], gaps: [], bridges: [], wires: [] },
-    stands: [], cover: [], ground: [], over: [], stations: new Set(), busy: new Mask(box, 1),
+    stands: [], cover: [], ground: [], over: [], stations: new Set(), raised: raise(site), busy: new Mask(box, 1),
   };
   const { lines, stands, cover, ground, busy } = laid;
   const put = (what: string, x: number, y: number, turn = 0, scale = 1, tint = 0) => stands.push([what, x, y, turn, scale, tint]);
@@ -58,7 +60,7 @@ export function lay(site: Site): Laid {
   const streets = facts.ways.filter(paved);
   const street = nearestOf(streets);
   const tar = new Mask(box, 1);
-  for (const w of streets) for (const run of within(w.line, box)) tar.line(run, widthOf(w));
+  for (const w of streets) if (!laid.raised.ways.has(w)) for (const run of within(w.line, box)) tar.line(run, widthOf(w));
   const built = new Mask(box, 1);
   for (const { shape, kind } of facts.outlines) if (kind !== "roof") built.fill([shape]);
   const water = new Mask(box, 2); // lakes and wide rivers
@@ -71,6 +73,20 @@ export function lay(site: Site): Laid {
     busy.disc(x, y, r + 0.6);
   };
 
+  // Bridges come first, because whatever is up on one isn't in anybody's way down here.
+  const { raised } = laid;
+  lines.spans = raised.spans;
+  lines.under = raised.under;
+  const lifted = new Mask(box, 1);
+  for (const { line, wide, rail } of raised.lines) {
+    if (rail) lifted.line(line, 1.6);
+    for (const mask of [solid, taken, busy]) mask.line(line, wide + 1.6);
+  }
+  for (const { sort, s, half } of site.reaches) {
+    for (const side of [1, -1] as const) lines.gaps.push([round(s), side, round(half), "span"]);
+    if (sort === "tunnel") for (let d = -half; d <= half; d += 3) { const p = site.road.at(site.road.wrap(s + d)); taken.disc(p.x, p.y, p.width / 2 + 12); solid.disc(p.x, p.y, p.width / 2 + 7); }
+  }
+
   // Railways. Sugar cane goes on its own, half the width of the real one.
   const { kit } = site;
   const cane = ({ tags }: Way) => kit.cane && (tags.gauge ? Number.parseInt(tags.gauge) < 800 : tags.railway === "narrow_gauge");
@@ -81,7 +97,8 @@ export function lay(site: Site): Laid {
     );
   const crossed: Array<{ s: number; side: 1 | -1; reach: number; gates: boolean }> = [];
   for (const { line, sort } of rails) {
-    for (const part of pieces(line, 3, (x, y) => (site.gap(x, y).gap < 0.9 ? "lap" : tar.at(x, y) ? "street" : "clear"))) {
+    for (const part of pieces(line, 3, (x, y) => (lifted.near(x, y, 0.6) ? "up" : site.gap(x, y).gap < 0.9 ? "lap" : tar.at(x, y) ? "street" : "clear"))) {
+      if (part.of === "up") continue;
       if (part.of === "lap") {
         const [a, b] = [part.line[0]!, part.line[part.line.length - 1]!];
         const [from, to] = [site.gap(...a), site.gap(...b)];
@@ -93,7 +110,7 @@ export function lay(site: Site): Laid {
       }
       lines.rails.push({ line: simplify(part.line, 0.12).map(([x, y]) => [round(x, 2), round(y, 2)]), sort, ...(part.of !== "clear" && { over: part.of }) });
     }
-    if (sort !== "tram") ground.push({ paint: "ballast", line: simplify(line, 0.25).map(dot), width: TRACK });
+    if (sort !== "tram") for (const { line: run } of pieces(line, 3, (x, y) => (lifted.near(x, y, 0.6) ? null : true))) ground.push({ paint: "ballast", line: simplify(run, 0.25).map(dot), width: TRACK });
     for (const mask of [tracks, taken, busy]) mask.line(line, TRACK + 1.4);
   }
   // Two tracks side by side only need the one hole in the fence.
@@ -180,7 +197,7 @@ export function lay(site: Site): Laid {
   const stock = new Mask(box, 1);
   const runs = running
     .flatMap(({ line, siding }) =>
-      pieces(line, 3, (x, y) => (site.gap(x, y).gap > 6 && !tar.near(x, y, 2) && holds(box, x, y, -4) ? true : null)).map((run) => ({ line: run.line, siding, long: lengthOf(run.line) })),
+      pieces(line, 3, (x, y) => (site.gap(x, y).gap > 6 && !lifted.near(x, y, 2) && !tar.near(x, y, 2) && holds(box, x, y, -4) ? true : null)).map((run) => ({ line: run.line, siding, long: lengthOf(run.line) })),
     )
     .filter((run) => run.long > 34)
     .map((run) => {
@@ -271,7 +288,7 @@ export function lay(site: Site): Laid {
     lines.bridges.push([round(x), round(y), round(turn, 3), round(long), round(wide)]);
   };
   for (const w of facts.ways) {
-    if (!w.tags.highway || w.tags.tunnel || w.tags.area === "yes" || w.tags.footway === "crossing") continue;
+    if (!w.tags.highway || w.tags.tunnel || w.tags.area === "yes" || w.tags.footway === "crossing" || raised.ways.has(w)) continue;
     const wide = paved(w) ? widthOf(w) + 1.2 : 2.6;
     for (const run of within(w.line, box, 0)) {
       if (w.tags.bridge && run.some((p, i) => i && [0.25, 0.5, 0.75].some((t) => water.at(run[i - 1]![0] + (p[0] - run[i - 1]![0]) * t, run[i - 1]![1] + (p[1] - run[i - 1]![1]) * t)))) {
@@ -287,7 +304,7 @@ export function lay(site: Site): Laid {
     let [from, to] = [-1, -1];
     for (let s = 0; s <= site.road.length + DRY; s += 1.5) {
       const p = site.beside(s, side, 2.4);
-      if (s < site.road.length && holds(box, p.x, p.y) && (wet.near(p.x, p.y, 0.8) || (water.at(p.x, p.y) && survey.seaward(p.x, p.y) < 0))) {
+      if (s < site.road.length && !site.spanned(s) && holds(box, p.x, p.y) && (wet.near(p.x, p.y, 0.8) || (water.at(p.x, p.y) && survey.seaward(p.x, p.y) < 0))) {
         if (from < 0) from = s;
         to = s + 1.5;
       } else if (from >= 0 && s - to >= DRY) {
@@ -296,6 +313,14 @@ export function lay(site: Site): Laid {
         from = -1;
       }
     }
+  }
+
+  for (const m of mouths(site, (x, y) => built.near(x, y, 0.6) || solid.at(x, y))) {
+    lines.spans.push(m);
+    if (m.sort !== "mouth") continue;
+    const [c, s] = [Math.cos(m.turn), Math.sin(m.turn)];
+    const shape = cornersOf([m.x - (c * m.deep) / 2, m.y - (s * m.deep) / 2, m.deep, m.wide + 3], m.turn, 0.6);
+    for (const mask of [solid, taken, busy]) mask.fill([shape]);
   }
 
   // Power: big lines across country, and poles down the back lanes.

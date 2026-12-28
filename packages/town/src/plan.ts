@@ -48,7 +48,7 @@ export function planTown(survey: Survey, lap: Lap): TownFile {
     lines: laid.lines,
     piers: piersOf(site),
     rocks: edge.stone,
-    ...dress(site, buildings),
+    ...dress(site, buildings, laid),
     names: names.list,
     ...(survey.facts.famous?.length && { famous: survey.facts.famous.filter(({ at }) => holds(site.box, ...at)).slice(0, 14).map(({ name, at }): [string, number, number] => [name, round(at[0]), round(at[1])]) }),
     marks: lap.marks,

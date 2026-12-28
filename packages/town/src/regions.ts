@@ -4,7 +4,7 @@
 // docs/regions.
 
 import type { Growing } from "./environment";
-import type { Environment, Region, Style } from "./types";
+import type { Build, Environment, Face, Region, Style } from "./types";
 
 type Spot = [lon: number, lat: number];
 type Mix = Array<[style: Style, often: number]>;
@@ -23,6 +23,7 @@ export interface Kit {
   cane: boolean; // sugar cane trains
   kerb: string | null; // null leaves it to the environment
   beach: string[]; // what is put along the sand
+  spans: { rail: Build; road: Build; path: Build; deck: Build; portal: Face }; // the last two are for the lap: a bridge to go over, and a tunnel
   flags: string[];
   grows: Partial<Record<Environment, Partial<Growing>>>; // where the trees aren't what the climate would say
 }
@@ -56,6 +57,7 @@ const MURRAY = line(
 
 const PLAIN: Kit = {
   houses: [], flats: [], towers: [["balcony", 3], ["glass", 2]], shops: [], churches: [], gauge: 1.435, carriages: true, train: "#2f7fd6", tram: "#d9483b", cane: false, kerb: null, beach: [], flags: [], grows: {},
+  spans: { rail: ["girder", "concrete"], road: ["beam", "concrete"], path: ["beam", "concrete"], deck: ["beam", "concrete"], portal: "concrete" },
 };
 
 const QUEENSLAND: Layer = {
@@ -68,6 +70,8 @@ const QUEENSLAND: Layer = {
     churches: [["timber", 1]],
     gauge: 1.067,
     train: "#f2c230",
+    // Steel trusses, like the Dickabram and the Burdekin.
+    spans: { rail: ["truss", "concrete"], road: ["beam", "concrete"], path: ["truss", "concrete"], deck: ["truss", "concrete"], portal: "concrete" },
   },
   within: [
     {
@@ -101,6 +105,8 @@ const NEW_SOUTH_WALES: Layer = {
     shops: [["parapet", 2], ["verandah", 1]],
     churches: [["chapel", 2], ["timber", 1]],
     train: "#e8662c",
+    // Timber trusses out in the country, and brick tunnels with a sandstone front.
+    spans: { rail: ["girder", "brick"], road: ["beam", "concrete"], path: ["timber", "wood"], deck: ["timber", "wood"], portal: "brick" },
     beach: ["guardtower", "oceanpool"],
   },
   within: [
@@ -112,7 +118,7 @@ const NEW_SOUTH_WALES: Layer = {
     {
       id: "sydney",
       covers: round(-33.87, 151.15, 40),
-      kit: { houses: [["brick", 3], ["bungalow", 4], ["fibro", 1]], shops: [["parapet", 1]], kerb: "#e6cfa4" }, // sandstone
+      kit: { houses: [["brick", 3], ["bungalow", 4], ["fibro", 1]], shops: [["parapet", 1]], kerb: "#e6cfa4", spans: { rail: ["girder", "sandstone"], road: ["beam", "sandstone"], path: ["beam", "concrete"], deck: ["arch", "sandstone"], portal: "sandstone" } }, // sandstone
       within: [
         { id: "inner-sydney", covers: round(-33.885, 151.21, 5.5), kit: { houses: [["terrace", 6], ["bungalow", 1]], towers: [["balcony", 2], ["glass", 2], ["slab", 1]] } },
       ],
@@ -131,6 +137,7 @@ const VICTORIA: Layer = {
     gauge: 1.6,
     train: "#8a4fc0",
     kerb: "#7d8496", // bluestone
+    spans: { rail: ["girder", "bluestone"], road: ["beam", "bluestone"], path: ["timber", "wood"], deck: ["arch", "bluestone"], portal: "bluestone" },
   },
   within: [
     {
@@ -160,6 +167,8 @@ const TASMANIA: Layer = {
     gauge: 1.067,
     carriages: false, // freight only since 1978
     train: "#f0b429",
+    // Sandstone arches, after Richmond and Ross.
+    spans: { rail: ["girder", "sandstone"], road: ["arch", "sandstone"], path: ["beam", "sandstone"], deck: ["arch", "sandstone"], portal: "sandstone" },
   },
   within: [
     {

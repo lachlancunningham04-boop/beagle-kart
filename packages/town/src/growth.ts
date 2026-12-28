@@ -291,10 +291,13 @@ export function piersOf(site: Site): Point[][] {
 }
 
 /** What a race needs beside the road: people watching, power lines and flags. */
-export function dress(site: Site, buildings: Building[]): Pick<TownFile, "poles" | "crowds" | "gates" | "bunting" | "hills"> {
+export function dress(site: Site, buildings: Building[], { raised }: Laid): Pick<TownFile, "poles" | "crowds" | "gates" | "bunting" | "hills"> {
   const { road, lap, start, solid, dice, survey } = site;
   const { corners } = lap;
+  /** Room to put something over the road, or up beside it. */
+  const sky = (s: number, room = 8) => !site.spanned(s, room) && raised.under.every(([at, reach]) => Math.abs(road.between(at, s)) > reach + room);
   const standing = (s: number, side: 1 | -1, count: number) => {
+    if (site.spanned(s, count + 2)) return false;
     for (let i = -count; i <= count; i++) {
       const p = site.beside(s + i, side, 2.1);
       if (solid.near(p.x, p.y, 0.7)) return false;
@@ -324,14 +327,14 @@ export function dress(site: Site, buildings: Building[]): Pick<TownFile, "poles"
   let run: number[] = [];
   for (let s = 0; s < road.length; s += 29) {
     const p = site.beside(s, 1, 3.6);
-    if (site.free(p.x, p.y, 0.4) && survey.seaward(p.x, p.y) < -8) run.push(s);
+    if (sky(s, 4) && site.free(p.x, p.y, 0.4) && survey.seaward(p.x, p.y) < -8) run.push(s);
     else run = [];
     if (run.length > poles.length && run.length < 13) poles.splice(0, poles.length, ...run);
   }
 
   const straights = [0.36, 0.7].map((part) => {
     const want = start + road.length * part;
-    const free = (s: number) => corners.every((c) => Math.abs(road.between(c.s, s)) > 22);
+    const free = (s: number) => sky(s) && corners.every((c) => Math.abs(road.between(c.s, s)) > 22);
     return [0, 10, -10, 20, -20, 30, -30, 40, -40].map((d) => want + d).find(free) ?? want;
   });
   const gates: TownFile["gates"] = [
@@ -340,7 +343,7 @@ export function dress(site: Site, buildings: Building[]): Pick<TownFile, "poles"
     [round(road.wrap(straights[1]!)), "#f4483f"],
   ];
   const bunting: number[] = [round(road.wrap(straights[1]!))];
-  for (const g of shops) if (bunting.length < 5 && bunting.every((b) => Math.abs(road.between(b, g.s)) > 45)) bunting.push(round(g.s));
+  for (const g of shops) if (sky(g.s) && bunting.length < 5 && bunting.every((b) => Math.abs(road.between(b, g.s)) > 45)) bunting.push(round(g.s));
 
   const hills: TownFile["hills"] = [];
   const turn = dice.roll();

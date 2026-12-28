@@ -59,12 +59,17 @@ export function surfaceOf({ tags: { surface = "", highway = "" } }: Way): Surfac
   return highway === "pedestrian" ? "setts" : /^(footway|steps)$/.test(highway) ? "concrete" : /^(path|track|bridleway)$/.test(highway) ? "dirt" : "asphalt";
 }
 
+const LONGEST_TUBE = 160; // metres
+
+/** A tunnel short enough to see the end of. Not a drain, and not a way through a building. */
+export const subway = ({ tags, line }: Way) => !!tags.highway && tags.tunnel === "yes" && tags.area !== "yes" && tags.indoor !== "yes" && lengthOf(line) < LONGEST_TUBE;
+
 const barred = ({ tags }: Way) => /private|^no$/.test(tags.access ?? "") || (/private|^no$/.test(tags.foot ?? "") && onFoot({ tags } as Way));
 
 /** Whether a kart could race along it. A back lane will do, but not somebody's driveway. */
 const driven = (way: Way) => {
   const { highway, service } = way.tags;
-  if (!paved(way) || barred(way)) return false;
+  if (!(paved(way) || (subway(way) && highway! in WIDTHS)) || barred(way)) return false;
   return DRIVEN.has(highway!) || (highway === "service" && (service === undefined || service === "alley"));
 };
 
@@ -91,9 +96,9 @@ export function raceable(ways: Way[], areas: Facts["areas"] = []): Way[] {
   const walks = ways.filter((way) => {
     const { tags, line } = way;
     if (!/^(cycleway|pedestrian|footway|path|track)$/.test(tags.highway ?? "") || barred(way)) return false;
-    if (tags.tunnel || tags.bridge || tags.area === "yes" || tags.indoor === "yes" || /sidewalk|crossing/.test(tags.footway ?? "")) return false;
+    if ((tags.tunnel && !subway(way)) || tags.area === "yes" || tags.indoor === "yes" || /sidewalk|crossing/.test(tags.footway ?? "")) return false;
     if (tags.highway !== "pedestrian" && mostly(line, malls, 0.6)) return false;
-    return !mostly(line, beside, 0.4) && !mostly(line, shut, 0.3);
+    return subway(way) || (!mostly(line, beside, 0.4) && !mostly(line, shut, 0.3));
   });
   // A zebra crossing only matters where it's how you get to one of those.
   const ends = new Set(walks.flatMap((w) => (lengthOf(w.line) > 40 ? w.nodes : [])));

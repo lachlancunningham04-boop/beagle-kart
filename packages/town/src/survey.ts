@@ -1,14 +1,15 @@
 // Reads the raw facts for what matters to a race: where the water is, where the shops are and
 // which laps are any good. One survey does for every lap somebody might pick.
 
-import { area, clamp, makeGrid, middle, readGrid } from "./geo";
+import { area, clamp, lengthOf, makeGrid, middle, readGrid } from "./geo";
 import { downtownOf, type Downtown } from "./downtown";
 import { environmentOf } from "./environment";
 import { bestLaps, type Landmark, type Lap, type Sights } from "./lap";
 import { Mask } from "./mask";
 import { shortCuts } from "./cuts";
 import { kerbed } from "./kerbs";
-import { Underfoot, everyLap, outdoors, raceable, roundabouts } from "./streets";
+import { bridged, crossings } from "./spans";
+import { Underfoot, everyLap, outdoors, raceable, roundabouts, subway } from "./streets";
 import type { Box, Environment, Facts, Grid, Point, Way } from "./types";
 
 export const EDGE = 1080; // how far the land goes each way, on whole squares of the far grid
@@ -74,6 +75,7 @@ export function survey(found: Facts, id: string): Survey {
     landmarks: [...(sea ? [{ what: "sea", worth: 9, near: (x: number, y: number) => seaward(x, y) > -90 }] : []), ...landmarks(facts, wet.filter((a) => !salt.at(...middle(a.rings[0]!))))],
   };
   const streets = outdoors(raceable(facts.ways, facts.areas), built);
+  sights.landmarks.push(...levels(facts.ways, streets));
   const ways = [...streets, ...shortCuts(facts, streets, water, built)];
   const closed = everyLap(ways, sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near), downtown.main);
   const laps = bestLaps(closed, new Underfoot(ways), roundabouts(facts.ways), sights, facts.name, id);
@@ -103,6 +105,20 @@ function landmarks({ ways, dots, areas, famous = [] }: Facts, lakes: Facts["area
     mark("park", 2, 15, () => false, zoned(/^land_use:(park|recreation_ground)$/, 3000)),
     mark("factories", 2, 10, () => false, zoned(/^land_use:industrial$/)),
   ];
+}
+
+/** Bridges to go over or under, and tunnels short enough to go through. */
+function levels(ways: Way[], streets: Way[]): Landmark[] {
+  const [bridge, tunnel] = [new Mask(WHOLE, 2), new Mask(WHOLE, 2)];
+  for (const w of streets) if (subway(w)) tunnel.line(w.line, 6);
+  for (const w of ways) if (bridged(w)) for (const [x, y] of crossings(w, streets)) bridge.disc(x, y, 8);
+  for (const w of streets) if (bridged(w) && lengthOf(w.line) > 8) bridge.line(w.line, 6);
+  const sorts: Landmark[] = [
+    { what: "bridge", worth: 6, brief: true, near: (x, y) => bridge.at(x, y) },
+    // Over the top of one is only a road.
+    { what: "tunnel", worth: 6, brief: true, near: (x, y, way) => tunnel.at(x, y) && (way === undefined || (!!way && subway(way))) },
+  ];
+  return sorts.filter((_, i) => [bridge, tunnel][i]!.on.includes(1));
 }
 
 /** The middling height round the edge of something. */
