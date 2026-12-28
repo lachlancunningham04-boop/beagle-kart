@@ -136,3 +136,47 @@ test("the dog park passes on where everyone is, the ball, and howls", async () =
   await a.room.leave();
   await b.room.leave();
 });
+
+const left = (phone: Phone) => (phone.info.startTick - phone.state.tick) / 60;
+
+test("the park counts down 30 s once there's someone to race, and anyone can add more", async () => {
+  const host = await make({});
+  await until(() => host.info && host.state);
+  await wait(200);
+  expect(host.info).toMatchObject({ startTick: 0, canWait: false }); // nobody to race yet
+  const mate = await join(host.info.code);
+  await until(() => host.info.startTick && mate.info?.startTick && mate.state);
+  expect(left(host)).toBeGreaterThan(28);
+  expect(left(host)).toBeLessThanOrEqual(30);
+  mate.room.send("ready", true);
+  await until(() => host.info.players[1]!.ready);
+  mate.room.send("wait", true);
+  await until(() => left(host) > 31);
+  expect(left(host)).toBeGreaterThan(57);
+  expect(host.info.players[1]!.ready).toBe(false); // so it can't start without the wait
+  for (let i = 0; i < 20; i++) host.room.send("wait", true);
+  await wait(300);
+  expect(left(host)).toBeLessThanOrEqual(300);
+  await mate.room.leave();
+  await until(() => !host.info.startTick);
+  await host.room.leave();
+});
+
+test("the countdown starts the race with nobody ready", async () => {
+  const me = await make({ rules: { ...RULES, bots: 1 } });
+  await until(() => me.state?.phase === "countdown", 35000);
+  expect(me.info.canWait).toBe(false);
+  await me.room.leave();
+}, 40000);
+
+test("strangers in a quick race can only hold it up twice", async () => {
+  const found = (await (await fetch(`${at}/quick`)).json()) as QuickRace;
+  const me = await join(found.code, { fingerprint: found.fingerprint });
+  await until(() => me.info?.startTick && me.state);
+  for (let i = 0; i < 5; i++) me.room.send("wait", true);
+  await until(() => !me.info.canWait);
+  await wait(100);
+  expect(left(me)).toBeGreaterThan(80);
+  expect(left(me)).toBeLessThanOrEqual(90);
+  await me.room.leave();
+});

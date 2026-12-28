@@ -8,6 +8,7 @@ import {
   CODE_LENGTH,
   CODE_LETTERS,
   HOWLS,
+  MORE_TIME,
   NAME_LENGTH,
   POINTS,
   PROTOCOL_VERSION,
@@ -43,9 +44,10 @@ const MOVING = 45 * STEP_HZ; // how long everyone waits for a slow phone to load
 const QUEUE = 8; // towns, one each
 const ROUNDS = 4; // in a cup, with the bots' towns making up the numbers
 const LAST_FEW = 5 * STEP_HZ; // for the bots to finish, once the people have
-const GATHER = 15 * STEP_HZ; // before a quick race, for others to turn up
-const BREATHER = 20 * STEP_HZ; // between quick races
-const BETWEEN = 45 * STEP_HZ; // between rounds of a cup
+const PARK = 30 * STEP_HZ; // in the dog park before a race
+const JUST_IN = 10 * STEP_HZ; // always left for whoever turns up last
+const MOST_WAIT = 5 * 60 * STEP_HZ;
+const QUICK_WAITS = 2; // strangers can't hold each other up for ever
 const YARD_EVERY = 6;
 const HOWL_GAP = STEP_HZ * 0.7;
 const EMPTY = 60 * STEP_HZ; // how long a public race waits for somebody
@@ -115,6 +117,7 @@ export class RaceRoom extends Room {
   private mode: Mode = "mates";
   private rules: Rules = RULES;
   private startTick = 0;
+  private waits = 0; // times someone asked for longer, before this race
   private bots: Player[] = [];
   private readonly run: NextTown[] = []; // the rounds of this cup so far, with the one we're in
   private cupOver = false;
@@ -198,6 +201,7 @@ export class RaceRoom extends Room {
       this.howled.set(client.sessionId, this.race.tick);
       this.broadcast("howl", { id: client.sessionId, howl });
     });
+    this.onMessage("wait", (client: Client) => this.holdOn(client.sessionId));
     this.setFixedTimestep(() => this.tick(), STEP_HZ);
   }
 
@@ -217,7 +221,8 @@ export class RaceRoom extends Room {
     this.players.set(id, { id, name, slot, ready: request.ready === true && this.mode !== "quick", here: true, bot: false, points: 0, won: 0 });
     this.hands.set(id, new Hands());
     if (this.mode !== "quick" && this.players.size === 1) this.home = id; // the first town is whoever made the race's
-    if (this.mode === "quick" && !this.racing && !this.loading.size && !this.startTick) this.startTick = this.race.tick + GATHER;
+    if (![...this.players.values()].some((p) => p.here && p.id !== id)) this.startTick = 0; // an old countdown, with nobody left to see it
+    if (this.startTick) this.startTick = Math.max(this.startTick, this.race.tick + JUST_IN);
     this.tellAll();
   }
 
@@ -281,7 +286,8 @@ export class RaceRoom extends Room {
     this.road = new Road(course);
     this.racedHere = false;
     this.race = this.empty(this.race.tick);
-    this.startTick = this.mode === "mates" ? 0 : this.race.tick + MOVING; // one stuck phone doesn't hold up a cup
+    this.startTick = this.race.tick + PARK; // one stuck phone doesn't hold everyone up
+    this.waits = 0;
     RaceRoom.open.set(this.roomId, { fingerprint: course.fingerprint, town: key });
     this.loadingUntil = this.race.tick + MOVING;
     for (const player of this.players.values()) {
@@ -299,6 +305,30 @@ export class RaceRoom extends Room {
     if (!player || driving) return;
     player.ready = ready;
     if (ready) this.loading.delete(id);
+    this.tellAll();
+  }
+
+  private get canWait(): boolean {
+    return this.startTick > 0 && (this.mode !== "quick" || this.waits < QUICK_WAITS);
+  }
+
+  /** Someone wants longer in the park. They can't be ready as well, or it might start anyway. */
+  private holdOn(id: string): void {
+    const player = this.players.get(id);
+    if (this.racing || !this.canWait || !player) return;
+    const { tick } = this.race;
+    this.startTick = Math.min(tick + MOST_WAIT, Math.max(this.startTick, tick) + MORE_TIME * STEP_HZ);
+    this.waits++;
+    player.ready = false;
+    this.tellAll();
+  }
+
+  /** The clock in the park. After a race with mates it waits until one of them wants another. */
+  private countDown(here: Player[]): void {
+    const enough = here.length + this.rules.bots >= 2;
+    const wanted = this.race.phase === "waiting" || this.mode === "quick" || here.some((p) => p.ready);
+    if (enough ? this.startTick || !wanted : !this.startTick) return;
+    this.startTick = enough ? this.race.tick + PARK : 0;
     this.tellAll();
   }
 
@@ -358,12 +388,12 @@ export class RaceRoom extends Room {
         if (player) player.points += player.won = POINTS[i]!;
       });
       this.cupOver = !this.queue.length;
-      if (!this.cupOver) this.startTick = this.race.tick + BETWEEN;
+      if (!this.cupOver) this.startTick = this.race.tick + PARK;
     }
     if (this.mode === "quick") {
       const at = this.featured.findIndex((f) => f.key === this.town);
       this.addFeatured(this.featured[(at + 1) % this.featured.length]!);
-      this.startTick = this.race.tick + BREATHER;
+      this.startTick = this.race.tick + PARK;
     }
     this.tellAll();
   }
@@ -437,7 +467,9 @@ export class RaceRoom extends Room {
   private startIfReady(): void {
     if (this.racing) return;
     const here = [...this.players.values()].filter((p) => p.here);
-    if (!here.length || here.length + this.rules.bots < 2) return;
+    if (!here.length) return;
+    this.countDown(here);
+    if (here.length + this.rules.bots < 2) return;
     const due = this.startTick > 0 && this.race.tick >= this.startTick;
     if (!due && !here.every((p) => p.ready)) return;
     if (this.mode === "cup" && !this.inCup) this.openCup();
@@ -445,7 +477,7 @@ export class RaceRoom extends Room {
     if (this.loading.size && this.race.tick < this.loadingUntil) return;
     this.loading.clear();
     this.racedHere = true;
-    this.startTick = this.noneLeft = 0;
+    this.startTick = this.noneLeft = this.waits = 0;
     this.fill(here.length);
     // A different front row every race. In a cup it's whoever lives here, then the last first.
     const all = [...here, ...this.bots];
@@ -472,6 +504,7 @@ export class RaceRoom extends Room {
       host: this.host,
       cup: this.cup(),
       startTick: this.startTick,
+      canWait: this.canWait,
     };
     this.broadcast("room", info);
   }

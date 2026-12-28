@@ -3,7 +3,8 @@
 // predict its own boosts. v3 lets a room race through a town somebody built. v5 has roundabouts
 // you can take either way round. v6 lets a room line up towns and move on to the next one.
 // v7 has the ways to play (mates, a cup, a quick race), bots, points, items, the start boost and
-// tailing, and what goes on in the Yard before a race. Every change bumps PROTOCOL_VERSION.
+// tailing, and what goes on in the Yard before a race. v8 lets anyone
+// ask for more time before it starts. Every change bumps PROTOCOL_VERSION.
 //
 // Units everywhere: metres, seconds, radians.
 // Axes: x east, y north. Heading 0 points along +x and grows anticlockwise, so steering
@@ -11,7 +12,7 @@
 // "s" is distance along the centreline from its first point. "Lateral" is distance off
 // the centreline, positive to the driver's left.
 
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 /** What a phone sends, 60 times a second. Karts accelerate by themselves. */
 export interface InputPacket {
@@ -177,6 +178,9 @@ export interface Yard {
 }
 export const YARD_SIZE = 34; // metres from the middle to the fence
 
+/** Seconds a "wait" adds before the race starts. */
+export const MORE_TIME = 30;
+
 /** Said without typing, by number. */
 export const HOWLS = ["Nice one!", "Watch out!", "Rematch!", "Woohoo!"] as const;
 
@@ -190,7 +194,8 @@ export interface RoomInfo {
   rules: Rules;
   host: string; // who picks the rules
   cup: Cup | null;
-  startTick: number; // the race goes then, ready or not; 0 if it waits for everyone
+  startTick: number; // the race goes then, ready or not; 0 if nothing's counting down
+  canWait: boolean; // whether anyone can ask for more time
 }
 
 /** A town waiting its turn, and the name of whoever put it in. */
@@ -214,6 +219,7 @@ export interface FromPhone {
   rules: Rules; // from the host
   yard: { at: YardSpot; ball: YardBall | null };
   howl: number;
+  wait: true; // more time, please
 }
 
 /** A path on the road that gives a boost to a kart that follows it. */
