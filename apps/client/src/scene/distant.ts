@@ -5,6 +5,7 @@
 import * as THREE from "three";
 
 export const SMALL_THINGS = 120; // metres away that chairs, flowers and bushes stop being drawn
+export const TOWERS = 900; // for anything that sticks up over the rest of town
 export const BUILDINGS = 320; // the same for a block of town, which has other blocks in front of it by then
 const PLAIN = 80; // where the plainer copy takes over
 const CHUNK = 0.5; // metres: how rough that copy is. About one block of the picture from there.
@@ -27,7 +28,7 @@ export function inView(pieces: Piece[]): (eye: THREE.Vector3) => void {
       const { center, radius } = piece.near.boundingSphere!;
       const away = center.distanceTo(eye);
       piece.mesh.visible = !drawn || away < piece.far + radius / 2;
-      if (!drawn || piece.far !== BUILDINGS) continue;
+      if (!drawn || piece.far < BUILDINGS) continue;
       const rough = away > PLAIN + radius / 4;
       // One a frame, so nobody feels it.
       if (rough && !piece.plain && !busy && piece.mesh.visible) [piece.plain, busy] = [plainer(piece.near), true];

@@ -36,6 +36,17 @@ export interface Outline {
   kind: string; // what it is used for, or ""
   height: number; // metres, 0 if nobody knows
   floors: number; // 0 if nobody knows
+  /** Where the map has drawn the tower and what it stands on separately. */
+  pieces?: Array<Pick<Outline, "shape" | "height" | "floors">>;
+}
+
+/** Somewhere people have written about: a tall tower, an old courthouse, a memorial. */
+export interface Famous {
+  name: string;
+  at: Point;
+  height: number; // like an outline's
+  floors: number;
+  known: number; // how many languages it has an encyclopedia page in
 }
 
 /** Everything the builder starts from. All of it real, none of it tidied. */
@@ -46,6 +57,7 @@ export interface Facts {
   dots: Dot[];
   areas: Area[];
   outlines: Outline[];
+  famous?: Famous[]; // the best known first
   /** Height above the sea, and the size in metres of the squares it was measured in. */
   height(x: number, y: number): number;
   coarse: number;
@@ -60,8 +72,10 @@ export type Kind = "shop" | "pub" | "flats" | "house" | "hall" | "shed" | "garag
 /** The way a region builds something. Left out, it's built the way it is everywhere. */
 export type Style =
   | "queenslander" | "fibro" | "cottage" | "georgian" | "terrace" | "creambrick" | "brick" | "bungalow" // houses
-  | "walkup" // flats
-  | "verandah" | "parapet" | "deco" // shops
+  | "walkup" | "balcony" | "slab" | "glass" | "hotel" // flats, and all but the first are towers. Offices are glass too
+  | "verandah" | "parapet" | "deco" | "shoptop" | "cinema" // shops, one of them with homes over it
+  | "mall" | "showroom" // bigger shops
+  | "carpark" | "exchange" | "substation" // halls: where the cars, the telephones and the power go
   | "chapel" | "timber" | "stone" | "mosque" | "gurdwara" | "temple"; // places of worship
 
 /** Where in the world it is, and what that changes. */
@@ -79,7 +93,8 @@ export interface Building {
   style?: Style;
   turn: number;
   parts: Array<[x: number, y: number, w: number, d: number]>; // rectangles, biggest first
-  levels: number;
+  levels: number; // all of them, counting any inside whatever it stands on
+  up?: number; // how many of those are inside the building it stands on
   floor: number; // height of the ground floor
   low: number; // height of the lowest ground it stands on
   roof: string;
@@ -156,6 +171,7 @@ export interface TownFile {
   gates: Array<[s: number, paint: string]>; // coloured posts over the road
   bunting: number[];
   names: Array<{ text: string; board: string }>; // all made up
+  famous?: Array<[name: string, x: number, y: number]>; // real, so only ever for the map and never for a sign
   marks: number; // how good a lap it is, out of 100
   credits: string[];
 }

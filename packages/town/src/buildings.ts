@@ -11,6 +11,7 @@ import { fronted, paved, widthOf } from "./streets";
 import type { Building, Kind, Outline, Point, Style, Way } from "./types";
 
 const CLOSE = 32; // metres from the road that need all their small details
+const TOWER = 7; // storeys from which it stops being a big building
 const SET_BACK = 45; // as far as a shop can be from the street, with only its car park in front
 
 const SHOP_WALLS = ["#fff3cf", "#bff0de", "#ffc2cb", "#c4e2ff", "#ffeaa0", "#ffffff", "#ffd3b0"];
@@ -23,17 +24,17 @@ const KINDS: Array<[RegExp, Kind]> = [
   [/^(shed|hut|carport|greenhouse|roof|toilets|boathouse)$/, "shed"],
   [/^(garage|garages)$/, "garage"],
   [/^(house|detached|semidetached_house|terrace|bungalow|cabin|farm|static_caravan|houseboat)$/, "house"],
-  [/^(apartments|hotel|dormitory)$/, "flats"],
+  [/^(apartments|hotel|dormitory|residential)$/, "flats"],
   [/^(train_station)$/, "station"],
   [/^(supermarket)$/, "market"],
   [/^(office)$/, "office"],
   [/^(industrial|warehouse|hangar|manufacture|factory)$/, "works"],
   [/^(commercial|retail|kiosk|bank)$/, "shop"],
-  [/^(barn|school|university|college|kindergarten|hospital|civic|public|government|fire_station|religious|mosque|temple|synagogue|shrine|sports_hall|grandstand|service|transportation|outbuilding|agricultural)$/, "hall"],
+  [/^(barn|school|university|college|kindergarten|hospital|civic|public|government|fire_station|religious|mosque|temple|synagogue|shrine|sports_hall|grandstand|service|transformer_tower|parking|transportation|outbuilding|agricultural|library|medical|entertainment|sports_centre|stadium)$/, "hall"],
 ];
 
 /** Anything besides a shop that has its name up. */
-const SIGNED: Partial<Record<Kind, string>> = { market: "supermarket", works: "works", office: "office", station: "station" };
+const SIGNED: Partial<Record<Kind | Style, string>> = { mall: "mall", hotel: "tower", carpark: "parking", market: "supermarket", works: "works", office: "office", station: "station" };
 
 interface Facing {
   gap: number; // metres of clear ground in front
@@ -81,6 +82,27 @@ export function nearestOf(ways: Way[]): (x: number, y: number) => Nearest | null
     }
     return best;
   };
+}
+
+/** One thing to put up. */
+interface Job {
+  outline: Outline;
+  size: number;
+  at: Point;
+  on?: Building; // what it stands on
+}
+
+const storeys = ({ floors, height }: Pick<Outline, "floors" | "height">) => floors || (height ? Math.round((height - 0.6) / 3.1) : 0);
+
+/** Whatever stands up out of an outline, and how many storeys are left of the rest. */
+function towersOf(outline: Outline, size: number): { base: number; towers: Outline[] } | null {
+  const all = (outline.pieces ?? []).map((p) => ({ ...p, kind: outline.kind, tall: storeys(p), size: Math.abs(area(p.shape)) }));
+  const top = Math.max(0, ...all.map((p) => p.tall));
+  const low = all.filter((p) => p.tall && p.tall < top / 2 && p.size > size * 0.1).map((p) => p.tall);
+  const own = storeys(outline);
+  const base = low.length ? Math.max(...low) : own && own < top - 2 ? own : Math.min(3, top);
+  const towers = all.filter((p) => p.tall >= TOWER - 1 && p.tall > base + 2 && p.size > 60);
+  return towers.length && towers.reduce((t, p) => t + p.size, 0) < size * 0.85 ? { base, towers } : null;
 }
 
 /** Pulls the walls of a block back off our road, which is wider than the real one in places. */
@@ -192,10 +214,21 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     const here = prayers.find(({ at }) => inside(...at, shape) || Math.hypot(at[0] - x, at[1] - y) < 4);
     return here ? worship(here.tags.religion, here.tags.denomination) : null;
   };
+  const inWays = (is: (tags: Way["tags"]) => boolean) => facts.ways.filter((w) => w.line.length > 3 && is(w.tags)).map((w) => w.line);
+  const decks = inWays((t) => t.parking === "multi-storey");
+  const phones = [...inWays((t) => t.telecom === "exchange").map(middle), ...facts.dots.filter((d) => d.tags.telecom === "exchange").map((d) => d.at)];
+  const pumps = inWays((t) => /^(pumping_station|water_works)$/.test(t.man_made ?? "")).map(middle);
+  /** Where the cars, the telephones or the power go. */
+  const utility = ({ shape, kind }: Outline, size: number, at: Point): Style | null => {
+    if (size > 250 && (kind === "parking" || decks.some((d) => inside(...at, d)))) return "carpark";
+    if (phones.some((p) => inside(...p, shape))) return "exchange";
+    return (kind === "transformer_tower" || (kind === "service" && size < 400) || pumps.some((p) => inside(...p, shape))) ? "substation" : null;
+  };
   const style = (kind: Kind, prays: ReturnType<typeof faith>, size: number, wide: number, tall: number): Style | null => {
     if (kind === "church") return prays && prays !== "church" ? prays : pickStyle(kit.churches, dice.roll());
     if (kind === "shop") return pickStyle(kit.shops, dice.roll());
-    if (kind === "flats") return tall <= 4 ? pickStyle(kit.flats, dice.roll()) : null; // a tower is a tower
+    if (kind === "flats") return tall <= 4 ? pickStyle(kit.flats, dice.roll()) : tall >= TOWER ? pickStyle(kit.towers, dice.roll()) : null;
+    if (kind === "office") return tall >= TOWER ? "glass" : null
     if (kind !== "house") return null;
     const picked = pickStyle(kit.houses, dice.roll());
     // A row of terraces needs a street to stand on, and nobody put a mansion on stumps.
@@ -214,22 +247,28 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     );
   };
 
-  const kindOf = ({ kind, floors, height }: Outline, size: number, x: number, y: number, sells: string[]): Kind => {
+  const kindOf = (outline: Outline, size: number, x: number, y: number, sells: string[]): Kind => {
+    const { kind } = outline;
+    const tall = storeys(outline);
     if (sells.some((s) => /^(pub|bar)$/.test(s))) return "pub";
     if (size > 700 && sells.some((s) => /^(supermarket|department_store|mall|wholesale|doityourself|hardware|furniture)$/.test(s))) return "market";
     if (size > 90 && sells.length && sells.every((s) => s === "office") && !/^(house|detached|apartments)$/.test(kind)) return "office";
     if (size > 90 && industry.at(x, y) && sells.every((s) => /^(workshop|car_repair|tyres|car_parts|trade|office)$/.test(s)) && !/^(house|detached|roof)$/.test(kind)) return "works";
     const known = KINDS.find(([words]) => words.test(kind))?.[1];
+    if (known === "shop" && !sells.length && tall >= 4) return "office"; // nobody has that much to sell
+    if (size > 5000 && (known === "shop" || known === "market" || (!known && sells.length > 3))) return "market"; // a shopping centre
+    if (known === "flats" && sells.length && tall < TOWER && size > 90) return "shop"; // with the flats over it
+    if (tall >= TOWER && sells.length && known !== "flats") return "office";
     if (sells.length && known !== "flats" && known !== "church") return size > 2600 && !known ? "market" : "shop";
     if (known === "shed" && size > 120) return "hall";
     if (known === "works" && size < 60) return "shed";
     if (known === "market" && size < 300) return "shop";
+    if (known === "house" && tall >= 5 && size > 160) return "flats";
     if (known) return known;
-    const tall = floors || height / 3.1;
     if (size < 42) return "shed";
-    if (tall >= 3.4 && size > 160) return "flats";
+    if (tall >= 4 && size > 160) return "flats";
     if (works.at(x, y)) return "hall";
-    if (trade.at(x, y)) return size > 1500 ? (tall >= 2.6 ? "office" : "market") : "shop";
+    if (trade.at(x, y)) return size > 1500 ? (tall >= 3 ? "office" : "market") : "shop";
     // Built hard up against a street full of shops, it's another shop.
     const front = Math.min(site.gap(x, y).gap, street(x, y)?.gap ?? 99) - Math.sqrt(size) / 2;
     if (front < 2.5 && size > 70 && survey.shops.filter((p) => Math.hypot(p.at[0] - x, p.at[1] - y) < 45).length > 2) return "shop";
@@ -237,23 +276,39 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
   };
 
   const out: Building[] = [];
-  const list: Array<{ outline: Outline; size: number; at: Point }> = facts.outlines
+  const list: Job[] = facts.outlines
     .map((outline) => ({ outline, size: Math.abs(area(outline.shape)), at: middle(outline.shape) }))
     .filter(({ outline, size, at }) => outline.kind !== "roof" && size >= 16 && holds(box, ...at) && survey.seaward(...at) < -2)
     .sort((a, b) => b.size - a.size);
-  const build = ({ outline, size, at }: (typeof list)[number]) => {
-    if (solid.at(...at)) return; // two maps, one building
+  /** Puts something up on the roof of what is already there. */
+  const raise = (outline: Outline, on: Building) => build({ outline, size: Math.abs(area(outline.shape)), at: middle(outline.shape), on });
+  const build = ({ outline, size, at, on }: Job): void => {
+    if (!on && solid.at(...at)) {
+      // Two maps, one building. Unless it's a tower, with the shops round the bottom drawn first.
+      const under = storeys(outline) >= TOWER && out.find((b) => !b.up && b.levels < storeys(outline) - 2 && b.parts.some((p) => inside(...at, cornersOf(p, b.turn))));
+      if (under) raise(outline, under);
+      return;
+    }
+    const stands = on ? null : towersOf(outline, size);
+    if (stands) outline = { ...outline, floors: stands.base, height: 0 };
+    else if (outline.pieces) outline = { ...outline, floors: Math.max(storeys(outline), ...outline.pieces.map(storeys)) };
     if (site.lines.at(...at) && !stations.has(outline)) return; // it's a roof over the platform
     const here = site.gap(...at);
-    const cut = blocks(outline.shape, here.gap < 70 ? 5 : 2);
+    const cut = blocks(outline.shape, on ? 3 : here.gap < 70 ? 5 : 2);
     const { turn } = cut;
-    const parts = cut.parts.map((p) => trimmed(site, turn, p)).filter((p) => p !== null);
+    const parts = cut.parts.map((p) => trimmed(site, turn, p)).filter((p) => p !== null).map(([x, y, w, d]): Slab => (on ? [x, y, w - 1.2, d - 1.2] : [x, y, w, d]));
     const left = parts.reduce((t, p) => t + p[2] * p[3], 0);
-    if (!parts.length || left < size * 0.3) return; // our road goes through it
-    const found = sold(outline.shape, 6);
+    if (!parts.length || left < size * (on ? 0.6 : 0.3)) return; // our road goes through it
+    const found = on ? [] : sold(outline.shape, 6);
     for (const shop of found) waiting.delete(shop);
-    const sells = found.map((f) => f.sells);
-    let kind = stations.has(outline) ? "station" : kindOf(outline, size, ...at, sells);
+    let tall = storeys(outline);
+    const hotel = outline.kind === "hotel" || (tall > 3 && found.some((f) => f.sells === "hotel"));
+    const sells = found.map((f) => f.sells).filter((s) => !(hotel && s === "hotel"));
+    // Shops along the bottom of a tower get a building of their own for it to stand on.
+    const towers = stands?.towers ?? (!on && tall >= TOWER && sells.length ? [{ ...outline, pieces: [] }] : []);
+    if (towers.length && !stands) outline = { ...outline, floors: (tall = 2), height: 0 };
+    const use = on || hotel || stations.has(outline) ? null : utility(outline, size, at);
+    let kind = on ? (/^(office|commercial|retail|bank)$/.test(outline.kind) ? "office" : "flats") : stations.has(outline) ? "station" : use ? "hall" : kindOf(outline, size, ...at, sells);
     const prays = faith(outline);
     if (prays && !sells.length && size > 60 && size < 1800 && /^(house|hall|church)$/.test(kind)) kind = "church";
 
@@ -286,39 +341,51 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     const fronts: Building["fronts"] = [];
     const face = (wall: (typeof walls)[number], gap: number, signs: number[]) => fronts.push([wall.part, wall.side, round(gap), signs]);
     let onRoad: number | null = null; // where it opens straight on to our footpath
+    const cinema = size > 200 && sells.some((s) => /^(cinema|theatre)$/.test(s));
+    const mall = kind === "market" && (size > 5000 || (size > 1500 && sells.includes("mall")));
+    const showroom = kind === "market" && !mall && !sells.some((s) => /^(supermarket|department_store|mall)$/.test(s)) && (sells.length > 0 || size > 2600);
+    if (mall) {
+      // A way in on every side that has a street or a car park, and more on the long ones.
+      const doors = walls.filter((w) => w.wide > 14 && (w.lap.gap < SET_BACK || (w.other?.gap ?? 99) < SET_BACK || parking.at(w.mx + w.ox * 8, w.my + w.oy * 8)));
+      for (const wall of doors) face(wall, Math.min(wall.lap.gap, wall.other?.gap ?? 99, 12), Array.from({ length: clamp(Math.round(wall.wide / 60), 1, 4) }, () => names.sign("mall")));
+    }
     if (kind === "shop" || kind === "pub") {
       const looks = shopWalls(walls, sells.length > 0, (x, y) => parking.at(x, y));
       // Nobody opens a shop where nobody can see it, so it must be somebody's workshop.
       if (!looks.length) kind = size > 90 ? "hall" : "shed";
       for (const { wall, gap, ours } of looks) {
-        const count = kind === "pub" ? 1 : Math.max(1, Math.round(wall.wide / 7.5));
+        const count = kind === "pub" || cinema ? 1 : Math.max(1, Math.round(wall.wide / 7.5));
         face(wall, gap, Array.from({ length: count }, () => names.sign(sells.length ? sells[fronts.length % sells.length] : kind === "pub" ? "pub" : "")));
         if (ours && gap < 7) onRoad = onRoad === null ? wall.s : onRoad;
       }
     }
-    if (kind !== "shop" && kind !== "pub" && walls.length) {
+    if (kind !== "shop" && kind !== "pub" && !fronts.length && walls.length) {
+      const called = mall ? SIGNED.mall : hotel && tall > 4 ? SIGNED.hotel : use ? SIGNED[use] : on ? "" : SIGNED[kind];
       // One front door, on the side nearest a street.
       const score = (w: (typeof walls)[number]) =>
         Math.max(w.lap.towards - w.lap.gap / 40, w.other ? w.other.towards - w.other.gap / 40 : -9) + Math.min(w.wide, 9) / 18;
       const door = walls.reduce((a, b) => (score(b) > score(a) ? b : a));
-      face(door, Math.min(door.lap.towards > 0.5 ? door.lap.gap : 99, door.other && door.other.towards > 0.5 ? door.other.gap : 99, 40), SIGNED[kind] && (sells.length || size > 260 || kind === "station") ? [names.sign(kind === "works" && sells.length ? sells[0] : SIGNED[kind])] : []);
+      face(door, Math.min(door.lap.towards > 0.5 ? door.lap.gap : 99, door.other && door.other.towards > 0.5 ? door.other.gap : 99, 40), called && (sells.length || size > 260 || kind === "station") ? [names.sign((kind === "works" || showroom) && sells.length ? sells[0] : called)] : []);
     }
 
     const feet = parts.flatMap((p) => [[p[0], p[1]] as Point, ...cornersOf(p, turn)]).map((p) => site.ground(...p)).sort((a, b) => a - b);
-    const floor = onRoad === null ? feet[feet.length >> 1]! + 0.12 : site.up(onRoad) + 0.06;
-    const known = outline.floors || (outline.height ? Math.round((outline.height - 0.6) / 3.1) : 0);
+    const floor = on ? on.floor : onRoad === null ? feet[feet.length >> 1]! + 0.12 : site.up(onRoad) + 0.06;
     const guess = { shop: dice.roll() < 0.35 ? 2 : 1, pub: 2, flats: 3, house: dice.roll() < 0.2 ? 2 : 1, hall: 1, shed: 1, garage: 1, church: 1, market: 1, office: 3, works: 1, station: 1 }[kind];
-    const levels = clamp(/^(shed|garage|church|market|works|station)$/.test(kind) ? 1 : known || guess, 1, 9);
-    const manner = style(kind, prays, size, Math.max(...fronts.map(([part, side]) => parts[part]![side % 2 ? 3 : 2]), 0), known);
+    const most = /^(flats|office)$/.test(kind) ? 80 : /^(shop|pub)$/.test(kind) ? 6 : mall ? 4 : use === "carpark" ? 10 : use ? 2 : 9;
+    const levels = clamp(/^(shed|garage|church|works|station)$/.test(kind) || (kind === "market" && !mall) ? 1 : tall || (mall || use === "exchange" ? 2 : use === "carpark" ? 3 : use ? 1 : guess), 1, most);
+    const homes = kind === "shop" && (KINDS.find(([words]) => words.test(outline.kind))?.[1] === "flats" || tall >= 3);
+    const manner = use ?? (mall ? "mall" : showroom ? "showroom" : hotel && levels > 4 ? "hotel" : kind === "shop" && cinema ? "cinema" : homes && !towers.length && levels > 1 ? "shoptop"
+      : style(kind, prays, size, Math.max(...fronts.map(([part, side]) => parts[part]![side % 2 ? 3 : 2]), 0), tall));
     const coat = (manner && COATS[manner]) || {};
-    const flatRoof = /^(shop|flats|market|office)$/.test(kind);
+    const flatRoof = /^(shop|flats|market|office)$/.test(kind) || !!use;
     const tin = kind !== "house" || dice.roll() < 0.4;
-    out.push({
+    const done: Building = {
       kind,
       ...(manner && { style: manner }),
       turn: round(turn, 4),
       parts: parts.map((p) => p.map((v) => round(v, 2)) as Slab),
-      levels: known ? levels : (coat.levels ?? levels),
+      levels: tall ? levels : (coat.levels ?? levels),
+      ...(on && { up: on.levels }),
       floor: round(floor + (coat.lift ?? 0), 2),
       low: round(feet[0]!, 2),
       roof: coat.roofs ? dice.pick(coat.roofs) : flatRoof ? dice.pick(finish.tin.slice(0, 3)) : kind === "station" ? dice.pick(finish.tin.slice(-2)) : dice.pick(tin ? finish.tin : finish.tiles),
@@ -327,13 +394,15 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
       seed: Math.floor(dice.roll() * 65536),
       near,
       fronts,
-    });
+    };
+    out.push(done);
     for (const p of parts) {
       solid.fill([cornersOf(p, turn)]);
       taken.fill([cornersOf(p, turn, 0.6)]);
     }
+    for (const tower of towers) raise(tower, done);
   };
-  list.forEach(build);
+  list.forEach((job) => build(job));
 
   // Shops the map knows about but has no building for: one goes up on the nearest street front.
   for (const { at } of [...waiting]) {

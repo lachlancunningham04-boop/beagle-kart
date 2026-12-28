@@ -494,7 +494,7 @@ export function furnish(site: Site, laid: Laid, buildings: Building[], bays: Rea
   let flown = 0;
   for (const b of flags.length ? buildings : []) {
     const [x, y, w, d] = b.parts[0]!;
-    if (b.kind !== "hall" || w * d < 260 || flown >= 4 || site.gap(x, y).gap > 90) continue;
+    if (b.kind !== "hall" || b.style || w * d < 260 || flown >= 4 || site.gap(x, y).gap > 90) continue;
     const { s, side } = site.gap(x, y);
     const p = site.beside(s, side, 4.5);
     const poles = flags.map((_, i): Point => {
@@ -533,7 +533,7 @@ export function furnish(site: Site, laid: Laid, buildings: Building[], bays: Rea
         const p = side === 0 ? at(along, -off) : side === 1 ? at(off, along) : side === 2 ? at(along, off) : at(-off, along);
         put(what, p, r, b.turn + (side % 2 ? Math.PI / 2 : 0), 1);
       }
-    } else if (b.kind === "market") {
+    } else if (b.kind === "market" && b.style !== "showroom") {
       for (const [part, side] of b.fronts) {
         const [px, py, pw, pd] = b.parts[part]!;
         const [wide, deep] = side % 2 ? [pd, pw] : [pw, pd];

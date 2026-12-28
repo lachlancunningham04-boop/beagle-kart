@@ -70,7 +70,7 @@ export function survey(facts: Facts, id: string): Survey {
 }
 
 /** Things that make one lap more fun to look at than another, a little way off either side. */
-function landmarks({ ways, dots, areas }: Facts, lakes: Facts["areas"]): Landmark[] {
+function landmarks({ ways, dots, areas, famous = [] }: Facts, lakes: Facts["areas"]): Landmark[] {
   const all = [...ways, ...dots.map(({ tags, at }) => ({ tags, line: [at] }))];
   const mark = (what: string, worth: number, reach: number, is: (tags: Way["tags"]) => boolean, shapes: Facts["areas"] = []): Landmark => {
     const mask = new Mask(WHOLE, 5);
@@ -83,6 +83,8 @@ function landmarks({ ways, dots, areas }: Facts, lakes: Facts["areas"]): Landmar
   };
   const zoned = (words: RegExp, most = 0) => areas.filter((a) => words.test(a.kind) && Math.abs(area(a.rings[0]!)) > most);
   return [
+    // Known by its own name. Being written about in a few languages makes it worth going out of the way for.
+    ...famous.slice(0, 5).map(({ name, at, known }): Landmark => ({ what: name, worth: known > 3 ? 4 : 2, near: (x, y) => Math.hypot(x - at[0], y - at[1]) < 90 })),
     mark("railway", 8, 65, (t) => /^(rail|light_rail|narrow_gauge|preserved)$/.test(t.railway ?? "") && !t.tunnel),
     mark("station", 4, 70, (t) => /^(station|halt|platform)$/.test(t.railway ?? "")),
     mark("silos", 3, 100, (t) => /^(silo|storage_tank|water_tower|lighthouse)$/.test(t.man_made ?? "")),

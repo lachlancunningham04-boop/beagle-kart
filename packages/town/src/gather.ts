@@ -4,13 +4,14 @@
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { PMTiles } from "pmtiles";
-import { Flat, area, lonLatOf, tileAt } from "./geo";
-import type { Area, Dot, Facts, Outline, Point, Way } from "./types";
+import { Flat, area, inside, lonLatOf, tileAt } from "./geo";
+import type { Area, Dot, Facts, Famous, Outline, Point, Way } from "./types";
 
 const OVERPASS = "https://overpass-api.de/api/interpreter";
 const OVERTURE = "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com";
 const HILLS = "https://tiles.mapterhorn.com";
 const SEARCH = "https://nominatim.openstreetmap.org/search";
+const WIKIDATA = "https://query.wikidata.org/sparql";
 
 const REACH = 750; // metres of streets each way: enough for a lap anywhere near the middle
 const LOOK = 1800; // how far off the shops may be from where the search puts the town
@@ -94,23 +95,24 @@ const TAGS = [
   "highway", "junction", "tunnel", "bridge", "service", "access", "area", "surface", "crossing", "natural", "landuse", "leisure",
   "man_made", "waterway", "amenity", "shop", "tourism", "historic", "parking", "layer",
   "railway", "power", "office", "craft", "sport", "footway", "leaf_type", "intermittent", "width",
-  "religion", "denomination", "gauge",
+  "religion", "denomination", "gauge", "telecom",
 ];
 
 // The things a town runs on. Asked for by name, because the map also has every manhole cover.
 const TRACKS = 'railway~"^(rail|light_rail|tram|narrow_gauge|preserved|disused|platform|station|halt|level_crossing)$"';
-const PLANT = 'man_made~"^(silo|bunker_silo|storage_tank|water_tower|chimney|mast|tower|lighthouse|flagpole)$"';
+const PLANT = 'man_made~"^(silo|bunker_silo|storage_tank|water_tower|chimney|mast|tower|lighthouse|flagpole|pumping_station|water_works)$"';
 const STONES = 'historic~"^(memorial|monument|cannon)$"';
 
 async function streets(flat: Flat): Promise<{ ways: Way[]; dots: Dot[] }> {
   const near = `(around:${REACH},${flat.lat},${flat.lon})`;
   const ways = [
     "highway", 'natural~"^(coastline|beach|wood|scrub|tree_row)$"', "leisure", 'man_made~"^(pier|breakwater)$"', 'amenity~"^(parking|place_of_worship|school|fuel)$"',
-    TRACKS, PLANT, STONES, 'waterway~"^(river|stream|drain|ditch|canal)$"', 'power~"^(line|minor_line|substation)$"', "shop", "office", "craft",
+    TRACKS, PLANT, STONES, 'waterway~"^(river|stream|drain|ditch|canal)$"', 'power~"^(line|minor_line|substation)$"', "shop", "office", "craft", "telecom=exchange",
+    'amenity~"^(cinema|theatre)$"', "tourism=hotel",
   ];
   const nodes = [
     "natural=tree", "shop", "amenity", "tourism", 'highway~"^(crossing|bus_stop|traffic_signals|street_lamp)$"',
-    TRACKS, PLANT, STONES, "office", "craft", 'leisure~"^(picnic_table|playground|bandstand)$"',
+    TRACKS, PLANT, STONES, "office", "craft", "telecom=exchange", 'leisure~"^(picnic_table|playground|bandstand)$"',
   ];
   const found = await overpass(`(${ways.map((t) => `way${near}[${t}];`).join("")}${nodes.map((t) => `node${near}[${t}];`).join("")});out geom;`);
   // Only the tags the rules use come through. Shop names stay behind: nobody asked them.
@@ -164,21 +166,50 @@ function around(flat: Flat, zoom: number, reach: number): Point[] {
 
 async function buildings(base: string, flat: Flat): Promise<Outline[]> {
   const out = new Map<string, Outline>();
+  const pieces = new Map<string, Outline & { of: string }>();
   await tiles(`${base}/buildings.pmtiles`, 14, flat, REACH, (layer, props, rings, type) => {
-    if (layer !== "building" || type !== 3 || props.is_underground) return;
+    if (type !== 3 || props.is_underground) return;
     const shape = rings[0]!.slice(0, -1);
     const id = String(props.id);
     // One that sits across two tiles turns up in both, cut off at the edge: keep the bigger.
-    const had = out.get(id);
+    const had = (layer === "building" ? out : pieces).get(id);
     if (shape.length < 3 || (had && Math.abs(area(had.shape)) >= Math.abs(area(shape)))) return;
-    out.set(id, {
-      shape,
-      kind: String(props.class ?? props.subtype ?? ""),
-      height: Number(props.height ?? 0),
-      floors: Number(props.num_floors ?? 0),
-    });
+    const outline = { shape, kind: String(props.class ?? props.subtype ?? ""), height: Number(props.height ?? 0), floors: Number(props.num_floors ?? 0) };
+    if (layer === "building") out.set(id, outline);
+    else if (layer === "building_part") pieces.set(id, { ...outline, of: String(props.building_id) });
   });
+  for (const { of, shape, height, floors } of pieces.values()) {
+    const whole = out.get(of);
+    if (whole) (whole.pieces ??= []).push({ shape, height, floors });
+  }
   return [...out.values()].filter(({ shape }) => shape.some(([x, y]) => Math.hypot(x, y) < REACH));
+}
+
+/** Something you could stand and look at. The rest are suburbs, councils, tournaments and treaties signed there. */
+const SIGHT = /\b(tower|building|skyscraper|high-rise|museum|gallery|library|cathedral|church|synagogue|mosque|temple|theatre|cinema|bridge|hotel|courthouse|prison|monument|memorial|statue|sculpture|fountain|park|garden|square|pier|wharf|jetty|dock|lighthouse|hospital|hall|market|shopping|arcade|stadium|swimming|house|mansion|castle|fort|post office|fire station|railway station|observation|attraction|theme park|landmark|heritage|zoo|aquarium|brewery|mill|cemetery|lookout|waterfall|hill|mountain)/i;
+
+/** Places nearby that anybody has written about. A town does without if they can't be asked. */
+async function famous(flat: Flat): Promise<Famous[]> {
+  const query = `SELECT ?i ?name ?lat ?lon ?h ?f ?n (GROUP_CONCAT(DISTINCT ?tl; separator="|") AS ?t) WHERE {
+    SERVICE wikibase:around { ?i wdt:P625 ?c. bd:serviceParam wikibase:center "Point(${flat.lon} ${flat.lat})"^^geo:wktLiteral; wikibase:radius "${REACH / 1000}". }
+    ?i wikibase:sitelinks ?n; wdt:P31 ?ty; rdfs:label ?name. ?ty rdfs:label ?tl. FILTER(LANG(?tl) = "en" && LANG(?name) = "en")
+    ?i p:P625/psv:P625 [wikibase:geoLatitude ?lat; wikibase:geoLongitude ?lon].
+    OPTIONAL { ?i wdt:P2048 ?h } OPTIONAL { ?i wdt:P1101 ?f } MINUS { ?i wdt:P576 ?gone }
+  } GROUP BY ?i ?name ?lat ?lon ?h ?f ?n ORDER BY DESC(?n) LIMIT 90`;
+  try {
+    const answer = await get(`${WIKIDATA}?${new URLSearchParams({ query, format: "json" })}`, { signal: AbortSignal.timeout(7000) });
+    const { results } = (await answer.json()) as { results: { bindings: Array<Record<string, { value: string } | undefined>> } };
+    const out = new Map<string, Famous>();
+    for (const row of results.bindings) {
+      const [of, name, kinds] = [row.i!.value, row.name!.value, row.t?.value ?? ""];
+      const number = (key: string) => Number(row[key]?.value) || 0;
+      if (out.has(of) || !SIGHT.test(kinds) || (/hotel/i.test(kinds) && !number("n"))) continue;
+      out.set(of, { name: name.replace(/ \(.*\)$|, [^,]*$/, ""), at: flat.xy(number("lon"), number("lat")), height: number("h"), floors: number("f"), known: number("n") });
+    }
+    return [...out.values()].filter(({ at }) => Math.hypot(...at) < REACH);
+  } catch {
+    return [];
+  }
 }
 
 async function land(base: string, flat: Flat): Promise<Area[]> {
@@ -243,7 +274,12 @@ export async function gather(place: Pick<Found, "name" | "where">, decode: Decod
   const [where, base] = await Promise.all([mainStreet(place.where), release()]);
   const flat = new Flat(...where);
   tell("Fetching streets, buildings and hills");
-  const [{ ways, dots }, outlines, areas, high] = await Promise.all([streets(flat), buildings(base, flat), land(base, flat), hills(flat, decode)]);
+  const [{ ways, dots }, outlines, areas, high, known] = await Promise.all([streets(flat), buildings(base, flat), land(base, flat), hills(flat, decode), famous(flat)]);
+  // They often know how tall something is when the map doesn't.
+  for (const { at, height, floors } of known) {
+    const here = height || floors ? outlines.find((o) => !o.height && !o.floors && !o.pieces && inside(...at, o.shape)) : null;
+    if (here) [here.height, here.floors] = [height, floors];
+  }
   return {
     name: place.name,
     where,
@@ -251,7 +287,8 @@ export async function gather(place: Pick<Found, "name" | "where">, decode: Decod
     dots,
     areas,
     outlines,
+    famous: known,
     ...high,
-    credits: ["© OpenStreetMap contributors", "Overture Maps Foundation", "Terrain: Mapterhorn", "Climate: NASA POWER"],
+    credits: ["© OpenStreetMap contributors", "Overture Maps Foundation", "Terrain: Mapterhorn", ...(known.length ? ["Places: Wikidata"] : []), "Climate: NASA POWER"],
   };
 }

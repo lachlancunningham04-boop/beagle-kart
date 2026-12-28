@@ -91,11 +91,11 @@ export class Heap {
     this.six([...ring(0, 1), ...ring(h, taper)], sides, paint, skin);
   }
 
-  /** A sheet stuck on a wall, facing out. */
-  panel(wall: Wall, t: number, z: number, off: number, w: number, h: number, paint: string, skin: Skin, times = 1): void {
+  /** A sheet stuck on a wall, facing out. The skin goes `times` across and `rows` up, starting `from` tiles in. */
+  panel(wall: Wall, t: number, z: number, off: number, w: number, h: number, paint: string, skin: Skin, times = 1, rows = 1, from = 0): void {
     const [a, b] = [wall.spot(t - w / 2, z, off), wall.spot(t + w / 2, z, off)];
     const at = ([x, y, up]: V, dz: number): V => [x, y, up + dz];
-    this.face([at(a, -h / 2), at(b, -h / 2), at(b, h / 2), at(a, h / 2)], paint, skin, [[0, 0], [times, 0], [times, 1], [0, 1]]);
+    this.face([at(a, -h / 2), at(b, -h / 2), at(b, h / 2), at(a, h / 2)], paint, skin, [[from, 0], [from + times, 0], [from + times, rows], [from, rows]]);
   }
 
   /** A shelf sticking out of a wall. `drop` is how much lower its outside edge is. */

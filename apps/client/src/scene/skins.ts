@@ -316,6 +316,75 @@ const SKINS = {
       g.fillRect(0, SIZE - 6, SIZE, 6);
     },
   },
+  // From here down are towers: one tile is one window wide and one storey high, and at night each
+  // tile is somebody's own light. Keep them last, see `wear`.
+  balcony: {
+    // Sliding doors right across, in the shade of the balcony above.
+    metres: 3,
+    draw(g) {
+      fill(g, "#ffffff");
+      const fade = g.createLinearGradient(0, 8, 0, 64);
+      fade.addColorStop(0, "#2f6ea8");
+      fade.addColorStop(0.35, "#5fb0e2");
+      fade.addColorStop(1, "#b5e6fb");
+      g.fillStyle = fade;
+      g.fillRect(5, 9, 54, 55);
+      g.fillStyle = "#ffffff";
+      g.fillRect(30, 9, 4, 55);
+      g.fillStyle = "rgba(255,255,255,.4)";
+      g.beginPath();
+      g.moveTo(8, 50);
+      g.lineTo(22, 14);
+      g.lineTo(28, 14);
+      g.lineTo(12, 58);
+      g.fill();
+    },
+  },
+  precast: {
+    // A concrete panel the size of a room, with its window cast in and a joint all round.
+    metres: 3,
+    draw(g, random) {
+      fill(g, "#fbf8f4");
+      dabs(g, random, 26, ["#ffffff", "#f2eeea"], 7, 5);
+      g.fillStyle = "#b9b4b8";
+      g.fillRect(0, 0, SIZE, 2);
+      g.fillRect(0, 0, 2, SIZE);
+      g.fillStyle = "#ffffff";
+      g.fillRect(11, 14, 42, 34);
+      const fade = g.createLinearGradient(0, 16, 0, 46);
+      fade.addColorStop(0, "#3f86cc");
+      fade.addColorStop(1, "#9fdcf8");
+      g.fillStyle = fade;
+      g.fillRect(14, 17, 23, 28);
+      g.fillRect(40, 17, 10, 28);
+      g.fillStyle = "#cfc9cb";
+      g.fillRect(9, 48, 46, 4);
+    },
+  },
+  curtain: {
+    // Glass from floor to ceiling, and a darker strip where the floor is.
+    metres: 3,
+    draw(g) {
+      const fade = g.createLinearGradient(0, 0, 0, SIZE);
+      fade.addColorStop(0, "#6db9e6");
+      fade.addColorStop(1, "#d3f0fd");
+      g.fillStyle = fade;
+      g.fillRect(0, 0, SIZE, SIZE);
+      g.fillStyle = "rgba(255,255,255,.5)";
+      g.beginPath();
+      g.moveTo(4, 46);
+      g.lineTo(30, 0);
+      g.lineTo(44, 0);
+      g.lineTo(8, 60);
+      g.fill();
+      g.fillStyle = "#7f97b4";
+      g.fillRect(0, 52, SIZE, 12);
+      g.fillStyle = "#f4f8fc";
+      g.fillRect(0, 50, SIZE, 3);
+      g.fillRect(0, 0, 3, SIZE);
+      g.fillRect(32, 0, 2, SIZE);
+    },
+  },
 } satisfies Record<string, { metres: number; draw: Draw }>;
 
 export type Skin = keyof typeof SKINS;
@@ -366,7 +435,9 @@ function wear(shader: Shader): void {
       "#include <emissivemap_fragment>",
       // A window somebody is in, see windows.ts. Only the glass glows: it is the blue part.
       `#include <emissivemap_fragment>
-       float home = step(0.1, vSkin.z - floor(vSkin.z + 0.5)) * smoothstep(0.04, 0.3, worn.b - worn.r);
+       vec2 room = floor(vSkin.xy);
+       float up = step(${(skinLayer("balcony") - 0.5).toFixed(1)}, vSkin.z) * step(0.66, fract(sin(dot(room, vec2(127.1, 311.7))) * 43758.5453));
+       float home = max(up, step(0.1, vSkin.z - floor(vSkin.z + 0.5))) * smoothstep(0.04, 0.3, worn.b - worn.r);
        totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * lamps;`,
     );
 }

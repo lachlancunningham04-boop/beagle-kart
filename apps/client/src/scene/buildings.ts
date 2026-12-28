@@ -1,18 +1,18 @@
 // Puts up any building from a town file: a few boxes with a roof, then windows, awnings, signs
 // and balconies on the walls that show. Ported from tools/map-builder, so a town made in the
 // browser is built the same way as Nelson Bay was in Blender. A town that knows its region has
-// its own ways of building, which are in local.ts.
+// its own ways of building, which are in local.ts, and anything big or useful is in tall.ts.
 
 import type * as THREE from "three";
 import type { Building } from "@beagle/town";
 import { PAINT } from "./kit";
-import { Local } from "./local";
 import type { Skin } from "./skins";
+import { Tall } from "./tall";
 import { floor, max, min, round, spread, type Hung, type Pot } from "./yard";
 
 export type { Hung, Pot };
 
-class Builder extends Local {
+class Builder extends Tall {
   build(): THREE.BufferGeometry | null {
     this[this.b.style ?? this.b.kind]();
     return this.heap.geometry();

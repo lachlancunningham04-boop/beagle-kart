@@ -9,7 +9,7 @@ import { BOATS, CARS, TOYS, instanced, type Scenery } from "./bay";
 import { putUp } from "./buildings";
 import { picture } from "./canvas";
 import { apartFrom, garden } from "./garden";
-import { BUILDINGS, SMALL_THINGS, inView } from "./distant";
+import { BUILDINGS, SMALL_THINGS, TOWERS, inView } from "./distant";
 import { ground, gridLines } from "./ground";
 import { lamps } from "./lamps";
 import { bridges, furniture, power, railways } from "./lines";
@@ -26,6 +26,7 @@ import { banner, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Ba
 import * as town from "./town";
 import { LAMP_HIGH } from "./works";
 
+const SKYLINE = 6; // storeys from which a building can be seen over the others
 const WATERLINE = 21.5; // the sea shader draws its foam at this distance
 
 /** Lets the page breathe between two long jobs, so its loading screen keeps moving. */
@@ -47,11 +48,12 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   await breathe();
 
   const big = new Batch(11);
+  const high = new Batch(17);
   const small = new Batch(13);
   const names: Sign[] = [];
   for (const [i, building] of file.buildings.entries()) {
     const { geo: shape, signs: hung, pots } = putUp(building, height);
-    if (shape) big.give(shape);
+    if (shape) (building.levels > SKYLINE ? high : big).give(shape);
     for (const { row, x, y, up, facing, width } of hung) {
       names.push({ row, frame: new THREE.Matrix4().makeRotationY(facing + Math.PI / 2).setPosition(x, up, -y), size: [width, Math.max(1, width / 6)], up: 0, out: 0.2 });
     }
@@ -82,7 +84,8 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   await breathe();
   const blocks = big.blocks(75);
   const clutter = small.blocks(50);
-  root.add(blocks, clutter);
+  const skyline = high.blocks(150);
+  root.add(blocks, clutter, skyline);
   if (names.length) root.add(signs(names, file.names));
   await breathe();
 
@@ -134,6 +137,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const blockwise = inView([
     ...(clutter.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: SMALL_THINGS })),
     ...(blocks.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
+    ...(skyline.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: TOWERS })),
   ]);
   let drawn = false; // everything shows in the first frame, which is when shadows are drawn
   return {

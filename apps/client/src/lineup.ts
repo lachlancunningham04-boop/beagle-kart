@@ -20,6 +20,17 @@ const SIZES: Partial<Record<Style, [kind: Kind, w: number, d: number, levels: nu
   brick: ["house", 15, 10, 1, "Brick and tile"],
   bungalow: ["house", 11, 12, 1, "California bungalow"],
   walkup: ["flats", 18, 11, 3, "Walk-up flats"],
+  balcony: ["flats", 26, 17, 24, "Balcony tower"],
+  slab: ["flats", 38, 14, 20, "Commission slab"],
+  glass: ["office", 26, 26, 30, "Glass tower"],
+  hotel: ["flats", 28, 15, 14, "Hotel"],
+  shoptop: ["shop", 24, 14, 4, "Shops with homes over them"],
+  cinema: ["shop", 20, 24, 2, "Picture theatre"],
+  mall: ["market", 90, 50, 2, "Shopping centre"],
+  showroom: ["market", 34, 30, 1, "Big box store"],
+  carpark: ["hall", 40, 30, 4, "Car park"],
+  exchange: ["hall", 17, 13, 2, "Telephone exchange"],
+  substation: ["hall", 7, 6, 1, "Substation"],
   verandah: ["shop", 16, 12, 1, "Country main street"],
   parapet: ["shop", 16, 12, 2, "Suburban strip"],
   deco: ["shop", 16, 12, 2, "Innisfail deco"],
@@ -56,6 +67,7 @@ slab(900, 3, 0.03, 8, "#e9e2da");
 slab(900, 8, 0.02, 13.5, "#6a738c");
 
 let x = 0;
+let tall = 0;
 const spots: Array<[x: number, name: string]> = [];
 const row = new THREE.Group();
 const material = painted();
@@ -77,7 +89,7 @@ for (const [i, piece] of show.entries()) {
   const b: Building = {
     kind, style, turn: 0, parts: [[x + w / 2, d / 2, w, d]], levels, floor: 0.2 + (coat.lift ?? 0), low: 0,
     roof: of(coat.roofs, "#dfe3ec"), wall: of(coat.walls, "#ffe1d0"), trim: ["#3f8f8a", "#d9483b", "#2f6fb0", "#f0a030"][seed % 4]!, seed, near: true,
-    fronts: [[0, 0, 6, []]],
+    fronts: [[0, 0, 6, /^(shop|market)$/.test(kind) || style === "hotel" ? Array(style === "mall" ? 1 : Math.max(1, Math.round(w / 8))).fill(0) : []]],
   };
   const { geo } = putUp(b, () => 0);
   const mesh = new THREE.Mesh(geo!, material);
@@ -85,6 +97,7 @@ for (const [i, piece] of show.entries()) {
   row.add(mesh);
   spots.push([x + w / 2, name]);
   x += w + 6;
+  tall = Math.max(tall, geo!.boundingBox?.max.y ?? (geo!.computeBoundingBox(), geo!.boundingBox!.max.y));
 }
 const wide = x - 6;
 row.position.x = -wide / 2;
@@ -96,8 +109,10 @@ renderer.shadowMap.enabled = true;
 document.body.append(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, 1, 2000);
 const far = Math.max(wide / 2 + 3, 13) / Math.tan((14 * Math.PI) / 180) / camera.aspect + 8;
-camera.position.set(-far * 0.22, far * 0.2 + 1.5, far);
-camera.lookAt(0, 3.4, 0);
+const back = Math.max(far, tall * 2.6);
+if (tall > 40) Object.assign(sun.shadow.camera, { left: -130, right: 130, top: 130, bottom: -90, far: 700 });
+camera.position.set(-back * 0.22, back * 0.2 + 1.5, back);
+camera.lookAt(0, Math.max(3.4, tall * 0.42), 0);
 camera.updateMatrixWorld();
 for (const [at, name] of spots) {
   const label = document.createElement("b");

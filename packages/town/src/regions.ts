@@ -13,6 +13,7 @@ type Mix = Array<[style: Style, often: number]>;
 export interface Kit {
   houses: Mix; // an empty one means the plain house
   flats: Mix;
+  towers: Mix; // flats too tall to walk up
   shops: Mix;
   churches: Mix;
   gauge: number; // metres between the rails
@@ -54,7 +55,7 @@ const MURRAY = line(
 );
 
 const PLAIN: Kit = {
-  houses: [], flats: [], shops: [], churches: [], gauge: 1.435, carriages: true, train: "#2f7fd6", tram: "#d9483b", cane: false, kerb: null, beach: [], flags: [], grows: {},
+  houses: [], flats: [], towers: [["balcony", 3], ["glass", 2]], shops: [], churches: [], gauge: 1.435, carriages: true, train: "#2f7fd6", tram: "#d9483b", cane: false, kerb: null, beach: [], flags: [], grows: {},
 };
 
 const QUEENSLAND: Layer = {
@@ -84,7 +85,7 @@ const QUEENSLAND: Layer = {
       covers: (lat, lon) => lat < -26 && lon > 152.2,
       kit: { beach: ["guardtower"] },
       within: [
-        { id: "gold-coast", covers: round(-28.03, 153.42, 24), kit: { houses: [["fibro", 2], ["brick", 4], ["queenslander", 1]], shops: [["parapet", 1]] } },
+        { id: "gold-coast", covers: round(-28.03, 153.42, 24), kit: { houses: [["fibro", 2], ["brick", 4], ["queenslander", 1]], towers: [["balcony", 6], ["glass", 1]], shops: [["parapet", 1]] } },
         { id: "brisbane", covers: round(-27.47, 153.02, 22), kit: { houses: [["queenslander", 8], ["brick", 2]] } },
       ],
     },
@@ -113,7 +114,7 @@ const NEW_SOUTH_WALES: Layer = {
       covers: round(-33.87, 151.15, 40),
       kit: { houses: [["brick", 3], ["bungalow", 4], ["fibro", 1]], shops: [["parapet", 1]], kerb: "#e6cfa4" }, // sandstone
       within: [
-        { id: "inner-sydney", covers: round(-33.885, 151.21, 5.5), kit: { houses: [["terrace", 6], ["bungalow", 1]] } },
+        { id: "inner-sydney", covers: round(-33.885, 151.21, 5.5), kit: { houses: [["terrace", 6], ["bungalow", 1]], towers: [["balcony", 2], ["glass", 2], ["slab", 1]] } },
       ],
     },
   ],
@@ -142,7 +143,7 @@ const VICTORIA: Layer = {
       covers: round(-37.83, 145.0, 28),
       kit: { houses: [["creambrick", 4], ["bungalow", 4], ["cottage", 1]], shops: [["parapet", 1]], tram: "#2f8a57" },
       within: [
-        { id: "inner-melbourne", covers: round(-37.81, 144.97, 6), kit: { houses: [["terrace", 6], ["cottage", 2]] } },
+        { id: "inner-melbourne", covers: round(-37.81, 144.97, 6), kit: { houses: [["terrace", 6], ["cottage", 2]], towers: [["slab", 2], ["balcony", 2], ["glass", 3]] } },
       ],
     },
   ],
@@ -241,6 +242,17 @@ export const COATS: Partial<Record<Style, { walls?: string[]; roofs?: string[]; 
   brick: { walls: ["#d9805e", "#c96f52", "#e59a78", "#f0c79c"], roofs: ["#c9563f", "#7b6a70", "#d9704a"] },
   bungalow: { walls: ["#c96f52", "#b9654c", "#d9805e"], roofs: ["#d9634a", "#b8584a", "#7b87a3"], levels: 1 },
   walkup: { walls: ["#c96f52", "#b9654c", "#f5dca8", "#d98a68"], roofs: ["#c9563f", "#8a5a50"] },
+  balcony: { walls: ["#ffffff", "#fff3dc", "#ffe6da", "#e3f1f5", "#f6e4c4"], roofs: ["#c9d3dc", "#e6ebee"] },
+  slab: { walls: ["#efe4d2", "#e2dccf", "#dfe3e6", "#ecd9c0"], roofs: ["#a9aeb9"] },
+  glass: { walls: ["#bfe3f5", "#a9d8ea", "#c4ecdd", "#d8d6f2", "#f3ddb4"], roofs: ["#8d97a3", "#a9b4c2"] },
+  hotel: { walls: ["#ffffff", "#fff0cf", "#ffe0d6", "#dcebf2"], roofs: ["#c9d3dc"] },
+  shoptop: { walls: ["#fff3dc", "#f3d9bd", "#d98a68", "#e4ebee", "#cfdcd2"], roofs: ["#a9b4c2", "#c9d3dc"] },
+  cinema: { walls: ["#fff0d0", "#ffd3cc", "#cfe4fa"], roofs: ["#8d97a3"] },
+  mall: { walls: ["#fff6e6", "#f2ede4", "#ffe9d6"], roofs: ["#dfe5ec"] },
+  showroom: { walls: ["#f4f6fa", "#fff6e6", "#dfe5ec"], roofs: ["#dfe5ec", "#c9d3dc"] },
+  carpark: { walls: ["#e9e4da", "#d9dce0"], roofs: ["#9aa0ac"] },
+  exchange: { walls: ["#c96f52", "#d9805e", "#ffe9b4"], roofs: ["#c9563f", "#a9b4c2"] },
+  substation: { walls: ["#d98a68", "#ffe9b4", "#cbd6dc"], roofs: ["#a9b4c2"] },
   deco: { walls: ["#fff0d0", "#ffd3cc", "#c9efe0", "#fff6b8", "#cfe4fa"] },
   chapel: { walls: ["#c96f52", "#b9654c", "#d98a68"], roofs: ["#c9563f", "#7b6a70"] },
   timber: { walls: ["#ffffff", "#fff6e0", "#dcebe8"], roofs: ["#e6ebee", "#b8493c"], lift: 1 },
