@@ -66,8 +66,8 @@ test("eight dogs race three laps and are placed in the order they finish", () =>
   expect(race.phase).toBe("finished");
   const times = placings(road, race).map((k) => (k.finishTick - race.greenTick) / STEP_HZ);
   expect(times).toEqual([...times].sort((p, q) => p - q));
-  expect(times[0]).toBeGreaterThan(150);
-  expect(times[0]).toBeLessThan(240);
+  expect(times[0]).toBeGreaterThan(110);
+  expect(times[0]).toBeLessThan(180);
   expect(times[7]! - times[0]!).toBeLessThan(25);
   for (const count of boosts.values()) expect(count).toBeGreaterThan(course.laps); // scents come back each lap
 });
@@ -114,10 +114,10 @@ test("a rival we can only guess at keeps their place over the line", () => {
   const race = lineUp(road, ["a"]);
   race.tick = race.greenTick;
   const p = road.at(line - 4);
-  Object.assign(race.karts[0]!, { x: p.x, y: p.y, heading: p.heading, s: line - 4, speed: 20, lap: 1, nextGate: 0 });
+  Object.assign(race.karts[0]!, { x: p.x, y: p.y, heading: p.heading, s: line - 4, speed: FEEL.topSpeed, lap: 1, nextGate: 0 });
   const from = progress(road, race.karts[0]!);
   for (let i = 0; i < 30; i++) stepRace(road, race, () => null);
-  expect(progress(road, race.karts[0]!) - from).toBeCloseTo(10, 0);
+  expect(progress(road, race.karts[0]!) - from).toBeCloseTo(FEEL.topSpeed / 2, 0);
 });
 
 test("after the flag the dog takes a lap of honour, out of everyone's way", () => {

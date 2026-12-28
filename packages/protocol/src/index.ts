@@ -9,7 +9,7 @@
 // "s" is distance along the centreline from its first point. "Lateral" is distance off
 // the centreline, positive to the driver's left.
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** What a phone sends, 60 times a second. Karts accelerate by themselves. */
 export interface InputPacket {

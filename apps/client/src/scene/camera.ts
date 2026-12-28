@@ -50,7 +50,8 @@ export class ChaseCamera {
     this.camera.clearViewOffset();
     this.camera.position.copy(eye);
     this.camera.lookAt(aim);
-    this.lens(this.calm ? 0 : this.stretch * 7);
+    // The faster it goes, the wider it looks, which is most of what makes fast feel fast.
+    this.lens(this.calm ? 0 : this.stretch * 7 + Math.min(1, kart.speed / 27) * 5 - 1);
   }
 
   /** The title view, with a mate in frame once one turns up: a slow look around the front of the van, in the part the menu leaves clear. */

@@ -45,8 +45,8 @@ test("steering right makes heading smaller, braking stops the kart", () => {
 
 test("a held drift charges and pays out a boost when let go", () => {
   const race = started();
-  for (let i = 0; i < 2 * STEP_HZ; i++) race.step({});
-  for (let i = 0; i < 0.9 * STEP_HZ; i++) race.step({ a: go({ steer: 0.3, drift: true }) });
+  for (let i = 0; i < STEP_HZ; i++) race.step({});
+  for (let i = 0; i < 0.7 * STEP_HZ; i++) race.step({ a: go({ steer: 0.3, drift: true }) });
   expect(race.state.karts[0]!.driftDir).toBe(1);
   expect(race.state.karts[0]!.driftCharge).toBeGreaterThan(0.5);
   race.step({});

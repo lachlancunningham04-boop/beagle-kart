@@ -49,8 +49,8 @@ test("karts are held until green", () => {
 test("a tidy lap finishes and pulls up before the road ends", () => {
   const { kart, time } = race(centre);
   expect(kart.finishTick).toBeGreaterThan(0);
-  expect(time).toBeGreaterThan(9);
-  expect(time).toBeLessThan(15);
+  expect(time).toBeGreaterThan(7);
+  expect(time).toBeLessThan(12);
   expect(kart.speed).toBe(0);
   expect(kart.s).toBeLessThan(road.length);
 });

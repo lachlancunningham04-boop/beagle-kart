@@ -437,6 +437,10 @@ function wear(shader: Shader): void {
       `#include <emissivemap_fragment>
        vec2 room = floor(vSkin.xy);
        float lit = step(${(skinLayer("balcony") - 0.5).toFixed(1)}, vSkin.z) * step(0.72, fract(sin(dot(room, vec2(127.1, 311.7))) * 43758.5453));
+       // Behind a balcony it is one door with the curtain open, above the rail. All of it looks like the balcony is on fire.
+       vec2 pane = fract(vSkin.xy);
+       float door = step(0.44, pane.y) * step(0.52, pane.x) * step(pane.x, 0.9);
+       lit *= mix(1.0, door, 1.0 - step(0.5, abs(vSkin.z - ${skinLayer("balcony").toFixed(1)})));
        float home = max(lit, step(0.1, vSkin.z - floor(vSkin.z + 0.5))) * smoothstep(0.04, 0.3, worn.b - worn.r);
        totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * lamps;`,
     );

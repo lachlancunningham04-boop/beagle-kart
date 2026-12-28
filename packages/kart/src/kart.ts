@@ -5,22 +5,22 @@ import type { Road } from "./road";
 export const STEP_HZ = 60;
 export const DT = 1 / STEP_HZ;
 
-/** Handling numbers. A first pass, tuned to the plan's 20 m/s and 24 m/s on a boost. */
+/** Handling numbers. The plan's 20 m/s felt like walking the dog, so it is 27, and 33 on a boost. */
 export const FEEL = {
-  topSpeed: 20,
-  boostSpeed: 24,
-  accel: 11,
-  boostAccel: 22,
-  brake: 24,
-  coast: 9,
-  vergeSpeed: 12,
-  gripTurn: 0.82, // most yaw at speed, rad/s
+  topSpeed: 27,
+  boostSpeed: 33,
+  accel: 16,
+  boostAccel: 32,
+  brake: 34,
+  coast: 13,
+  vergeSpeed: 16,
+  gripTurn: 1.3, // most yaw at speed, rad/s
   tightest: 1 / 7, // most curvature at a crawl, 1/m
-  driftMinSpeed: 10,
-  driftTurn: [0.3, 0.95] as const, // yaw range while sliding: steering out .. steering in
+  driftMinSpeed: 13,
+  driftTurn: [0.42, 1.3] as const, // yaw range while sliding: steering out .. steering in
   driftSlip: 0.42,
   driftDrag: 0.93, // share of top speed kept while sliding
-  chargeTime: 0.95, // seconds of sliding to a full charge
+  chargeTime: 0.8, // seconds of sliding to a full charge
   driftBoost: [0.5, 1.3] as const, // seconds of boost: half charge .. full charge
   scentBoost: 2.5,
   hotScentBoost: 3.0,
@@ -94,11 +94,16 @@ export function followRoad(road: Road, kart: KartState, lateral: number): Contro
   return { steer, brake: kart.speed > cornering(road, kart), drift: false, item: false };
 }
 
-/** The speed a kart can carry into the road just ahead without sliding wide. */
+/** The speed a kart can carry now and still slow down in time for the road just ahead. */
 function cornering(road: Road, kart: KartState): number {
-  const from = kart.s + 2 + kart.speed * 0.3;
-  const bend = Math.abs(wrapAngle(road.at(from + 6).heading - road.at(from).heading)) / 6;
-  return Math.max(9, (FEEL.gripTurn * 1.02) / Math.max(0.001, bend));
+  let most = Infinity;
+  for (const away of [2, 7, 13]) {
+    const from = kart.s + away;
+    const bend = Math.abs(wrapAngle(road.at(from + 6).heading - road.at(from).heading)) / 6;
+    const there = Math.max(8, (FEEL.gripTurn * 0.98) / Math.max(0.001, bend));
+    most = Math.min(most, Math.sqrt(there * there + 1.5 * FEEL.brake * (away - 2)));
+  }
+  return most;
 }
 
 function drive(kart: SimKart, input: Controls, road: Road, done: boolean): void {
