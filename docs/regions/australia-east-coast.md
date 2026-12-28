@@ -60,6 +60,14 @@ exact number or colour before relying on it.
 - Shopping centres: [The Conversation](https://theconversation.com/dawn-of-the-dead-mall-will-we-follow-the-us-and-dump-the-shopping-centre-3507)
 - Exchanges and substations: [Brisbane](https://heritage.brisbane.qld.gov.au/heritage-places/2118), [NSW](https://apps.environment.nsw.gov.au/dpcheritageapp/ViewHeritageItemDetails.aspx?ID=5011967)
 
+### Bridges and tunnels
+
+- Queensland: steel trusses ([Dickabram](https://www.wikipedia.org/wiki/Dickabram_Bridge), [Burdekin](https://en.wikipedia.org/wiki/Burdekin_Bridge)); concrete arches ([Lockyer Creek](https://apps.des.qld.gov.au/heritage-register/detail/?id=600495), [Lamington](https://apps.des.qld.gov.au/heritage-register/detail/?id=600721)).
+- NSW: over 400 timber truss road bridges built 1856–1936 ([strategy](https://www.transport.nsw.gov.au/operations/roads-and-waterways/environment-and-heritage/heritage/timber-truss-bridges/timber-truss)); brick rail tunnels with stone mouldings ([Lapstone Hill](https://apps.environment.nsw.gov.au/dpcheritageapp/ViewHeritageItemDetails.aspx?ID=1170262)).
+- Victoria: bluestone arches on the Geelong–Ballarat line and timber trestles ([list](https://pocketoz.com.au/rail/bridges-vic.html)). Girders on bluestone walls for Melbourne's suburban lines is our guess.
+- Tasmania: sandstone arches ([Richmond](https://heritage.engineersaustralia.org.au/wiki/Place:Richmond_Bridge), [Ross](https://en.wikipedia.org/wiki/Ross_Bridge)).
+- Clearance: 5.4 m over main roads, 4.6 m over local ones ([Wikipedia](https://en.wikipedia.org/wiki/Clearance_(civil_engineering))). Ours are 6 m or more over the lap, to fit the camera.
+
 ## Built so far (2026-12-28)
 
 - **Region layers**: `packages/town/src/regions.ts`. Add a place there; the smallest one wins.
@@ -72,10 +80,13 @@ exact number or colour before relying on it.
 - **Shops and mixed use**: homes over shops, shopping centres, big stores with their own car parks, cinemas, showrooms.
 - **Utilities**: telephone exchanges, substations, pumping stations, multi-storey car parks.
 - **Famous places**: from Wikidata (CC0), used for real tower heights, lap marks and names on the map. In-game signs stay invented.
+- **Bridges and tunnels**: overhead railways, roads and footbridges with ramps and piers, bridges the lap drives over (or through, for a truss), tunnels with a hill on top, and tunnel mouths and culverts beside the road. Planned in `packages/town/src/spans.ts`, drawn in `apps/client/src/scene/spans.ts`, styles in `spans` in `regions.ts`. Seen in pictures: Brighton, Burleigh Heads, Mudgee, Woolgoolga, Battery Point, Katoomba.
 - **Checked on real towns** (pictures): Surfers Paradise, Melbourne, Chermside, Hobart.
 
 Known gaps:
 
+- No famous bridges yet (Harbour, Story, Tasman): they are far bigger than a lap and need modelling one by one.
+- Very short skybridges between buildings are left out, and no train ever stands on a bridge.
 - Wikidata is slow at times. After 9 seconds a town is built without its famous places.
 - Shopping centres have mostly blank walls and some roof parking. That is how they look to us; no source found for it.
 - Rye and Brighton get no bathing boxes: the map has no beach at Rye, and Brighton's lap is too far from the sand.

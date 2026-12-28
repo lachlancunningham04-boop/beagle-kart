@@ -355,7 +355,15 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
     const feet = parts.flatMap((p) => [[p[0], p[1]] as Point, ...cornersOf(p, turn)]).map((p) => site.ground(...p)).sort((a, b) => a - b);
     const level = feet[feet.length >> 1]!;
     const fronts: Building["fronts"] = [];
-    const face = (wall: (typeof walls)[number], gap: number, signs: number[]) => fronts.push([wall.part, wall.side, round(gap), signs]);
+    // How far out you can build before some bit of the wall's width is on the lap. Bends come closer at one end.
+    const spare = ({ wide, mx, my, ox, oy, lap }: (typeof walls)[number], gap: number) => {
+      if (lap.gap > gap + wide) return gap;
+      for (let out = 0; out < gap; out += 0.4) {
+        for (const t of [-0.5, -0.25, 0, 0.25, 0.5]) if (site.gap(mx + ox * out - oy * t * wide, my + oy * out + ox * t * wide).gap < 0) return Math.max(0, out - 0.4);
+      }
+      return gap;
+    };
+    const face = (wall: (typeof walls)[number], gap: number, signs: number[]) => fronts.push([wall.part, wall.side, round(spare(wall, gap)), signs]);
     let onRoad: number | null = null; // where it opens straight on to our footpath
     const cinema = size > 200 && sells.some((s) => /^(cinema|theatre)$/.test(s));
     const mall = kind === "market" && (size > 5000 || (size > 1500 && sells.includes("mall")));

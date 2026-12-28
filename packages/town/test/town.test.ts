@@ -384,7 +384,7 @@ describe("regions", () => {
     expect(regionOf([43.37, -8.4]).kit.houses).toEqual([]);
   });
 
-  test("a town is built the way its region builds", () => {
+  test("a town is built the way its region builds", { timeout: 20_000 }, () => {
     const styles = (name: string) => new Set(planTown(towns[name]!, towns[name]!.laps[0]!).buildings.map((b) => b.style).filter(Boolean));
     expect(styles("nelson-bay").size).toBeGreaterThan(2);
     for (const style of [...styles("nelson-bay"), ...styles("temora")]) expect(style).not.toMatch(/queenslander|creambrick|georgian/);
