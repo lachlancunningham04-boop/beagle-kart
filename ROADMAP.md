@@ -41,9 +41,9 @@ flowchart LR
 | **2.2 Party kit** | Four items, gap-based pickups; slipstream; howl messages | Item effects and HUD; howls; ears flatten on the tail | Items and howls work in an eight-kart race |
 | **2.3 Nobody waits** | Your dog drives (seat held 30 s); three-race stability test | The Yard, drivable while the town loads | Drop out and back in mid-race; lobby is playable |
 
-- [ ] 2.1 Full grid
-- [ ] 2.2 Party kit
-- [ ] 2.3 Nobody waits
+- [ ] 2.1 Full grid (the five bots are in and race for real; a race with eight people on it is still to do)
+- [ ] 2.2 Party kit (all built: snack bags, four items, slingshots, howls, plus rocket starts, dash pads and knockout; left to try with eight karts)
+- [ ] 2.3 Nobody waits (The Yard is in: you drive round it while the town loads; your dog driving for you is still to do)
 - [ ] **Gate 2:** eight people finish three races in a row with no restarts
 
 ## Stage 3: Road Trip Cup
@@ -56,7 +56,7 @@ flowchart LR
 
 - [x] 3.1 Any town (the map maker builds loops from any town, or sprints where there's only one road, all fair for a full grid, in eight environments, with placement rules for shops, paving and parking, real railways, rivers, parks and industry, real high rises and shopping centres, laps that go down the main streets first, twisty laps down lanes and paths at their real width, whole roundabouts you can take either way, speed humps, and a 3D model to watch while it builds)
 - [x] 3.2 Same road (the race server passes the town file round, and saves each one in a folder so links outlive the race; R2 can wait until there's more than one server)
-- [ ] 3.3 Cup night (the build queue is done)
+- [ ] 3.3 Cup night (the build queue and the cup are done: four towns, points, home advantage; photo finish is still to do)
 - [ ] **Gate 3:** four mates race four towns in a night without waiting on a build
 
 ## Stage 4: Home and Away
@@ -81,7 +81,7 @@ flowchart LR
 | **5.3 Weekly fun** | Town Derby backend; late mates as gulls | Derby trophy on the map; gull visuals | A Derby hour runs with gulls dropping chips |
 
 - [ ] 5.1 Strangers
-- [ ] 5.2 Thirty seconds (a first visit is down to about 1.2 MB and only what is in view gets drawn; the load test and featured towns are still to do)
+- [ ] 5.2 Thirty seconds (a first visit is down to about 1.2 MB and only what is in view gets drawn; five towns are always ready and Quick Race starts 15 s after the first person gets there; the load test is still to do)
 - [ ] 5.3 Weekly fun
 - [ ] **Gate 5:** a race starts within 30 seconds of a tap, on phone and laptop
 

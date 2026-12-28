@@ -95,6 +95,8 @@ export class Field {
       const loud = howlers.find((h) => h !== kart && Math.hypot(h.x - kart.x, h.y - kart.y) < HEARD);
       const towards = loud ? wrapAngle(Math.atan2(loud.y - kart.y, loud.x - kart.x) - kart.heading - kart.slip) : null;
       entry.model.update(kart, kart.id === myId ? steer : null, time, dt, towards);
+      const spot = entry.model.root.position;
+      if (Math.hypot(spot.x - eye.x, spot.z - eye.z) < 3.4) entry.model.root.visible = false; // or it's all we'd see
       if (!entry.tag) continue;
       entry.tag.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 3.5));
       // Grows a little with distance, so a name up the road can still be read.

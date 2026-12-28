@@ -1705,8 +1705,19 @@ body:has(#result:not([hidden])) .bag {
     top: 50%;
   }
 
+  #result {
+    gap: 8px;
+  }
+
+  #result li {
+    height: 32px;
+  }
+
   #result .go {
     font-size: 22px;
+    position: sticky; /* the table is longer than the screen */
+    bottom: -14px;
+    z-index: 1;
   }
 
   [data-lobby] {
@@ -1745,8 +1756,9 @@ body:has(#result:not([hidden])) .bag {
   }
 
   [data-home] .card p {
-    font-size: 15px;
+    font-size: 14px;
     white-space: nowrap;
+    letter-spacing: -0.03em;
   }
 
   [data-home] .view {
