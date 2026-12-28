@@ -141,7 +141,7 @@ export class Mates {
     return this.info !== null && this.info.host === this.link?.myId;
   }
 
-  /** Whole seconds until it starts by itself, or null if it waits for everyone. */
+  /** Whole seconds until it starts by itself, or null if nothing's counting down. */
   get countdown(): number | null {
     const start = this.info?.startTick ?? 0;
     return start > 0 ? Math.max(0, Math.ceil((start - this.now) / STEP_HZ)) : null;
@@ -194,6 +194,11 @@ export class Mates {
     const { link } = this;
     if (!on) link?.send("ready", false);
     else void this.loaded.then(() => link === this.link && link?.send("ready", true));
+  }
+
+  /** More time in the park. */
+  wait(): void {
+    this.link?.send("wait", true);
   }
 
   leave(): void {
@@ -430,6 +435,7 @@ export class Mates {
     }
 
     const wait = this.countdown;
+    for (const button of document.querySelectorAll<HTMLElement>("[data-wait]")) button.hidden = wait === null || this.racing || !info?.canWait;
     const starts = wait === null ? "" : wait > 0 ? `Starts in ${wait} s, or when everyone's ready.` : "Starting now.";
     this.word.textContent =
       word ??

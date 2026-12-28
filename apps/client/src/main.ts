@@ -338,7 +338,7 @@ function standings(): void {
         : `Race ${info.cup.round} of ${info.cup.towns.length}. ${then ? `Next stop ${then.name}${soon}.` : ""}`
       : info?.mode === "quick"
         ? over ? `Next race${soon}${then ? ` in ${then.name}` : ""}.` : ""
-        : info && then ? `Next up: ${upNext(info)}` : "",
+        : [info && then ? `Next up: ${upNext(info)}.` : "", soon && `Next race${soon}.`].filter(Boolean).join(" "),
   );
   const go = ready
     ? over ? `Waiting for ${mates.waitingFor ?? "the lights"}` : "Waiting for the finish"
@@ -636,6 +636,11 @@ function listen(): void {
     tap();
     mates.press();
   });
+  for (const button of document.querySelectorAll("[data-wait]"))
+    button.addEventListener("click", () => {
+      tap();
+      mates.wait();
+    });
   click("[data-fold]", () => {
     tap();
     play(true);

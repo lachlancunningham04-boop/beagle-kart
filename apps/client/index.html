@@ -140,6 +140,7 @@
         <a class="small maker" href="./maker.html" data-pick data-maker>Build your own town</a>
       </div>
       <form class="deck" data-lobby hidden>
+        <div class="starts"><p class="word" data-word role="status"></p><button type="button" class="small wait" data-pick data-wait aria-label="30 more seconds" hidden>+30</button></div>
         <section class="panel route" data-cup hidden>
           <header><h2>Road Trip Cup</h2><span data-round></span></header>
           <ol data-route></ol>
@@ -161,7 +162,6 @@
           <button type="button" data-pick data-knockout aria-pressed="false">Knockout</button>
           <div class="count">Bots <button type="button" data-pick data-fewer aria-label="Fewer bots">-</button><b data-bots>0</b><button type="button" data-pick data-more aria-label="More bots">+</button></div>
         </section>
-        <p class="word" data-word role="status"></p>
         <label class="other" data-other>Got a code?
           <input data-enter maxlength="4" placeholder="ABCD" aria-label="Race code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
           <button type="button" class="small" data-pick data-join>Join</button>
@@ -178,6 +178,7 @@
       </form>
       <div class="strip" data-strip hidden>
         <button type="button" class="panel" data-unfold aria-label="Show the race"><b data-code>----</b><span data-brief></span></button>
+        <button type="button" class="small wait" data-wait aria-label="30 more seconds" hidden>+30</button>
         <button type="button" class="go" data-ready-too>I'm ready</button>
       </div>
     </main>
@@ -187,7 +188,7 @@
       <b data-final></b>
       <p data-best></p>
       <ol data-table hidden></ol>
-      <p class="queue" data-queue></p>
+      <div class="starts"><p class="queue" data-queue></p><button type="button" class="small wait" data-wait aria-label="30 more seconds" hidden>+30</button></div>
       <button type="button" class="go" data-rematch>Go again</button>
       <div class="next" data-next hidden>
         <label>Next town <input data-where maxlength="60" placeholder="Bendigo" autocomplete="off" autocapitalize="words" enterkeyhint="go" /></label>

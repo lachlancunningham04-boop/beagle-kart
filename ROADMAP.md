@@ -81,7 +81,7 @@ flowchart LR
 | **5.3 Weekly fun** | Town Derby backend; late mates as gulls | Derby trophy on the map; gull visuals | A Derby hour runs with gulls dropping chips |
 
 - [ ] 5.1 Strangers
-- [ ] 5.2 Thirty seconds (a first visit is down to about 1.2 MB and only what is in view gets drawn; five towns are always ready and Quick Race starts 15 s after the first person gets there; the load test is still to do)
+- [ ] 5.2 Thirty seconds (a first visit is down to about 1.2 MB and only what is in view gets drawn; five towns are always ready and Quick Race starts 30 s after the first person gets there, or longer if someone asks; the load test is still to do)
 - [ ] 5.3 Weekly fun
 - [ ] **Gate 5:** a race starts within 30 seconds of a tap, on phone and laptop
 

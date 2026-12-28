@@ -659,6 +659,34 @@ input::placeholder {
   padding: 0 14px;
 }
 
+.starts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.starts:not(:has(p:not(:empty))) {
+  display: none;
+}
+
+.wait {
+  flex: none;
+  min-width: 58px;
+}
+
+#result .starts {
+  padding: 0 14px;
+}
+
+#result .starts .queue {
+  padding: 0;
+}
+
+.strip .wait {
+  height: 54px;
+}
+
 .word:empty {
   display: none;
 }
@@ -1422,9 +1450,9 @@ input::placeholder {
   align-self: start;
   justify-self: center;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 10px;
-  width: min(560px, calc(100vw - 28px - var(--left) - var(--right)));
+  width: min(620px, calc(100vw - 28px - var(--left) - var(--right)));
   margin-top: 10px;
   pointer-events: auto;
 }
