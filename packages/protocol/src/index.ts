@@ -1,7 +1,7 @@
 // The contract between the race (Track A) and the world (Track B).
 // v2 adds what a live room needs: joining, who is here, and scent progress, so a phone can
 // predict its own boosts. v3 lets a room race through a town somebody built. v5 has roundabouts
-// you can take either way round.
+// you can take either way round. v6 lets a room line up towns and move on to the next one.
 // Every change bumps PROTOCOL_VERSION.
 //
 // Units everywhere: metres, seconds, radians.
@@ -10,7 +10,7 @@
 // "s" is distance along the centreline from its first point. "Lateral" is distance off
 // the centreline, positive to the driver's left.
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** What a phone sends, 60 times a second. Karts accelerate by themselves. */
 export interface InputPacket {
@@ -104,6 +104,14 @@ export interface Player {
 export interface RoomInfo {
   code: string;
   players: Player[];
+  road: RaceNotice; // a phone on any other road has to load this one
+  next: NextTown[]; // the towns to race after it, soonest first
+}
+
+/** A town waiting its turn, and the name of whoever put it in. */
+export interface NextTown {
+  name: string;
+  by: string;
 }
 
 /** Room messages by name. State goes out 20 times a second, inputs come in 60. */
@@ -115,6 +123,7 @@ export interface FromPhone {
   input: InputPacket;
   ready: boolean;
   name: string;
+  next: string; // the key of a town to race later
 }
 
 /** A path on the road that gives a boost to a kart that follows it. */

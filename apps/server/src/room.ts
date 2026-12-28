@@ -205,7 +205,7 @@ export class RaceRoom extends Room {
   }
 
   private tellAll(): void {
-    const info: RoomInfo = { code: this.roomId, players: [...this.players.values()] };
+    const info: RoomInfo = { code: this.roomId, players: [...this.players.values()], road: RaceRoom.open.get(this.roomId)!, next: [] };
     this.broadcast("room", info);
   }
 }
