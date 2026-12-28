@@ -7,7 +7,7 @@ import type { Bump, Surface, TownFile } from "@beagle/town";
 import { dimmed } from "./hours";
 import { coast, type Look } from "./looks";
 import { BUMPS, hop, rise } from "./relief";
-import { PAINT, brush, paintedTexture, ribbon, seeded, toWorld, type Batch } from "./kit";
+import { PAINT, brush, paintedTexture, ribbon, seeded, skirting, toWorld, type Batch } from "./kit";
 import { outdoors } from "./weather";
 
 export const halfWidth = (road: Road) => (s: number) => road.at(s).width / 2;
@@ -131,10 +131,11 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
       lengths.set(of, [...(lengths.get(of) ?? []), piece]);
     }
   }
-  const out = [...lengths].map(([key, pieces]) => {
+  const out: THREE.Mesh[] = [...lengths].map(([key, pieces]) => {
     const [of, lanes] = key.split(" ") as [Surface, string];
     return receive(mergeGeometries(pieces), outdoors(new THREE.MeshLambertMaterial({ map: surface(of, Number(lanes), look) }), 1));
   });
+  if (road.rings.length) out.push(...circles(road, look, (s) => on(patches, s) ?? "asphalt"));
   // Verge between kerb and barrier: pavers in town, boardwalk along the bay.
   const pavers = new THREE.MeshLambertMaterial({
     map: paintedTexture(64, 128, (g) => {
@@ -175,13 +176,9 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
     }),
   });
   const strips = new Map<THREE.Material, THREE.BufferGeometry[]>([[plain, []], [stripes, []], [pavers, []], [boards, []]]);
-  const tight = (s: number) => corners.some((c) => Math.abs(road.between(c, s)) < 26);
+  const tight = (s: number) => corners.some((c) => Math.abs(road.between(c, s)) < 26) || road.rings.some((r) => Math.abs(road.between(r.from + r.span / 2, s)) < r.span / 2 + 6);
   for (const side of [1, -1] as const) {
-    /** A strip with its left edge first, whichever side of the road it is on. */
-    const strip = (a: number, b: number, from: [number, number], to: [number, number], repeat: number, step: number) => {
-      const edge = ([out, up]: [number, number]) => (s: number) => ({ lateral: side * (half(s) + out), up });
-      return ribbon(road, a, b, edge(side > 0 ? to : from), edge(side > 0 ? from : to), repeat, step);
-    };
+    const strip = (a: number, b: number, from: [number, number], to: [number, number], repeat: number, step: number) => skirting(road, side, a, b, from, to, repeat, step);
     for (const [a, b, striped] of stretches(end, tight)) {
       strips.get(striped ? stripes : plain)!.push(strip(a, b, [0, 0.01], [0.55, 0.16], 2.4, striped ? 0.6 : 1.5));
     }
@@ -192,6 +189,66 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
   }
   for (const [material, parts] of strips) if (parts.length) out.push(receive(mergeGeometries(parts), outdoors(material, 0.5)));
   return out;
+}
+
+/** The roundabouts: one big ring of tarmac each, laid over the street, with a gap in its paint where you can get out. */
+function circles(road: Road, look: Look, of: (s: number) => Surface): THREE.Mesh[] {
+  const lift = { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
+  const [tar, white] = [new Map<Surface, THREE.BufferGeometry[]>(), [] as THREE.BufferGeometry[]];
+  for (const ring of road.rings) {
+    const { x, y, island, outer, from, span, start, turn } = ring;
+    const up = rise(from + span / 2);
+    const arc = (a: number, b: number, first: number, round: number) => new THREE.RingGeometry(a, b, Math.max(1, Math.ceil(Math.abs(round) * 9)), 1, Math.min(first, first + round), Math.abs(round)).toNonIndexed();
+    const lay = (geo: THREE.BufferGeometry, high: number) => geo.rotateX(-Math.PI / 2).translate(x, up + high, -y);
+    const disc = arc(island - 0.4, outer, 0, Math.PI * 2);
+    // Bend the picture of a road round it, so the tyre marks go round too.
+    const [at, uv] = [disc.getAttribute("position"), disc.getAttribute("uv")];
+    const tiles = Math.round((Math.PI * (island + outer)) / 12);
+    for (let i = 0; i < at.count; i += 6) {
+      const middle = Math.atan2(at.getY(i + 1) + at.getY(i + 2), at.getX(i + 1) + at.getX(i + 2));
+      for (let k = i; k < i + 6; k++) {
+        const off = Math.atan2(at.getY(k), at.getX(k)) - middle;
+        const angle = middle + Math.atan2(Math.sin(off), Math.cos(off));
+        uv.setXY(k, Math.hypot(at.getX(k), at.getY(k)) > (island + outer) / 2 ? 1 : 0, (angle / (Math.PI * 2)) * tiles);
+      }
+    }
+    const what = of(road.wrap(from));
+    tar.set(what, [...(tar.get(what) ?? []), lay(disc, 0.02)]);
+
+    const paint = (geo: THREE.BufferGeometry) => void white.push(lay(geo, 0.035));
+    paint(arc(island + 0.35, island + 0.52, 0, Math.PI * 2));
+    const kerbs = road.kerbs(ring);
+    for (const [first, round] of kerbs) if (round) paint(arc(outer - 0.52, outer - 0.35, first, round));
+    // Dashes across the two ways out.
+    const [[a, along], [b, back]] = kerbs as [[number, number], [number, number]];
+    for (const [one, other] of [[a, b], [a + along, b + back]] as const) {
+      const wide = Math.atan2(Math.sin(other - one), Math.cos(other - one));
+      const count = Math.max(1, Math.round((Math.abs(wide) * outer) / 1.3));
+      for (let i = 0; i < count; i++) paint(arc(outer - 0.6, outer - 0.25, one + (wide * (i + 0.25)) / count, (wide * 0.5) / count));
+    }
+    // And an arrow each way as you come in: take your pick.
+    const ride = (island + outer) / 2;
+    for (const way of [1, -1]) {
+      const [tail, tip] = [start + way * turn * 0.16, start + way * turn * 0.42];
+      paint(arc(ride - 0.16, ride + 0.16, tail, way * turn * 0.26));
+      const head = [[ride - 0.6, tip], [ride + 0.6, tip], [ride, tip + way * turn * 0.14]].map(([r, t]) => [Math.cos(t!) * r!, Math.sin(t!) * r!, 0]);
+      if (way * turn < 0) head.reverse();
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(head.flat(), 3));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2));
+      paint(geo);
+    }
+  }
+  const mesh = (pieces: THREE.BufferGeometry[], material: THREE.Material) => {
+    const made = new THREE.Mesh(mergeGeometries(pieces), material);
+    made.receiveShadow = true;
+    return made;
+  };
+  return [
+    ...[...tar].map(([what, pieces]) => mesh(pieces, outdoors(new THREE.MeshLambertMaterial({ map: surface(what, 0, look), ...lift }), 1))),
+    mesh(white, outdoors(new THREE.MeshLambertMaterial({ color: PAINT.line, ...lift, polygonOffsetUnits: -5 }), 1)),
+  ];
 }
 
 /** Cuts the lap into runs where `test` gives the same answer. */
@@ -304,15 +361,16 @@ export function bumpPaint(road: Road, bumps: NonNullable<TownFile["bumps"]>): TH
 /** Post and rail all the way round: white along the bay, timber in town. */
 /** `open` says where there is a gap: a railway goes through, or a bridge has rails of its own. */
 export function fences(batch: Batch, road: Road, bay: Bay, open: (s: number, side: 1 | -1) => boolean = () => false): void {
-  const half = halfWidth(road);
-  const count = Math.round(road.length / 3);
   for (const side of [1, -1] as const) {
+    const spots = [0];
+    for (let s = 0; (s = road.next(s, side, 1.3, 3)) < road.length - 1; ) spots.push(s);
+    const count = spots.length;
+    const at = (i: number) => spots[(i + count) % count]!;
     const post = (i: number) => {
-      const s = (i / count) * road.length;
-      const p = road.beside(s, side * (half(s) + 1.3));
-      return toWorld(p.x, p.y, rise(s));
+      const p = road.edge(at(i), side, 1.3);
+      return toWorld(p.x, p.y, rise(at(i)));
     };
-    const gone = (i: number) => open(((i + 0.5) / count) * road.length, side);
+    const gone = (i: number) => open(road.wrap(at(i) + road.between(at(i), at(i + 1)) / 2), side);
     for (let i = 0; i < count; i++) {
       if (gone(i) && gone(i - 1)) continue;
       const a = post(i);
@@ -320,7 +378,7 @@ export function fences(batch: Batch, road: Road, bay: Bay, open: (s: number, sid
       const middle = a.clone().add(b).multiplyScalar(0.5);
       const turn = Math.atan2(-(b.z - a.z), b.x - a.x);
       const tilt = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
-      const white = bay((i / count) * road.length, side);
+      const white = bay(at(i), side);
       batch.add(new THREE.CylinderGeometry(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, a.y + 0.45, a.z] });
       batch.add(new THREE.SphereGeometry(0.22, 7, 4), white ? PAINT.blue : PAINT.mustard, { at: [a.x, a.y + 1.02, a.z] });
       if (gone(i)) continue;

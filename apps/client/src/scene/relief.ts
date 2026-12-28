@@ -59,7 +59,7 @@ export function under(x: number, y: number, near?: number): number {
 /** How steeply the road climbs for something pointing along `facing`. */
 export function climb(x: number, y: number, facing: number, near?: number): number {
   const { s } = road.locate(x, y, near);
-  return Math.atan((rise(s + 1.5) + hop(s + 1.5) - rise(s - 1.5) - hop(s - 1.5)) / 3) * Math.cos(facing - road.at(s).heading);
+  return Math.atan((rise(s + 1.5) + hop(s + 1.5) - rise(s - 1.5) - hop(s - 1.5)) / 3) * Math.cos(facing - road.facing(x, y, near));
 }
 
 function read({ x: left, y: bottom, cell, across, up }: Grid, x: number, y: number): number | null {

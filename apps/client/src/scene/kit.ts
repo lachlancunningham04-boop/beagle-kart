@@ -199,7 +199,9 @@ function wrap(geo: THREE.BufferGeometry, { scale = 1, skin = "plain" }: Place): 
 
 /** Frame for something beside the road: +z faces the road, +x runs along it. */
 export function besideRoad(road: Road, s: number, lateral: number, up = 0): THREE.Matrix4 {
-  const p = road.beside(s, lateral);
+  // Off the road, a roundabout pushes it out to the rim.
+  const out = Math.abs(lateral) - road.at(s).width / 2;
+  const p = out > 0 ? road.edge(s, lateral < 0 ? -1 : 1, out) : road.beside(s, lateral);
   const facing = p.heading + (lateral < 0 ? Math.PI : 0);
   return new THREE.Matrix4().makeRotationY(facing).setPosition(toWorld(p.x, p.y, rise(s) + up));
 }
@@ -220,21 +222,46 @@ export function ribbon(
   step = 1.5,
 ): THREE.BufferGeometry {
   const count = Math.max(1, Math.ceil((to - from) / step));
+  const rows = Array.from({ length: count + 1 }, (_, i): Row => {
+    const s = from + ((to - from) * i) / count;
+    const at = ({ lateral, up }: RibbonEdge) => {
+      const p = road.beside(s, lateral);
+      return new THREE.Vector3(p.x, rise(s) + up, -p.y);
+    };
+    return [at(left(s)), at(right(s)), s / repeat];
+  });
+  return strip(rows);
+}
+
+/** One that follows the edge of the road instead, all the way round the outside of a roundabout. Each edge is metres out from the road, and up. */
+export function skirting(road: Road, side: 1 | -1, from: number, to: number, near: [number, number], far: [number, number], repeat = 1, step = 1.5): THREE.BufferGeometry {
+  const rows: Row[] = [];
+  let along = from / repeat;
+  let last: THREE.Vector3 | null = null;
+  for (let s = from; ; s = Math.min(to, road.next(s, side, near[0], step))) {
+    const [a, b] = [near, far].map(([out, up]) => {
+      const p = road.edge(s, side, out);
+      return new THREE.Vector3(p.x, rise(s) + up, -p.y);
+    }) as [THREE.Vector3, THREE.Vector3];
+    if (last) along += last.distanceTo(a) / repeat;
+    last = a;
+    rows.push(side > 0 ? [b, a, along] : [a, b, along]);
+    if (s >= to) return strip(rows);
+  }
+}
+
+type Row = [left: THREE.Vector3, right: THREE.Vector3, along: number];
+
+function strip(rows: Row[]): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const index: number[] = [];
-  for (let i = 0; i <= count; i++) {
-    const s = from + ((to - from) * i) / count;
-    [left(s), right(s)].forEach((edge, u) => {
-      const p = road.beside(s, edge.lateral);
-      positions.push(p.x, rise(s) + edge.up, -p.y);
-      uvs.push(u, s / repeat);
-    });
-    if (i < count) {
-      const a = i * 2;
-      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-  }
+  rows.forEach(([left, right, along], i) => {
+    positions.push(...left, ...right);
+    uvs.push(0, along, 1, along);
+    const a = i * 2;
+    if (i < rows.length - 1) index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));

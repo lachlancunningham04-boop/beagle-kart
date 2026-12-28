@@ -55,6 +55,7 @@ export function calm(site: Site, { stands, over, busy }: Laid): NonNullable<Town
   const bumps: Array<[s: number, what: Bump]> = [];
   const add = (s: number, what: Bump) => {
     if (Math.abs(road.between(site.start, s)) < CLEAR || bumps.some(([other]) => Math.abs(road.between(other, s)) < SPREAD)) return;
+    if (road.rings.some((r) => Math.abs(road.between(r.from + r.span / 2, s)) < r.span / 2 + 9)) return;
     if (site.creeks.length && site.lines.near(...at(s), 4)) return; // there's a bridge or a railway here already
     bumps.push([round(road.wrap(s)), what]);
   };

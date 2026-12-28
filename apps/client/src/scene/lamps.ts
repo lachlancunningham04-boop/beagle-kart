@@ -32,9 +32,8 @@ export function lamps(road: Road, clear: Clear, taken: Taken, others: THREE.Vect
     const half = road.at(s).width / 2;
     const found = [side, -side].find((way) => {
       if (taken(s, way)) return false;
-      const { x, y } = road.beside(s, way * (half + OUT));
-      const lane = road.locate(x, y);
-      return clear(x, y, 0.3) && Math.abs(lane.lateral) > road.at(lane.s).width / 2 + OUT - 0.6; // or it's in the way of some other bit of the lap
+      const { x, y } = road.edge(s, way as 1 | -1, OUT);
+      return clear(x, y, 0.3) && road.gap(x, y) > OUT - 0.6; // or it's in the way of some other bit of the lap
     });
     if (found === undefined) continue;
     const frame = besideRoad(road, s, found * (half + OUT));
@@ -46,7 +45,8 @@ export function lamps(road: Road, clear: Clear, taken: Taken, others: THREE.Vect
       posts.soft(0.32, 0.12, 0.65, PAINT.lemon, { at: [0, TALL + 0.1, REACH] }, 0.05);
     });
     bulbs.push(new THREE.Vector3(0, TALL, REACH).applyMatrix4(frame));
-    pools.push(pool(road, s, found * (half + OUT - REACH - 0.6), half + 2));
+    const round = road.rings.some((r) => Math.abs(road.between(r.from + r.span / 2, s)) < r.span / 2 + 2);
+    pools.push(round ? puddle(bulbs[bulbs.length - 1]!) : pool(road, s, found * (half + OUT - REACH - 0.6), half + 2));
     side = -found;
     next = s + APART + random() * 4;
   }
@@ -64,6 +64,14 @@ function pool(road: Road, s: number, lateral: number, half: number): THREE.Buffe
   const shape = ribbon(road, s - POOL, s + POOL, edge(half), edge(-half), 1, 3);
   const uv = shape.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) uv.setXY(i, ((uv.getX(i) ? -half : half) - lateral) / POOL, (uv.getY(i) - s) / POOL);
+  return shape;
+}
+
+/** The same, flat, for a roundabout. */
+function puddle(bulb: THREE.Vector3): THREE.BufferGeometry {
+  const shape = new THREE.PlaneGeometry(POOL * 2, POOL * 2).rotateX(-Math.PI / 2).translate(bulb.x, bulb.y - TALL + 0.09, bulb.z);
+  const uv = shape.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2 - 1, uv.getY(i) * 2 - 1);
   return shape;
 }
 

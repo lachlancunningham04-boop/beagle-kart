@@ -81,8 +81,7 @@ export class Land {
 
   /** Room for something `r` metres round, off the road and streets and clear of the rest. */
   free(x: number, y: number, r: number): boolean {
-    const spot = this.road.locate(x, y);
-    if (Math.abs(spot.lateral) < this.road.at(spot.s).width / 2 + 2.6 + r) return false;
+    if (this.road.gap(x, y) < 2.6 + r) return false;
     if (this.seaward(x, y) > 8 - r) return false;
     const [ix, iy, ir] = this.around.island;
     if (Math.hypot(x - ix, y - iy) < ir + r + 1) return false;

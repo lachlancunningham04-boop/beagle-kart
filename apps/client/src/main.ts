@@ -252,7 +252,7 @@ function tick(): void {
     sound.bell(kart.lap === course.laps);
     hud.shout(kart.lap === course.laps ? "Final lap!" : `Lap ${kart.lap}`);
   }
-  const backwards = kart.speed > 2 && Math.cos(kart.heading - road.at(kart.s).heading) < -0.3;
+  const backwards = kart.speed > 2 && Math.cos(kart.heading - road.facing(kart.x, kart.y, kart.s)) < -0.3;
   astray = backwards ? astray + 1 : 0;
   if (astray % (2 * STEP_HZ) === STEP_HZ) hud.shout("Wrong way!");
   if (mode === "race" && kart.finishTick >= 0) finished();
@@ -306,8 +306,7 @@ const at = new THREE.Vector3();
 const push = new THREE.Vector3();
 
 function trails(kart: KartState, dt: number): void {
-  const spot = road.locate(kart.x, kart.y, kart.s);
-  const onVerge = Math.abs(spot.lateral) > road.at(spot.s).width / 2 && kart.speed > 4;
+  const onVerge = road.gap(kart.x, kart.y, kart.s) > 0 && kart.speed > 4;
   const boosting = kart.boostLeft > 0;
   const splashing = air.wet.value > 0.5 && kart.speed > 8;
   if (kart.driftDir === 0 && !onVerge && !boosting && !splashing) return;

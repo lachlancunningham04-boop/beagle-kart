@@ -111,7 +111,7 @@ export function bridges(big: Batch, { bridges: decks, gaps }: Lines, road: Road,
     const n = Math.max(1, Math.round((reach * 2) / 3));
     const at = (i: number) => {
       const along = s - reach + (i * reach * 2) / n;
-      const p = road.beside(along, side * (road.at(along).width / 2 + 1.3));
+      const p = road.edge(along, side, 1.3);
       return new THREE.Vector3(p.x, under(p.x, p.y, along), -p.y);
     };
     for (let i = 0; i < n; i++) {

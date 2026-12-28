@@ -26,7 +26,11 @@ export function roadMap(road: Road, coast?: Point[]): string {
   const width = Math.max(...xs) + margin - left;
   const height = Math.max(...ys) + margin - top;
 
-  const track = line(points) + (closed ? "Z" : "");
+  const rounds = road.rings.map(({ x, y, island, outer }) => {
+    const r = (island + outer) / 2;
+    return `M${(x - r).toFixed(1)} ${(-y).toFixed(1)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+  });
+  const track = line(points) + (closed ? "Z" : "") + rounds.join("");
   const flagAt = road.at(closed ? start : start + lap);
   const across = flagAt.width * 1.3;
   const flag = `<g transform="translate(${flagAt.x.toFixed(1)} ${(-flagAt.y).toFixed(1)}) rotate(${((-flagAt.heading * 180) / Math.PI).toFixed(1)})"><path class="flag" d="M0-${across}V${across}" /></g>`;

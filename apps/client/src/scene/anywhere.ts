@@ -194,7 +194,7 @@ function waterside(road: Road, { shore }: TownFile): Bay {
   const wet = ([1, -1] as const).map((side) => {
     const close = Array.from({ length: count }, (_, i) =>
       [4, 12, 20].some((out) => {
-        const p = road.beside(i * step, side * (road.at(i * step).width / 2 + out));
+        const p = road.edge(i * step, side, out);
         return (geo.readGrid(shore.near, p.x, p.y) ?? -99) > -1;
       }),
     );

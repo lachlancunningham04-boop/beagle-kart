@@ -48,9 +48,8 @@ export class Boxes {
   constructor(private readonly road: Road, private readonly burst: (at: THREE.Vector3, speed: number, id: string) => void) {
     const random = seeded(Math.round(road.length));
     this.stacks = corners(road).map(({ s, side }) => {
-      const { width } = road.at(s);
       const boxes = PILE.map(([along, up]): Box => {
-        const p = road.beside(s + along * (SIZE + 0.05), side * (width / 2 + 0.1 + random() * 0.08));
+        const p = road.edge(s + along * (SIZE + 0.05), side, 0.1 + random() * 0.08);
         const at = toWorld(p.x, p.y, under(p.x, p.y, s) + HALF + up * SIZE);
         const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.heading + (random() - 0.5) * 0.3);
         return { at, turn, v: new THREE.Vector3(), w: new THREE.Vector3(), start: [at.clone(), turn.clone()] };
@@ -164,8 +163,8 @@ export class Boxes {
   }
 
   private floor({ at }: Box): number {
-    const { s, lateral } = this.road.locate(at.x, -at.z);
-    return Math.abs(lateral) < this.road.at(s).width / 2 + 2 ? under(at.x, -at.z, s) : ground(at.x, -at.z);
+    const { s } = this.road.locate(at.x, -at.z);
+    return this.road.gap(at.x, -at.z, s) < 2 ? under(at.x, -at.z, s) : ground(at.x, -at.z);
   }
 
   private place({ boxes }: Stack, i: number): void {

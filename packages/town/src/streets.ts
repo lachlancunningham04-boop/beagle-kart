@@ -85,10 +85,14 @@ export function raceable(ways: Way[], areas: Facts["areas"] = []): Way[] {
   const streets = ways.filter((w) => driven(w) && !(w.tags.highway === "service" && mostly(w.line, shut, 0.5)));
   const beside = new Mask([-1000, -1000, 1000, 1000], 4);
   for (const { line } of streets) beside.line(line, 24);
+  // Down a mall, the lap goes up the middle and not along the footpath at the side.
+  const malls = new Mask([-1000, -1000, 1000, 1000], 4);
+  for (const { tags, line } of ways) if (tags.highway === "pedestrian" && tags.area !== "yes" && !tags.tunnel && lengthOf(line) > 40) malls.line(line, 24);
   const walks = ways.filter((way) => {
     const { tags, line } = way;
     if (!/^(cycleway|pedestrian|footway|path|track)$/.test(tags.highway ?? "") || barred(way)) return false;
     if (tags.tunnel || tags.bridge || tags.area === "yes" || tags.indoor === "yes" || /sidewalk|crossing/.test(tags.footway ?? "")) return false;
+    if (tags.highway !== "pedestrian" && mostly(line, malls, 0.6)) return false;
     return !mostly(line, beside, 0.4) && !mostly(line, shut, 0.3);
   });
   // A zebra crossing only matters where it's how you get to one of those.

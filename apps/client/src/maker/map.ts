@@ -97,6 +97,11 @@ export function drawTown(canvas: HTMLCanvasElement, file: TownFile): void {
   const lap = new Path2D();
   file.course.centreline.forEach(([x, y], i) => (i ? lap.lineTo(x, y) : lap.moveTo(x, y)));
   lap.closePath();
+  for (const [x, y, island, outer] of file.course.rounds ?? []) {
+    const r = (island + outer) / 2;
+    lap.moveTo(x + r, y);
+    lap.arc(x, y, r, 0, Math.PI * 2);
+  }
   g.lineJoin = "round";
   for (const [width, paint] of [[9, "#27408c"], [6, "#ffffff"], [3.5, "#ffd23c"]] as const) {
     g.lineWidth = (width * dense) / scale;

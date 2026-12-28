@@ -43,8 +43,7 @@ function places(road: Road, lawn: Ask, clear: (x: number, y: number, r: number) 
       const { x, y } = road.beside(s, out + Math.sign(out) * half);
       const ring = [0, 1, 2, 3, 4, 5].map((k) => [x + Math.cos(k) * 3.2, y + Math.sin(k) * 3.2] as const);
       // Not over some other part of the lap either.
-      const lane = road.locate(x, y);
-      return clear(x, y, 3.6) && ring.every(([a, b]) => lawn(a, b)) && Math.abs(lane.lateral) > road.at(lane.s).width / 2 + 6;
+      return clear(x, y, 3.6) && ring.every(([a, b]) => lawn(a, b)) && road.gap(x, y) > 6;
     });
     if (found === undefined) continue;
     const lateral = found + Math.sign(found) * half;

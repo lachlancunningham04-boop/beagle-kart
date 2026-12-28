@@ -219,6 +219,14 @@ export class Road {
     return this.beside(s, side * (width / 2 + out));
   }
 
+  /** The kerbs round the outside of a roundabout: the angle each starts at and how far round it goes. The gaps are the streets. */
+  kerbs(ring: Ring): Array<[angle: number, arc: number]> {
+    return ([ring.turn, -ring.turn] as Array<1 | -1>).map((side) => {
+      const { angle, arc } = this.rim(ring, side, 0);
+      return [angle, arc];
+    });
+  }
+
   /** How far along the road somewhere on the far side of a roundabout is, or null if it's on the near side. */
   roundTo(ring: Ring, x: number, y: number): number | null {
     const share = this.share(ring, x, y);
