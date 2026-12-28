@@ -179,9 +179,10 @@ export function checkTown(file: unknown): CourseFile {
   for (const part of ["road", "cover", "ground", "buildings", "piers", "rocks", "hills", "poles", "crowds", "gates", "bunting", "names", "credits"]) {
     need(list(file[part], 0, 20_000), `its ${part}`);
   }
-  const { lanes = [], bumps = [] } = file;
+  const { lanes = [], bumps = [], landmarks = [] } = file;
   need(list(lanes, 0, 500) && lanes.every((l) => list(l, 3, 3) && l.every((v) => number(v, 0, long + 1)) && number(l[2], 0, 8)), "its lanes");
   need(list(bumps, 0, 60) && bumps.every((b) => list(b, 2, 2) && number(b[0], 0, long) && /^(hump|table|raised|rumble|zebra)$/.test(String(b[1]))), "its bumps");
+  need(list(landmarks, 0, 12) && landmarks.every((l) => list(l, 5, 5) && typeof l[0] === "string" && /^[a-z0-9]{2,20}$/.test(l[0]) && l.slice(1).every((v) => number(v, -FURTHEST, FURTHEST))), "its landmarks");
   need(thing(file.things) && Object.values(file.things).every((spots) => list(spots, 0, 5000)), "its things");
   const { id, name, fingerprint, closed, laps, centreline, barriers, scentLines, grid } = course;
   return {

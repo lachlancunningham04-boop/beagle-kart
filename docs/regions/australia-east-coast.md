@@ -85,7 +85,9 @@ exact number or colour before relying on it.
 
 Known gaps:
 
-- No famous bridges yet (Harbour, Story, Tasman): they are far bigger than a lap and need modelling one by one.
+- Eleven landmarks have models of their own (`apps/client/src/scene/landmarks.ts`, placed by `packages/town/src/landmarks.ts`): Harbour Bridge, Opera House, Sydney Tower, Story Bridge, Wheel of Brisbane, Q1, Flinders Street Station, Arts Centre spire, MCG, Tasman Bridge and Kiama lighthouse. Places and outlines come from OpenStreetMap and overall sizes from Wikipedia; for example [Story Bridge](https://en.wikipedia.org/wiki/Story_Bridge), [Tasman Bridge](https://en.wikipedia.org/wiki/Tasman_Bridge), [Wheel of Brisbane](https://en.wikipedia.org/wiki/Wheel_of_Brisbane) and [Kiama Light](https://en.wikipedia.org/wiki/Kiama_Light).
+- Estimated, not sourced: the Harbour Bridge's pylons and steelwork, the order of the Opera House's shells, Flinders Street's colours, which way the wheel faces, and where the Tasman Bridge is highest.
+- Before the game makes any money, check the rules on using the Opera House's name and image. Nobody has looked into them yet.
 - Very short skybridges between buildings are left out, and no train ever stands on a bridge.
 - Wikidata is slow at times. After 9 seconds a town is built without its famous places.
 - Shopping centres have mostly blank walls and some roof parking. That is how they look to us; no source found for it.

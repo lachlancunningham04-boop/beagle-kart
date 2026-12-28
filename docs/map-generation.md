@@ -36,9 +36,11 @@ server. A zipped town is about 100 to 172 KB. Nobody has timed it on a phone.
 3. [x] Towns that outlive a race, and a second map source for when Overpass is busy
 4. [x] Build the next town while the race is on (the build queue in 3.3; the cup itself and the
    photo finish are still to do)
-5. [ ] A library of our own models of real landmarks
+5. [x] A library of our own models of real landmarks
 
 Smaller things:
 
 - [ ] Time a whole build on real phones against the 30 second target
+- [ ] The landmarks near Sydney, Brisbane and Kiama laps are nearly always hidden behind buildings.
+  Give them a moment of their own, or pick laps that look at them
 - [ ] A town built before the generator got better stays as it was until it is built again

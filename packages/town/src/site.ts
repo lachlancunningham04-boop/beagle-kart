@@ -34,7 +34,7 @@ export class Site {
   readonly start: number;
   readonly kit: Kit; // how things are done round here
   readonly reaches: Reach[]; // where the lap is on a bridge or in a tunnel
-  private readonly base: number; // what counts as height 0
+  readonly base: number; // what counts as height 0, in metres above the sea
   private readonly pieces: Array<[x: number, y: number, dx: number, dy: number, long: number, s: number]> = [];
   private readonly bank: Float32Array; // metres to the nearest creek, for every square of `lines`
   private readonly close = new Map<number, Site["pieces"]>();

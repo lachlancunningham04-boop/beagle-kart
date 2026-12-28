@@ -7,6 +7,7 @@ import { winterOf } from "./environment";
 import { Dice, holds, makeGrid, round } from "./geo";
 import { dress, grow, piersOf } from "./growth";
 import { lay } from "./infrastructure";
+import { famed, without } from "./landmarks";
 import type { Lap } from "./lap";
 import { Names } from "./names";
 import { lanesOf, paintTown, surfacesOf } from "./paint";
@@ -16,9 +17,13 @@ import { Site } from "./site";
 import { EDGE, type Survey } from "./survey";
 import type { TownFile } from "./types";
 
-export function planTown(survey: Survey, lap: Lap): TownFile {
-  const region = regionFile(survey.facts.where);
-  const site = new Site(survey, lap);
+export function planTown(all: Survey, lap: Lap): TownFile {
+  const region = regionFile(all.facts.where);
+  const bare = new Site(all, lap);
+  const known = famed(bare);
+  const survey = known.length ? without(all, known) : all;
+  const site = known.length ? new Site(survey, lap) : bare;
+  for (const { shapes } of known) for (const shape of shapes) site.solid.fill([shape]), site.taken.fill([shape]);
   const names = new Names(new Dice(site.dice.roll() * 2 ** 31));
   const laid = lay(site);
   const bumps = calm(site, laid);
@@ -51,6 +56,7 @@ export function planTown(survey: Survey, lap: Lap): TownFile {
     ...dress(site, buildings, laid),
     names: names.list,
     ...(survey.facts.famous?.length && { famous: survey.facts.famous.filter(({ at }) => holds(site.box, ...at)).slice(0, 14).map(({ name, at }): [string, number, number] => [name, round(at[0]), round(at[1])]) }),
+    ...(known.length && { landmarks: known.map(({ put }) => put) }),
     marks: lap.marks,
     credits: survey.facts.credits,
   };

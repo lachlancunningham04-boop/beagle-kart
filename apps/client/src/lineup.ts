@@ -1,10 +1,12 @@
 // Every regional building side by side, to look at while drawing them. Only there with
 // `npm run dev`, at /lineup.html?show=queenslander,fibro,terrace. It isn't in the build.
+// Landmarks work too, and `look=90` turns them round.
 
 import * as THREE from "three";
-import { COATS, type Building, type Kind, type Style } from "@beagle/town";
+import { COATS, type Building, type Famed, type Kind, type Style } from "@beagle/town";
 import { putUp } from "./scene/buildings";
 import { Batch } from "./scene/kit";
+import { MODELS } from "./scene/landmarks";
 import { LITTLE, TALL, pole } from "./scene/works";
 import { sky } from "./scene/sky";
 import { painted } from "./scene/skins";
@@ -73,6 +75,18 @@ const row = new THREE.Group();
 const material = painted();
 for (const [i, piece] of show.entries()) {
   const [what, paint] = piece.split("~");
+  if (Object.hasOwn(MODELS, what!)) {
+    const batch = new Batch(i + 1);
+    MODELS[what as Famed](batch, () => true);
+    const model = batch.mesh();
+    model.rotation.y = (Number(query.get("look") ?? 0) * Math.PI) / 180;
+    const { min, max } = new THREE.Box3().setFromObject(model);
+    model.position.x = x - min.x;
+    row.add(model);
+    x += max.x - min.x + 20;
+    tall = Math.max(tall, max.y);
+    continue;
+  }
   if (what === "flag" || PIECES[what!]) {
     const [w, name, tint] = PIECES[what!] ?? [5, `${paint} flag`, 0];
     const batch = new Batch(i + 1);
@@ -107,7 +121,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 document.body.append(renderer.domElement);
-const camera = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, 1, 2000);
+const camera = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, 1, 6000);
 const far = Math.max(wide / 2 + 3, 13) / Math.tan((14 * Math.PI) / 180) / camera.aspect + 8;
 const back = Math.max(far, tall * 2.6);
 if (tall > 40) Object.assign(sun.shadow.camera, { left: -130, right: 130, top: 130, bottom: -90, far: 700 });

@@ -138,6 +138,9 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   lifted.position.y = Math.max(0, rise(start + 90) - 4);
   root.add(lifted);
 
+  const known = file.landmarks?.length ? (await import("./landmarks")).landmarks(road, file.landmarks) : null;
+  if (known) root.add(known.root);
+
   const boats = [...things("yacht"), ...things("cruiser")];
   const blockwise = inView([
     ...(clutter.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: SMALL_THINGS })),
@@ -153,6 +156,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
       for (const flock of flying) flock.update(time);
       bone.update(time);
       blockwise(eye);
+      known?.update(eye);
       summer.update(time);
       lit.update();
       growing.update(time, eye, !drawn);

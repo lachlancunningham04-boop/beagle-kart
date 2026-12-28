@@ -94,9 +94,11 @@ test("anything that isn't a sound town is turned away", async () => {
     "its grid": bent((f) => f.course.grid.pop()),
     "its laps": bent((f) => (f.course.laps = 1e9)),
     "its roundabouts": bent((f) => (f.course.rounds![0]![0] += 300)),
+    "its landmarks": bent((f) => (f.landmarks = [["<img>" as "q1", 0, 0, 0, 0]])),
     "its buildings": { ...town, buildings: null as unknown as [] },
   };
   for (const [what, file] of Object.entries(bad)) expect(() => checkTown(file), what).toThrow(what);
+  expect(checkTown({ ...town, landmarks: [["q1", 120, -340, 4, 2.25]] })).toEqual(town.course);
   const extra = bent((f) => Object.assign(f.course, { junk: "x".repeat(1000) }));
   expect(checkTown(extra)).not.toHaveProperty("junk");
 });

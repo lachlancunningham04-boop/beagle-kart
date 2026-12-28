@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace, unfair } from "@beagle/kart";
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
-import { GROWS, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Grid, type Survey } from "../src/index";
+import { GROWS, LANDMARKS, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Famed, type Grid, type Survey } from "../src/index";
 import { cornersOf } from "../src/buildings";
 import { kerbed } from "../src/kerbs";
 import { Mask } from "../src/mask";
@@ -590,5 +590,59 @@ describe("bridges and tunnels", () => {
     expect(geo.readGrid(file.near, x, y)! - up(file, middle)).toBeGreaterThan(3);
     const inside = (s: number) => Math.abs(road.between(s, middle)) < 9;
     expect([...(file.bumps ?? []).map(([s]) => s), ...file.bunting, ...file.gates.map(([s]) => s)].filter(inside)).toEqual([]);
+  });
+});
+
+describe("landmarks", () => {
+  const town = towns["temora"]!;
+  const lap = town.laps[0]!;
+  /** Temora, picked up and put down so that a landmark comes out at x, y. */
+  const beside = (what: Famed, x: number, y: number): Survey => {
+    const [lat, lon] = LANDMARKS[what].at;
+    const where: [number, number] = [lat - y / 111_132, lon - x / (111_320 * Math.cos((lat * Math.PI) / 180))];
+    return { ...town, facts: { ...town.facts, where } };
+  };
+  const plain = planTown(town, lap);
+  const edge = (x: number, y: number) => {
+    const spot = lap.road.locate(x, y);
+    return Math.abs(spot.lateral) - lap.road.at(spot.s).width / 2;
+  };
+
+  /** What stands within a few metres of here, by its biggest part. */
+  const standing = (file: typeof plain, x: number, y: number) => file.buildings.map(({ parts }) => parts[0]!).filter(([a, b]) => Math.hypot(a - x, b - y) < 8);
+  const pick = (fits: (floor: number) => boolean) =>
+    plain.buildings.find(({ parts }) => {
+      const [x, y, w, d] = parts[0]!;
+      return edge(x, y) > 45 && edge(x, y) < 120 && fits(w * d);
+    })!.parts[0]!;
+
+  test("a town with none doesn't mention them", () => {
+    expect(plain).not.toHaveProperty("landmarks");
+  });
+
+  test("one takes the place of a small building, the same every time", { timeout: 60_000 }, () => {
+    const [east, north] = pick((floor) => floor < 150);
+    const moved = beside("sydneytower", east, north);
+    const file = planTown(moved, lap);
+    expect(file.landmarks!.map(([what]) => what)).toContain("sydneytower");
+    const [, x, y] = file.landmarks!.find(([what]) => what === "sydneytower")!;
+    expect(Math.hypot(x - east, y - north)).toBeLessThan(12);
+    expect(standing(file, x, y)).toEqual([]);
+    expect(JSON.stringify(planTown(moved, lap))).toBe(JSON.stringify(file));
+  });
+
+  test("but a big building stays, and it comes up through the roof", { timeout: 60_000 }, () => {
+    const [x, y] = pick((floor) => floor > 1000);
+    const file = planTown(beside("sydneytower", x, y), lap);
+    expect(file.landmarks!.map(([what]) => what)).toContain("sydneytower");
+    expect(standing(file, x, y)).not.toEqual([]);
+  });
+
+  test("none of them ever stands on the road", { timeout: 60_000 }, () => {
+    for (const s of [100, 400, 700]) {
+      const at = lap.road.at(s);
+      const file = planTown(beside("sydneytower", at.x, at.y), lap);
+      for (const [what, x, y] of file.landmarks ?? []) if (what === "sydneytower") expect(edge(x, y)).toBeGreaterThan(6);
+    }
   });
 });

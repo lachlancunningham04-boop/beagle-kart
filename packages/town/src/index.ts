@@ -1,6 +1,7 @@
 export * from "./downtown";
 export * from "./environment";
 export * from "./gather";
+export * from "./landmarks";
 export * from "./lap";
 export * from "./plan";
 export * from "./regions";
