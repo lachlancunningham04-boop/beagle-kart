@@ -243,7 +243,9 @@ function operaHouse(batch: Batch): void {
   const stair = steps(0, 1, rise).flatMap((t, i): Array<[number, number]> => [[t, (i * 12) / rise], [t, Math.min(12, ((i + 1) * 12) / rise)]]);
   skin4(batch, stair.map(([t, up]) => [at([-68 + 9 * t, -76 + 34 * t, up]), at([20 + 9 * t, -88 + 37 * t, up])].reverse()), ["#f1d9c8", "plain"], false);
   for (const ends of [[[-68, -76, 0], [-59, -42, 0], [-59, -42, 12]], [[20, -88, 0], [29, -51, 12], [29, -51, 0]]] as Spot[][]) {
-    batch.add(new THREE.BufferGeometry().setFromPoints(ends.map(at).reverse()), base[0], { skin: "plain" });
+    const side = new THREE.BufferGeometry().setFromPoints(ends.map(at).reverse());
+    side.computeVertexNormals();
+    batch.add(side, base[0], { skin: "plain" });
   }
   for (const [x, y, turn, k, floor] of [[-19.5, 8, 88, 1, 12], [25, 3, 68, 0.83, 12], [-54, -26, 80, 0.33, 12]] as const) {
     batch.within({ at: [x, floor, -y], turn: [0, (turn * Math.PI) / 180, 0], scale: k }, () => {
