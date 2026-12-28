@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace } from "@beagle/kart";
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
-import { GROWS, environmentOf, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Grid, type Survey } from "../src/index";
+import { GROWS, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Grid, type Survey } from "../src/index";
 import { cornersOf } from "../src/buildings";
 import { kerbed } from "../src/kerbs";
 import { Mask } from "../src/mask";
@@ -134,6 +134,45 @@ test("roundabouts get something in the middle, and it stays off the lap", () => 
   }
 });
 
+test("every lap is a lap of downtown, along its main streets", () => {
+  for (const [name, town] of Object.entries(towns)) {
+    const { at, main } = town.downtown;
+    expect(Math.hypot(...at), name).toBeLessThan(200);
+    town.laps.forEach(({ road, under, why }, i) => {
+      let [far, known, count] = [0, 0, 0];
+      for (let s = 0; s < road.length; s += 10, count++) {
+        const { x, y } = road.at(s);
+        far += Math.hypot(x - at[0], y - at[1]);
+        if (main(x, y, under(s)) > 0.4) known++;
+      }
+      expect(far / count, `${name} lap ${i}`).toBeLessThan(400);
+      expect(known / count, `${name} lap ${i}`).toBeGreaterThan(0.25);
+      expect(why["downtown"]!, `${name} lap ${i}`).toBeGreaterThan(18);
+    });
+    // The one it picks for you most of all.
+    expect(town.laps[0]!.why["downtown"]!, name).toBeGreaterThan(30);
+  }
+});
+
+test("a street counts as a main one for its size, its name and its shops, and only in the middle of town", () => {
+  const street = (highway: string, name = "") => ({ line: [], nodes: [], tags: { highway, name } });
+  const shops: Array<[number, number]> = Array.from({ length: 12 }, (_, i) => [i * 12, 10]);
+  const { at, main } = downtownOf(shops.map((p) => ({ tags: { shop: "bakery" }, at: p })), shops);
+  expect(Math.hypot(at[0] - 66, at[1] - 10)).toBeLessThan(30);
+  expect(main(60, 0, street("primary"))).toBeGreaterThan(main(60, 0, street("residential")));
+  expect(main(60, 0, street("tertiary", "Surfers Paradise Boulevard"))).toBeGreaterThan(main(60, 0, street("tertiary", "Smith Street")));
+  expect(main(60, 0, street("tertiary"))).toBeGreaterThan(main(60, 200, street("tertiary")));
+  expect(main(60, 200, street("primary"))).toBeGreaterThan(main(60, 1000, street("primary")));
+  expect(main(60, 0, street("footway", "Main Street"))).toBe(0);
+});
+
+test("a big shopping centre doesn't pass for the middle of town", () => {
+  const dot = (x: number, y: number, tags: Record<string, string>) => ({ tags, at: [x, y] as [number, number] });
+  const mall = Array.from({ length: 80 }, (_, i) => dot(700 + (i % 9) * 6, Math.floor(i / 9) * 6, { shop: "clothes" }));
+  const town = Array.from({ length: 20 }, (_, i) => dot(i * 15, 0, i % 5 ? { shop: "bakery" } : { amenity: "pub" }));
+  expect(heart([...mall, ...town], 1800)[0]).toBeLessThan(300);
+});
+
 test("a roundabout on the lap can be driven either way round, and only left where the lap goes", () => {
   for (const [name, town] of Object.entries(towns)) {
     const rings = town.laps.flatMap(({ road }) => road.rings.map((ring) => ({ road, ring })));
@@ -145,7 +184,7 @@ test("a roundabout on the lap can be driven either way round, and only left wher
         const at = (r: number) => [ring.x + Math.cos((a * Math.PI) / 180) * r, ring.y + Math.sin((a * Math.PI) / 180) * r] as const;
         expect(road.gap(...at(middle)), `${name} ${a} degrees round`).toBeLessThan(0);
         expect(road.gap(...at(ring.island - 1))).toBeGreaterThan(0);
-        if (road.gap(...at(ring.outer + 1)) < 0) open++;
+        if (road.gap(...at(ring.outer + 2)) < 0) open++; // turning off at the last way out runs a bit wide
       }
       expect(open).toBeGreaterThan(20);
       expect(open).toBeLessThan(150); // a way in and a way out, and the rest is kerb
@@ -371,7 +410,7 @@ describe("regions", () => {
 
   test("bathing boxes stand apart from each other", () => {
     const boxes = moved("nelson-bay", [-37.91, 144.99]).things["bathingbox"]!;
-    expect(boxes.length).toBeGreaterThan(10);
+    expect(boxes.length).toBeGreaterThan(5); // how many depends on how much of the lap is by the beach
     boxes.forEach(([x, y], i) => boxes.slice(i + 1).forEach(([u, v]) => expect(Math.hypot(x - u, y - v)).toBeGreaterThan(2.9)));
   });
 

@@ -282,9 +282,10 @@ function trace(edges: Edge[], ring: ReadonlySet<number>): Point[] | null {
 /**
  * Closed lines along real streets, each about the right length for a lap. One search spreads out
  * over the whole town, and then there's one more for each of the `sights`, which starts from the
- * blocks beside it: a railway is often right on the edge of town.
+ * blocks beside it: a railway is often right on the edge of town. The last one is after as much
+ * `main` street as it can get.
  */
-export function everyLap(ways: Way[], sights: Array<(x: number, y: number) => boolean> = [], reach = 700): Point[][] {
+export function everyLap(ways: Way[], sights: Array<(x: number, y: number) => boolean> = [], main: (x: number, y: number, way: Way) => number = () => 0, reach = 700): Point[][] {
   const edges = network(ways, reach);
   const faces = blocks(edges);
   const beside = new Map<number, number[]>();
@@ -337,5 +338,11 @@ export function everyLap(ways: Way[], sights: Array<(x: number, y: number) => bo
     const from = faces.flatMap((round, f) => (round.some((e) => close[e]) ? [f] : []));
     search(from, KEPT / 5, (c) => 3 * Math.min(200, [...c.ring].reduce((t, e) => t + close[e]!, 0)));
   }
+  const under = new Underfoot(ways);
+  const grand = edges.map((e) => {
+    const steps = [...walk(e.line, 12)].map(([x, y]) => { const way = under.at(x, y); return way ? main(x, y, way) : 0; });
+    return (e.length * steps.reduce((t, v) => t + v, 0)) / (steps.length || 1);
+  });
+  search(faces.flatMap((round, f) => (round.some((e) => grand[e]! > 20) ? [f] : [])), KEPT, (c) => 1.5 * [...c.ring].reduce((t, e) => t + grand[e]!, 0));
   return [...found.values()];
 }

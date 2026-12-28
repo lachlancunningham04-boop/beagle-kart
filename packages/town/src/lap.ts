@@ -15,6 +15,7 @@ const VERGE = 1.2; // from the road's edge to the fence
 const TIGHTEST = 9; // radius of the sharpest corner a kart gets round nicely
 const HAIRPIN = 2.55; // radians. Anything sharper is a turn back the way you came
 const GENTLE = 1 / 70; // anything straighter than this is as good as straight
+const DOWNTOWN = 40; // marks out of 100 for being on the main streets
 const ENOUGH = 2800; // laps to try
 const APART = 14; // metres from the edge of one part of the lap to the edge of another
 const FOOT = 5; // metres between looks at what's under us
@@ -305,6 +306,7 @@ function straights(loop: Loop): Array<{ from: number; length: number }> {
 
 /** What the marks are given for. */
 export interface Sights {
+  main(x: number, y: number, way: Way | null): number; // how much of a main street it is, 0 to 1
   shops: Point[];
   busy(x: number, y: number): boolean; // a shop close by
   water(x: number, y: number): boolean;
@@ -328,6 +330,7 @@ export interface Lap {
   marks: number;
   why: Record<string, number>;
   passes: string[]; // the landmarks it goes by
+  along: string[]; // and its main streets, the biggest first. Real, so only ever for the map
   under(s: number): Way | null; // the street or path it's on, measured the same way
 }
 
@@ -335,7 +338,7 @@ export interface Lap {
  * Marks for a loop. The table in docs/planning/edition-3.md was for wide roads and long straights.
  * These want more corners, more paths and a road that keeps changing size.
  */
-function judge(loop: Loop, { busy, water, built, height, landmarks, wet: coast }: Sights) {
+function judge(loop: Loop, { main, busy, water, built, height, landmarks, wet: coast }: Sights) {
   const km = loop.length / 1000;
   const real = loop.corners.filter((c) => Math.abs(c.turn) > 0.3);
   const tight = real.filter((c) => c.radius < 45);
@@ -357,7 +360,7 @@ function judge(loop: Loop, { busy, water, built, height, landmarks, wet: coast }
   const lost = share((x, y, h, i) => [-1, 0, 1].some((d) => built(x - Math.sin(h) * d * Math.min(5.5, sizes[i]! / 2 + 1.5), y + Math.cos(h) * d * Math.min(5.5, sizes[i]! / 2 + 1.5))));
   const through = share((x, y) => built(x, y));
   const seen = landmarks.map((l) => ({ ...l, share: share((x, y) => l.near(x, y)) })).filter((l) => l.share > 0.04);
-  const why = {
+  const fun = {
     landmarks: Math.min(16, seen.reduce((t, l) => t + l.worth * clamp(l.share * 7, 0, 1), 0)),
     rhythm: 16 * peak(real.length / km, 4, 14, 30) + 5 * clamp(spread / 0.6, 0, 1) + 4 * peak(lefts / (tight.length || 1), -0.35, 0.5, 1.35),
     winding: 14 * clamp(1 - long / 0.35, 0, 1),
@@ -369,11 +372,23 @@ function judge(loop: Loop, { busy, water, built, height, landmarks, wet: coast }
     hills: 5 * peak(climb, 0, 22, 90),
     demolition: -120 * lost - 400 * through,
   };
-  return { why, passes: seen.sort((a, b) => b.worth - a.worth).map((l) => l.what), marks: Object.values(why).reduce((a, b) => a + b, 0) };
+  // First of all it's down the main streets in the middle of town. Everything else only picks between those.
+  const streets = new Map<string, number>();
+  let known = 0;
+  dots.forEach(([x, y], i) => {
+    const grand = main(x, y, ways[i]!);
+    known += grand / dots.length;
+    const { name } = ways[i]?.tags ?? {};
+    if (name && grand > 0.4) streets.set(name, (streets.get(name) ?? 0) + grand);
+  });
+  const along = [...streets].filter(([, much]) => much > 4).sort((a, b) => b[1] - a[1]).map(([name]) => name);
+  const why: Record<string, number> = { downtown: DOWNTOWN * clamp(known / 0.5, 0, 1) };
+  for (const [k, v] of Object.entries(fun)) why[k] = k === "demolition" ? v : v * (1 - DOWNTOWN / 100);
+  return { why, along, passes: seen.sort((a, b) => b.worth - a.worth).map((l) => l.what), marks: Object.values(why).reduce((a, b) => a + b, 0) };
 }
 
 /** Where the start line goes: a straight with a street of shops beside it if there is one. */
-function start(loop: Loop, shops: Point[], rings: Through[]): { line: number; good: number } | null {
+function start(loop: Loop, { shops, main }: Sights, rings: Through[]): { line: number; good: number } | null {
   let best: { line: number; good: number } | null = null;
   for (let line = 0; line < loop.length; line += 6) {
     const clear = (from: number, to: number) => {
@@ -387,7 +402,7 @@ function start(loop: Loop, shops: Point[], rings: Through[]): { line: number; go
     while (run < 130 && Math.abs(loop.bend(line + run)) < GENTLE) run += 4;
     const [x, y] = loop.pose(line);
     const busy = shops.filter((p) => Math.hypot(p[0] - x, p[1] - y) < 45).length;
-    const good = peak(run, 30, 85, 190) * 2 + Math.min(1.5, busy / 6) - (rings.some((r) => onGrid(loop, r, line)) ? 5 : 0);
+    const good = peak(run, 30, 85, 190) * 2 + Math.min(1.5, busy / 6) + 1.5 * main(x, y, loop.under(line)) - (rings.some((r) => onGrid(loop, r, line)) ? 5 : 0);
     if (!best || good > best.good) best = { line, good };
   }
   return best;
@@ -511,7 +526,7 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
   }
   good.sort((a, b) => b.marks - a.marks);
   const out: Array<Lap & { dots: Point[] }> = [];
-  const add = ({ loop, marks, why, passes }: (typeof good)[number]) => {
+  const add = ({ loop, marks, why, passes, along }: (typeof good)[number]) => {
     if (out.length === most) return;
     // Cutting a corner can still clip a building the street goes round.
     for (let s = 0; s < loop.length; s += 1.5) {
@@ -525,7 +540,7 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
     if (out.some((other) => dots.filter(([x, y]) => away(x, y, [...other.dots, other.dots[0]!]) < 14).length > 42)) return;
     const other = backwards(loop);
     const [ours, theirs] = [loop, other].map((l) => ringsOf(l, rounds, sights.built)) as [Through[], Through[]];
-    const [here, there] = [start(loop, sights.shops, ours), start(other, sights.shops, theirs)];
+    const [here, there] = [start(loop, sights, ours), start(other, sights, theirs)];
     if (!here && !there) return;
     const flip = (there?.good ?? -1) > (here?.good ?? -1);
     const way = flip ? other : loop;
@@ -539,6 +554,7 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
       marks: clamp(Math.round(marks), 0, 100),
       why,
       passes,
+      along,
       under: (s) => way.under(s + line - LEAD_IN),
       dots,
     });

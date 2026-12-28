@@ -8,7 +8,7 @@ export type Ask = { job: number; found: Found } | { job: number; lap: number };
 export type Answer = { job: number } & (
   | { step: string }
   | { model: Model }
-  | { laps: Array<{ course: CourseFile; marks: number; passes: string[] }> }
+  | { laps: Array<{ course: CourseFile; marks: number; passes: string[]; along: string[] }> }
   | { town: TownFile; lap: number }
   | { sorry: string }
 );
@@ -26,7 +26,7 @@ port.onmessage = async ({ data }) => {
       port.postMessage({ job, model: modelOf(facts) });
       step("Trying every way round the block");
       known = { job, survey: survey(facts, idOf(data.found)) };
-      port.postMessage({ job, laps: known.survey.laps.map(({ course, marks, passes }) => ({ course, marks, passes })) });
+      port.postMessage({ job, laps: known.survey.laps.map(({ course, marks, passes, along }) => ({ course, marks, passes, along })) });
     } else if (known?.job === job) {
       const lap = known.survey.laps[data.lap];
       if (!lap) return;

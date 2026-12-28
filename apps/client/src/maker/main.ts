@@ -36,7 +36,7 @@ let wanted = 0; // which lap is picked
 let began = 0;
 let made: TownFile[] = []; // by lap, so going back to one is instant
 let showing: TownFile | null = null;
-let sights: string[] = []; // what each lap goes past, in words
+let sights: string[] = []; // what each lap goes down and past, in words
 
 let model: Shown | null = null;
 
@@ -74,9 +74,15 @@ function button(name: string, about: string, act: () => void): HTMLButtonElement
   return el;
 }
 
+/** "down Main Street and Bank Street, past the railway and the park". */
+function tour(along: string[], passes: string[]): string {
+  const [down, past] = [listed(along), listed(passes.flatMap((p) => SIGHTS[p] ?? p))];
+  return [down && `down ${down}`, past && `past ${past}`].filter(Boolean).join(", ");
+}
+
 /** "the railway, the station and the park", the best three. */
-function past(passes: string[]): string {
-  const names = passes.flatMap((p) => SIGHTS[p] ?? p).slice(0, 3);
+function listed(all: string[]): string {
+  const names = all.slice(0, 3);
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }
 
@@ -138,7 +144,7 @@ function show(file: TownFile): void {
   go.disabled = false;
   const homes = file.buildings.length;
   const trees = Object.keys(TREES).reduce((n, kind) => n + (file.things[kind]?.length ?? 0), 0);
-  pick("[data-about]").textContent = `${PLACES[file.environment ?? "coast"]}: ${(new Road(file.course).length / 1000).toFixed(1)} km lap, ${homes} buildings, ${trees} trees.${sights[wanted] ? ` It goes past ${sights[wanted]}.` : ""}`;
+  pick("[data-about]").textContent = `${PLACES[file.environment ?? "coast"]}: ${(new Road(file.course).length / 1000).toFixed(1)} km lap, ${homes} buildings, ${trees} trees.${sights[wanted] ? ` It goes ${sights[wanted]}.` : ""}`;
 }
 
 worker.onmessage = ({ data }: MessageEvent<Answer>) => {
@@ -156,12 +162,12 @@ worker.onmessage = ({ data }: MessageEvent<Answer>) => {
     }).catch(() => (table.hidden = true));
   } else if ("laps" in data) {
     if (!data.laps.length) return tell("There's no block here the karts can lap. Try a town with a few streets in a grid.");
-    sights = data.laps.map(({ passes }) => past(passes));
+    sights = data.laps.map(({ along, passes }) => tour(along, passes));
     laps.replaceChildren(
       ...data.laps.map(({ course, marks }, i) => {
         const el = button("", `${marks}`, () => choose(i));
         el.className = "tile";
-        el.setAttribute("aria-label", `Lap ${i + 1}, ${marks} out of 100${sights[i] ? `, past ${sights[i]}` : ""}`);
+        el.setAttribute("aria-label", `Lap ${i + 1}, ${marks} out of 100${sights[i] ? `, ${sights[i]}` : ""}`);
         el.innerHTML = `${roadMap(new Road(course))}<span>${marks}</span>`;
         return el;
       }),

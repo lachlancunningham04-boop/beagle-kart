@@ -4,6 +4,7 @@
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { PMTiles } from "pmtiles";
+import { heart } from "./downtown";
 import { Flat, area, inside, lonLatOf, tileAt } from "./geo";
 import type { Area, Dot, Facts, Famous, Outline, Point, Way } from "./types";
 
@@ -73,21 +74,9 @@ async function overpass(query: string): Promise<Element[]> {
  */
 async function mainStreet([lat, lon]: Found["where"]): Promise<Found["where"]> {
   const near = `(around:${LOOK},${lat},${lon})`;
-  const shops = await overpass(`(node${near}[shop];node${near}[amenity~"^(cafe|pub|restaurant|bank|fast_food|post_office|pharmacy)$"];);out;`);
+  const shops = await overpass(`(node${near}[shop];node${near}[amenity~"^(cafe|pub|restaurant|bank|fast_food|post_office|pharmacy|townhall|theatre|cinema|library|courthouse)$"];);out;`);
   const flat = new Flat(lat, lon);
-  const dots = shops.map((n) => flat.xy(n.lon!, n.lat!));
-  let best = 0;
-  let at: Point = [0, 0];
-  for (const [x, y] of dots) {
-    const close = dots.filter(([px, py]) => Math.hypot(px - x, py - y) < 170);
-    // A knot of shops a long way off has to be much bigger to win.
-    const pull = close.length * (1 - Math.hypot(x, y) / (LOOK * 1.6));
-    if (pull > best) {
-      best = pull;
-      at = [close.reduce((t, p) => t + p[0], 0) / close.length, close.reduce((t, p) => t + p[1], 0) / close.length];
-    }
-  }
-  const [mx, my] = flat.lonlat(...at);
+  const [mx, my] = flat.lonlat(...heart(shops.map((n) => ({ tags: n.tags ?? {}, at: flat.xy(n.lon!, n.lat!) })), LOOK));
   return [my, mx];
 }
 
@@ -115,8 +104,9 @@ async function streets(flat: Flat): Promise<{ ways: Way[]; dots: Dot[] }> {
     TRACKS, PLANT, STONES, "office", "craft", "telecom=exchange", 'leisure~"^(picnic_table|playground|bandstand)$"',
   ];
   const found = await overpass(`(${ways.map((t) => `way${near}[${t}];`).join("")}${nodes.map((t) => `node${near}[${t}];`).join("")});out geom;`);
-  // Only the tags the rules use come through. Shop names stay behind: nobody asked them.
-  const tidy = (tags: Record<string, string> = {}) => Object.fromEntries(TAGS.flatMap((k) => (tags[k] ? [[k, tags[k]]] : [])));
+  // Only the tags the rules use come through. Streets keep their names, to tell the main ones by.
+  // Shop names stay behind: nobody asked them.
+  const tidy = (tags: Record<string, string> = {}) => Object.fromEntries((tags.highway ? [...TAGS, "name"] : TAGS).flatMap((k) => (tags[k] ? [[k, tags[k]]] : [])));
   return {
     ways: found.flatMap((e) =>
       e.type === "way" && e.geometry ? [{ tags: tidy(e.tags), nodes: e.nodes!, line: e.geometry.map((p) => flat.xy(p.lon, p.lat)) }] : [],

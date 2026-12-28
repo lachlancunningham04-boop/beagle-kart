@@ -2,6 +2,7 @@
 // which laps are any good. One survey does for every lap somebody might pick.
 
 import { area, clamp, makeGrid, middle, readGrid } from "./geo";
+import { downtownOf, type Downtown } from "./downtown";
 import { environmentOf } from "./environment";
 import { bestLaps, type Landmark, type Lap, type Sights } from "./lap";
 import { Mask } from "./mask";
@@ -28,6 +29,7 @@ export interface Survey {
   water: Mask; // salt or fresh
   seaward(x: number, y: number): number; // metres out from the waterline, below 0 on land
   land(x: number, y: number): number; // smoothed, above the sea
+  downtown: Downtown;
   laps: Lap[]; // the best first
 }
 
@@ -60,7 +62,9 @@ export function survey(found: Facts, id: string): Survey {
   const built = new Mask(WHOLE, 2);
   for (const { shape } of facts.outlines) built.fill([shape]);
   const seaward = sea ? shoreline(salt) : () => -Infinity;
+  const downtown = downtownOf([...facts.dots, ...round].filter(({ tags }) => tags.shop || tags.office || SELLS.test(tags.amenity ?? "") || /^(townhall|courthouse)$/.test(tags.amenity ?? "")), shops.map((p) => p.at));
   const sights: Sights = {
+    main: downtown.main,
     shops: shops.map((p) => p.at),
     busy: (x, y) => busy.at(x, y),
     built: (x, y) => built.at(x, y),
@@ -71,9 +75,9 @@ export function survey(found: Facts, id: string): Survey {
   };
   const streets = outdoors(raceable(facts.ways, facts.areas), built);
   const ways = [...streets, ...shortCuts(facts, streets, water, built)];
-  const closed = everyLap(ways, sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near));
+  const closed = everyLap(ways, sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near), downtown.main);
   const laps = bestLaps(closed, new Underfoot(ways), roundabouts(facts.ways), sights, facts.name, id);
-  return { facts, environment: environmentOf(facts, sea), shops, sea, water, seaward, land, laps };
+  return { facts, environment: environmentOf(facts, sea), shops, sea, water, seaward, land, downtown, laps };
 }
 
 /** Things that make one lap more fun to look at than another, a little way off either side. */

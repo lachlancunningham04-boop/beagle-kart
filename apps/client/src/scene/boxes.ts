@@ -49,7 +49,7 @@ export class Boxes {
     const random = seeded(Math.round(road.length));
     this.stacks = corners(road).map(({ s, side }) => {
       const boxes = PILE.map(([along, up]): Box => {
-        const p = road.edge(s + along * (SIZE + 0.05), side, 0.1 + random() * 0.08);
+        const p = road.edge(s + along * (SIZE + 0.05), side, 0.42 + random() * 0.08); // clear of the white line
         const at = toWorld(p.x, p.y, under(p.x, p.y, s) + HALF + up * SIZE);
         const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.heading + (random() - 0.5) * 0.3);
         return { at, turn, v: new THREE.Vector3(), w: new THREE.Vector3(), start: [at.clone(), turn.clone()] };
