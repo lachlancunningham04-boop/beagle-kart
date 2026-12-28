@@ -95,7 +95,7 @@ const TAGS = [
   "highway", "junction", "tunnel", "bridge", "service", "access", "area", "surface", "crossing", "natural", "landuse", "leisure",
   "man_made", "waterway", "amenity", "shop", "tourism", "historic", "parking", "layer",
   "railway", "power", "office", "craft", "sport", "footway", "leaf_type", "intermittent", "width",
-  "religion", "denomination", "gauge", "telecom",
+  "religion", "denomination", "gauge", "telecom", "lanes", "oneway", "traffic_calming", "foot", "indoor", "covered",
 ];
 
 // The things a town runs on. Asked for by name, because the map also has every manhole cover.
@@ -111,7 +111,7 @@ async function streets(flat: Flat): Promise<{ ways: Way[]; dots: Dot[] }> {
     'amenity~"^(cinema|theatre)$"', "tourism=hotel",
   ];
   const nodes = [
-    "natural=tree", "shop", "amenity", "tourism", 'highway~"^(crossing|bus_stop|traffic_signals|street_lamp)$"',
+    "natural=tree", "shop", "amenity", "tourism", 'highway~"^(crossing|bus_stop|traffic_signals|street_lamp|mini_roundabout|turning_circle|turning_loop)$"', "traffic_calming",
     TRACKS, PLANT, STONES, "office", "craft", "telecom=exchange", 'leisure~"^(picnic_table|playground|bandstand)$"',
   ];
   const found = await overpass(`(${ways.map((t) => `way${near}[${t}];`).join("")}${nodes.map((t) => `node${near}[${t}];`).join("")});out geom;`);

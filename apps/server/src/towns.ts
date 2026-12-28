@@ -95,7 +95,7 @@ export function checkTown(file: unknown): CourseFile {
   need(course.closed === true && Number.isInteger(course.laps) && number(course.laps, 1, 9), "its laps");
 
   const line = course.centreline;
-  need(list(line, 50, 2500) && line.every((p) => place(p, 3) && number(p[2], 6, 30)), "its road");
+  need(list(line, 50, 2500) && line.every((p) => place(p, 3) && number(p[2], 3, 40)), "its road");
   let long = 0;
   line.forEach(([x, y], i) => {
     const [nx, ny] = line[(i + 1) % line.length]!;

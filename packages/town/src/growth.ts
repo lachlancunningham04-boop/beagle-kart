@@ -9,7 +9,7 @@ import { Mask } from "./mask";
 import type { Painting } from "./paint";
 import type { Shores } from "./shore";
 import { within, type Site } from "./site";
-import { WIDTHS, paved } from "./streets";
+import { paved, widthOf } from "./streets";
 import type { Building, Point, Spot, TownFile } from "./types";
 
 const TREES = 1100; // as many as a phone will draw
@@ -138,7 +138,7 @@ function trees(site: Site, kinds: Growing, buildings: Building[], { islands, gar
     if (!paved(w) || w.tags.highway === "service") continue;
     for (const run of within(w.line, box, 0)) {
       for (const [x, y, along] of walk(run, 17, dice.between(6, 17))) {
-        const out = WIDTHS[w.tags.highway!]! / 2 + 3.4;
+        const out = widthOf(w) / 2 + 3.4;
         for (const side of [1, -1]) {
           if (dice.roll() < (busy.at(x, y) ? 0.75 : 0.35)) continue;
           plant(x - Math.sin(along) * out * side, y + Math.cos(along) * out * side, kinds.street, [0.6, 1], 1);

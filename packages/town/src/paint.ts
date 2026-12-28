@@ -6,7 +6,7 @@ import type { Laid } from "./infrastructure";
 import { area, away, inside, lengthOf, middle, round, simplify } from "./geo";
 import type { Shores } from "./shore";
 import { clip, within, type Site } from "./site";
-import { paved, surfaceOf, widthOf } from "./streets";
+import { painted, paved, surfaceOf, widthOf } from "./streets";
 import type { Box, Building, Paint, Point, Stroke, Surface, Way } from "./types";
 import { yards } from "./yards";
 import { Mask } from "./mask";
@@ -35,8 +35,7 @@ const COVER: Array<[RegExp, Paint]> = [
   [/^land:riverbed$/, "sand"],
 ];
 const CARS = 340;
-const PATCH = 8; // metres of our lap at a time
-const PAVED = /paving|concrete|sett|brick|cobble/;
+const PATCH = 6; // metres of our lap at a time
 
 const STREET: Record<Surface, Paint> = { asphalt: "street", concrete: "concrete", setts: "setts", dirt: "dirt" };
 
@@ -85,7 +84,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
   const plan = yards(site, buildings, (full) => {
     full.on.forEach((v, i) => (full.on[i] = v | laid.busy.on[i]!));
     for (const lot of lots) full.fill([lot]);
-    for (const w of ways) if (/^(pedestrian|footway|path|cycleway|steps|track|bridleway)$/.test(w.tags.highway ?? "")) full.line(w.line, 4);
+    for (const w of ways) if (/^(pedestrian|footway|path|cycleway|steps|track|bridleway)$/.test(w.tags.highway ?? "")) full.line(w.line, Math.max(4, widthOf(w)));
     for (const a of facts.areas) if (/^(water:|land_use:(pitch|track|pedestrian|park|garden|playground)|land:(beach|sand|riverbed))/.test(a.kind)) full.fill(a.rings);
     for (const w of facts.ways) if (w.tags.highway === "pedestrian" && w.tags.area === "yes") full.fill([w.line]);
     for (const b of buildings) for (const [part, side, gap] of b.fronts) {
@@ -112,9 +111,9 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
   }
   for (const w of ways) {
     const { highway = "", surface = "" } = w.tags;
-    if (highway === "pedestrian") line(ground, surfaceOf(w) === "setts" ? "setts" : "brick", w.line, 5);
+    if (highway === "pedestrian") line(ground, surfaceOf(w) === "setts" ? "setts" : "brick", w.line, widthOf(w));
     else if (/^(footway|path|cycleway|steps|track|bridleway)$/.test(highway) && w.tags.footway !== "crossing" && w.tags.footway !== "sidewalk") {
-      line(ground, /^(dirt|sand|ground|earth)$/.test(surface) || highway === "track" ? "dirt" : "path", w.line, PAVED.test(surface) ? 3 : 2);
+      line(ground, /^(dirt|sand|ground|earth)$/.test(surface) || highway === "track" ? "dirt" : "path", w.line, widthOf(w));
     }
   }
   for (const w of facts.ways) if (w.tags.highway === "pedestrian" && w.tags.area === "yes") fill(ground, "brick", [w.line], 0.4);
@@ -249,27 +248,27 @@ function park(shape: Point[], free: (x: number, y: number) => boolean) {
   return rows;
 }
 
-/** What our own lap is made of, wherever that isn't asphalt: the street underneath it decides. */
-export function surfacesOf({ survey, road }: Site): Array<[from: number, to: number, of: Surface]> {
-  const streets = survey.facts.ways.filter((w) => paved(w) && surfaceOf(w) !== "asphalt");
-  const plain = survey.facts.ways.filter((w) => paved(w) && surfaceOf(w) === "asphalt");
-  if (!streets.length) return [];
-  const under = (s: number): Surface => {
-    const { x, y } = road.at(s);
-    let [best, least]: [Surface, number] = ["asphalt", 9];
-    for (const w of [...streets, ...plain]) {
-      const d = away(x, y, w.line);
-      if (d < least - 0.5) [best, least] = [surfaceOf(w), d];
-    }
-    return best;
-  };
-  const out: Array<[number, number, Surface]> = [];
-  for (let s = 0; s < road.length; s += PATCH) {
-    const of = under(s + PATCH / 2);
+/** Runs of the lap where `of` gives the same answer, leaving out the `usual` one. */
+function runs<T>({ road, lap }: Site, of: (way: Way) => T, usual: T): Array<[from: number, to: number, of: T]> {
+  const steps = Math.ceil(road.length / PATCH);
+  const under = Array.from({ length: steps }, (_, i) => {
+    const way = lap.under((i + 0.5) * PATCH);
+    return way ? of(way) : usual;
+  });
+  // Not just where it crosses one.
+  const now = under.map((v, i) => (under[(i + 1) % steps] !== v && under[(i + steps - 1) % steps] !== v ? under[(i + 1) % steps]! : v));
+  const out: Array<[number, number, T]> = [];
+  for (const [i, v] of now.entries()) {
+    const [s, to] = [i * PATCH, Math.min((i + 1) * PATCH, round(road.length, 2))];
     const last = out.at(-1);
-    const to = Math.min(s + PATCH, round(road.length, 2));
-    if (last?.[2] === of && last[1] === s) last[1] = to;
-    else if (of !== "asphalt") out.push([s, to, of]);
+    if (last?.[2] === v && last[1] === s) last[1] = to;
+    else if (v !== usual) out.push([s, to, v]);
   }
-  return out.filter(([from, to]) => to - from > PATCH * 2); // not just where it crosses one
+  return out;
 }
+
+/** What our own lap is made of, wherever that isn't asphalt. */
+export const surfacesOf = (site: Site) => runs<Surface>(site, surfaceOf, "asphalt");
+
+/** How many lanes there are to paint, wherever that isn't two. */
+export const lanesOf = (site: Site) => runs(site, painted, 2);

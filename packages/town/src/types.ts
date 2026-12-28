@@ -152,6 +152,7 @@ export interface TownFile {
   winter?: Winter; // and from before this, "cool"
   region?: Region; // left out where nobody has looked into how they build yet
   surfaces?: Array<[from: number, to: number, of: Surface]>; // round the lap, wherever it isn't asphalt
+  lanes?: Array<[from: number, to: number, count: number]>; // and wherever there aren't two of them. A path has none
   box: Box; // the part built in detail
   road: number[]; // heights, evenly spaced round the lap
   near: Grid;

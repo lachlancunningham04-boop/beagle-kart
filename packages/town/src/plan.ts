@@ -8,7 +8,7 @@ import { dress, grow, piersOf } from "./growth";
 import { lay } from "./infrastructure";
 import type { Lap } from "./lap";
 import { Names } from "./names";
-import { paintTown, surfacesOf } from "./paint";
+import { lanesOf, paintTown, surfacesOf } from "./paint";
 import { regionFile } from "./regions";
 import { shores } from "./shore";
 import { Site } from "./site";
@@ -32,6 +32,7 @@ export function planTown(survey: Survey, lap: Lap): TownFile {
     winter: winterOf(survey.facts),
     ...(region && { region }),
     surfaces: surfacesOf(site),
+    lanes: lanesOf(site),
     box: site.box,
     road: site.heights,
     near: site.near,
