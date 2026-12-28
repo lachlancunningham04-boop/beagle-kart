@@ -49,6 +49,7 @@ interface Rim {
   to: number;
   angle: number;
   arc: number; // radians, above 0 anticlockwise
+  corner?: RoadPose; // where the two streets meet, if that's before they get to the ring
 }
 
 /** Something a kart has run into: where it should be, and which way the wall runs. */
@@ -209,9 +210,10 @@ export class Road {
   edge(s: number, side: 1 | -1, out: number): RoadPose {
     const width = this.at(s).width;
     for (const ring of this.rings) {
-      const { from, to, angle, arc } = this.rim(ring, side, out);
+      const { from, to, angle, arc, corner } = this.rim(ring, side, out);
       const along = this.between(ring.from, s);
       if (along < from || along > to) continue;
+      if (corner) return corner;
       const a = angle + (arc * (along - from)) / (to - from);
       const r = ring.outer + out;
       return { x: ring.x + cos(a) * r, y: ring.y + sin(a) * r, heading: wrapAngle(a + (Math.sign(arc || 1) * Math.PI) / 2), width };
@@ -317,23 +319,49 @@ export class Road {
     let rim = this.rims.get(key);
     if (rim) return rim;
     const r = ring.outer + out;
+    const way = side === ring.turn ? -ring.turn : ring.turn;
+    let missed = 0;
     const find = (first: number, way: 1 | -1) => {
-      for (let d = 0; d < 30; d += 0.1) {
+      let [best, nearest, angle] = [first, Infinity, 0];
+      for (let d = 0; d < 10 + ring.span / 3; d += 0.1) {
         const s = ring.from + first + way * d;
         const p = this.beside(s, side * (this.at(s).width / 2 + out));
-        if (length(p.x - ring.x, p.y - ring.y) <= r) return [first + way * d, atan2(p.y - ring.y, p.x - ring.x)] as const;
+        const far = length(p.x - ring.x, p.y - ring.y);
+        if (far < nearest) [best, nearest, angle] = [first + way * d, far, atan2(p.y - ring.y, p.x - ring.x)];
+        if (far <= r) return [best, angle] as const;
       }
-      return [first < 0 ? 0 : ring.span, ring.start + (first < 0 ? 0 : ring.turn * ring.sweep)] as const;
+      missed++;
+      return [best, angle] as const;
     };
     const [from, angle] = find(-10, 1);
     const [to, last] = find(ring.span + 10, -1);
-    const way = side === ring.turn ? -ring.turn : ring.turn;
     let arc = way * (last - angle);
     arc -= TURN * Math.floor(arc / TURN);
-    if (way === ring.turn && arc > ring.sweep + 0.6) arc = 0; // the two streets meet before they get to it
-    rim = { from, to: Math.max(to, from + 0.5), angle, arc: way * arc };
+    if (missed === 2) rim = { from: Infinity, to: -Infinity, angle, arc: 0 }; // a tight turn off can go by outside it, and then it's street all the way
+    else rim = { from, to: Math.max(to, from + 0.5), angle, arc: way * arc };
+    if (!missed && way === ring.turn && arc > ring.sweep + 0.6) rim = this.meeting(ring, side, out, angle); // the two streets meet before they get to it
     this.rims.set(key, rim);
     return rim;
+  }
+
+  /** The corner between the street in and the street out, where one edge runs into the other. */
+  private meeting(ring: Ring, side: 1 | -1, out: number, angle: number): Rim {
+    const edge = (along: number) => this.beside(ring.from + along, side * (this.at(ring.from + along).width / 2 + out));
+    // The first place on one street's edge that's inside the other street.
+    const reach = (first: number, way: 1 | -1, other: number) => {
+      for (let d = 40; d > -ring.span / 2; d -= 0.1) {
+        const p = edge(first + way * d);
+        for (let o = -ring.span / 2; o < 46; o += 0.5) {
+          const q = this.at(ring.from + other - way * o);
+          if (length(p.x - q.x, p.y - q.y) < q.width / 2 + out) return first + way * d;
+        }
+      }
+      return first;
+    };
+    const from = reach(0, -1, ring.span);
+    const to = Math.max(from + 0.5, reach(ring.span, 1, 0));
+    const [a, b] = [edge(from), edge(to)];
+    return { from, to, angle, arc: 0, corner: { ...a, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, heading: a.heading + wrapAngle(b.heading - a.heading) / 2 } };
   }
 
   /** Whether a spot on the centreline is still out in the street, not in the ring. */

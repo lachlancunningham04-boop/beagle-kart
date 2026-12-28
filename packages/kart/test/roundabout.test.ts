@@ -1,6 +1,6 @@
 import { type CourseFile, courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
-import { type Controls, Road, type SimKart, coast, dogDrives, followRoad, spawn, step, wrapAngle } from "../src";
+import { type Controls, FEEL, Road, type SimKart, coast, dogDrives, followRoad, spawn, step, wrapAngle } from "../src";
 
 const RING = [0, 0, 5.5, 13.5] as const;
 const FAR = 90;
@@ -121,6 +121,43 @@ describe.each([["straight over", 0], ["left", Math.PI / 2], ["right", -Math.PI /
       kart = next;
     }
   });
+});
+
+/** Round and round, steering like someone with only a left key. */
+function lapsOf(way: 1 | -1, drift: boolean, speed: number) {
+  const road = through(0);
+  let kart: SimKart = { ...spawn("a", 0, road), y: -9.5 * way, x: 0, heading: 0, speed, s: road.locate(0, -9.5 * way).s };
+  let [furthest, slowest] = [0, Infinity];
+  for (let tick = 0; tick < 300; tick++) {
+    const far = Math.hypot(kart.x, kart.y);
+    if (speed > FEEL.topSpeed) kart = { ...kart, boostLeft: 1 };
+    kart = step(kart, { steer: far > 9.5 ? -way : drift ? way * 0.2 : 0, brake: false, drift, item: false }, road, tick).kart;
+    furthest = Math.max(furthest, far);
+    slowest = Math.min(slowest, kart.speed);
+  }
+  return { furthest, slowest };
+}
+
+test.each([1, -1] as const)("a kart holds a roundabout with your foot down and never touches the rails, and sliding round is quicker (%s)", (way) => {
+  const [driving, sliding, flying] = [lapsOf(way, false, FEEL.topSpeed), lapsOf(way, true, FEEL.topSpeed), lapsOf(way, true, FEEL.boostSpeed)];
+  expect(driving.furthest).toBeLessThan(RING[3] + 0.3);
+  expect(driving.slowest).toBeGreaterThan(FEEL.topSpeed - 4);
+  expect(sliding.furthest).toBeLessThan(RING[3] - 1);
+  expect(sliding.slowest).toBeGreaterThan(driving.slowest);
+  expect(flying.furthest).toBeLessThan(RING[3]);
+});
+
+test.each([0, 0.7, Math.PI / 2, 2.1, -Math.PI / 2, -2.1])("the fence stays off the road where the streets meet the ring (out at %s)", (out) => {
+  const road = through(out);
+  for (const side of [1, -1] as const) {
+    let was = road.edge(20, side, 1.3);
+    for (let s = 20; s < 150; ) {
+      s = road.next(s, side, 1.3, 3);
+      const now = road.edge(s, side, 1.3);
+      for (const t of [0, 0.25, 0.5, 0.75]) expect(road.gap(was.x + (now.x - was.x) * t, was.y + (now.y - was.y) * t)).toBeGreaterThan(0.6);
+      was = now;
+    }
+  }
 });
 
 test("facing goes round the ring with you", () => {

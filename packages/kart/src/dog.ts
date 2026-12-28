@@ -11,8 +11,9 @@ export function dogDrives(road: Road, kart: SimKart): Controls {
   });
   if (ring && otherWay(road, ring, kart)) {
     const { detour } = ring;
-    return followRoad(detour, { ...kart, s: detour.locate(kart.x, kart.y).s }, 0);
+    return followRoad(detour, { ...kart, s: detour.locate(kart.x, kart.y).s }, ring.turn * 0.8); // a bit wide, to miss the island
   }
+  if (ring) return followRoad(road, kart, -ring.turn * 1.2);
   const ahead = kart.s + 3 + kart.speed * 0.3;
   let lane = 0;
   for (const { spots, detour } of road.scents) {

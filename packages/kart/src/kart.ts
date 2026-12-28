@@ -14,10 +14,18 @@ export const FEEL = {
   brake: 34,
   coast: 13,
   vergeSpeed: 16,
-  gripTurn: 1.3, // most yaw at speed, rad/s
+  gripTurn: 1.55, // most yaw at speed, rad/s
   tightest: 1 / 7, // most curvature at a crawl, 1/m
   driftMinSpeed: 13,
-  driftTurn: [0.42, 1.3] as const, // yaw range while sliding: steering out .. steering in
+  driftTurn: [0.42, 1.8] as const, // yaw range while sliding: steering out .. steering in
+  gripMost: 2.7, // and on a road that bends tighter than that, like a roundabout, up to this
+  driftMost: 3.4,
+  insideRoom: 3, // metres from the inside rail where a slide starts to ease off
+  insideSight: 0.35, // and how many seconds ahead that looks
+  insideTurn: 0.4, // share of the road's own bend it still turns when it's right there
+  lift: 0.95, // share of all that turn it will lift off to stay inside of, down to no less than
+  liftTo: 17,
+  bite: [1.12, 1.35] as const, // how much more than the road's own bend you get there: driving .. sliding
   driftSlip: 0.42,
   driftDrag: 0.93, // share of top speed kept while sliding
   chargeTime: 0.8, // seconds of sliding to a full charge
@@ -88,7 +96,8 @@ export function step(
 
 /** Steer towards a lane on the road ahead, slowing for bends too tight to take flat out. */
 export function followRoad(road: Road, kart: KartState, lateral: number): Controls {
-  const aim = road.beside(kart.s + 5 + kart.speed * 0.35, lateral);
+  // Look too far round a tight one and you'd cut straight across the inside of it.
+  const aim = road.beside(kart.s + Math.max(6, Math.min(5 + kart.speed * 0.35, 1.1 / Math.max(1e-3, curve(road, kart.s)))), lateral);
   const want = atan2(aim.y - kart.y, aim.x - kart.x);
   const steer = Math.min(1, Math.max(-1, -wrapAngle(want - kart.heading) * 3.5));
   return { steer, brake: kart.speed > cornering(road, kart), drift: false, item: false };
@@ -127,38 +136,82 @@ function drive(kart: SimKart, input: Controls, road: Road, done: boolean): void 
   }
 
   let yaw: number;
+  const need = kart.speed * bend(road, kart);
   if (kart.driftDir !== 0) {
     const lean = (steer * kart.driftDir + 1) / 2; // 0 steering out, 1 steering in
     const [wide, tight] = FEEL.driftTurn;
-    yaw = kart.driftDir * (wide + (tight - wide) * lean);
+    const most = Math.max(tight, Math.min(FEEL.driftMost, need * FEEL.bite[1]));
+    // About to reach the inside rail, it eases off, so holding on never puts you into it.
+    const room = Math.max(0, Math.min(1, inside(road, kart) / FEEL.insideRoom));
+    const enough = Math.min(most, need * FEEL.insideTurn);
+    yaw = kart.driftDir * (wide + (enough + (most - enough) * room - wide) * lean);
     kart.driftCharge = Math.min(1, kart.driftCharge + (DT / FEEL.chargeTime) * (0.5 + 0.5 * lean));
   } else {
-    yaw = steer * Math.min(FEEL.gripTurn, kart.speed * FEEL.tightest);
+    const most = Math.max(FEEL.gripTurn, Math.min(FEEL.gripMost, need * FEEL.bite[0]));
+    yaw = steer * Math.min(most, kart.speed * FEEL.tightest);
   }
   const slip = -kart.driftDir * FEEL.driftSlip;
   kart.slip += (slip - kart.slip) * Math.min(1, DT * 9);
   kart.heading = wrapAngle(kart.heading - yaw * DT);
 
-  engine(kart, input.brake, onVerge);
+  // Too fast for a bend this tight, and turning hard for it: the kart lifts off a bit by itself.
+  const turning = kart.driftDir ? kart.driftDir * steer : Math.abs(steer);
+  const most = kart.driftDir ? FEEL.driftMost : FEEL.gripMost;
+  const hold = turning > 0.5 ? Math.max(FEEL.liftTo, (most * FEEL.lift) / Math.max(1e-3, need / Math.max(1, kart.speed))) : Infinity;
+  engine(kart, input.brake, onVerge, hold);
   kart.x += cos(kart.heading) * kart.speed * DT;
   kart.y += sin(kart.heading) * kart.speed * DT;
   scrape(kart, road);
   kart.s = road.locate(kart.x, kart.y, kart.s).s;
 }
 
+/** Metres there'll be, a moment from now, between a sliding kart and the rail it's sliding round, or the island. */
+function inside(road: Road, kart: SimKart): number {
+  const [c, d] = [cos(kart.heading), sin(kart.heading)];
+  for (const ring of road.rings) {
+    const [x, y] = [ring.x - kart.x, ring.y - kart.y];
+    const far = length(x, y);
+    if (far >= ring.outer) continue;
+    if ((c * y - d * x) * kart.driftDir > 0) return Infinity; // turning off, away from it
+    return far - ring.island - FEEL.kartHalfWidth - (kart.speed * FEEL.insideSight * Math.max(0, c * x + d * y)) / Math.max(1, far);
+  }
+  const { s, lateral } = road.locate(kart.x, kart.y, kart.s);
+  const here = road.at(s);
+  const into = -wrapAngle(kart.heading - here.heading) * kart.driftDir;
+  return reach(here.width) + kart.driftDir * lateral - kart.speed * FEEL.insideSight * Math.max(0, sin(into));
+}
+
+/** How sharply the road turns about here, 1/m. On a roundabout it's the circle you're on, whichever way you go. */
+function bend(road: Road, kart: SimKart): number {
+  for (const { x, y, island, outer } of road.rings) {
+    const far = length(kart.x - x, kart.y - y);
+    if (far < outer + FEEL.vergeWidth) return 1 / Math.max(island + 1, Math.min(far, (island + outer) / 2));
+  }
+  return curve(road, kart.s);
+}
+
+/** The sharpest the middle of the road gets from just behind `s` to a bit past it, 1/m. */
+function curve(road: Road, s: number): number {
+  let most = 0;
+  for (const ahead of [-2, 3, 8]) most = Math.max(most, Math.abs(wrapAngle(road.at(s + ahead + 3).heading - road.at(s + ahead - 3).heading)) / 6);
+  return most;
+}
+
 /** Karts accelerate by themselves, so speed only depends on what they are doing. */
-function engine(kart: SimKart, brake: boolean, onVerge: boolean): void {
+function engine(kart: SimKart, brake: boolean, onVerge: boolean, hold = Infinity): void {
   const boosting = kart.boostLeft > 0;
   let target = boosting ? FEEL.boostSpeed : FEEL.topSpeed;
   if (kart.driftDir !== 0) target *= FEEL.driftDrag;
   if (onVerge && !boosting) target = Math.min(target, FEEL.vergeSpeed);
+  target = Math.min(target, hold);
   if (brake) target = 0;
+  const lifting = hold === target;
   const rate =
     kart.speed < target
       ? boosting
         ? FEEL.boostAccel
         : FEEL.accel
-      : brake
+      : brake || lifting
         ? FEEL.brake
         : FEEL.coast;
   const gap = target - kart.speed;
@@ -174,7 +227,8 @@ export function coast(before: SimKart, road: Road): SimKart {
   const detour = road.detourAt(before.x, before.y, before.s)?.detour;
   if (detour) {
     const kart = coast({ ...before, s: detour.locate(before.x, before.y).s }, detour);
-    return { ...kart, s: road.locate(kart.x, kart.y, before.s).s };
+    const { x, y } = road.wall(kart.x, kart.y, before.s, FEEL.vergeWidth, FEEL.kartHalfWidth) ?? kart; // off the island
+    return { ...kart, x, y, s: road.locate(x, y, before.s).s };
   }
   const kart: SimKart = { ...before, scent: [...before.scent] };
   const spot = road.locate(kart.x, kart.y, kart.s);

@@ -185,6 +185,7 @@ function corners(road: Road): Array<{ s: number; side: 1 | -1 }> {
   for (const { s, bend } of bends) {
     const at = road.wrap(s + 7);
     if (Math.abs(road.between(road.wrap(road.course.gates[0] ?? 0), at)) < 45) continue; // not on the grid
+    if (road.rings.some((r) => { const along = road.between(r.from, at); return along > -20 && along < r.span + 20; })) continue; // nor where everyone's going round
     if (out.length < STACKS && out.every((o) => Math.abs(road.between(o.s, at)) > APART)) out.push({ s: at, side: bend > 0 ? -1 : 1 });
   }
   return out;
