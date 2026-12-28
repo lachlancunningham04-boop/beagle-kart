@@ -122,6 +122,9 @@ export type Winter = "mild" | "cool" | "snowy";
 /** What a street is made of. */
 export type Surface = "asphalt" | "concrete" | "setts" | "dirt";
 
+/** What there is to bounce over. A raised crossing is a zebra on top of a table. */
+export type Bump = "hump" | "table" | "raised" | "rumble" | "zebra";
+
 export type Stroke =
   | { paint: Paint; fill: Point[][] } // rings after the first are holes
   | { paint: Paint; line: Point[]; width: number; dash?: [on: number, off: number] };
@@ -153,6 +156,7 @@ export interface TownFile {
   region?: Region; // left out where nobody has looked into how they build yet
   surfaces?: Array<[from: number, to: number, of: Surface]>; // round the lap, wherever it isn't asphalt
   lanes?: Array<[from: number, to: number, count: number]>; // and wherever there aren't two of them. A path has none
+  bumps?: Array<[s: number, what: Bump]>; // round the lap
   box: Box; // the part built in detail
   road: number[]; // heights, evenly spaced round the lap
   near: Grid;

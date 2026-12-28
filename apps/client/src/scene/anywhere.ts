@@ -22,7 +22,7 @@ import { SEA_LEVEL, buildSea } from "./sea";
 import { signs, wires, type Sign } from "./signs";
 import { sky } from "./sky";
 import { painting } from "./skins";
-import { banner, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
+import { banner, bumpPaint, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
 import * as town from "./town";
 import { LAMP_HIGH } from "./works";
 
@@ -44,7 +44,8 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   await breathe();
   const sea = file.shore && buildSea(waters(file.shore, file.box));
   if (sea) root.add(sea.root);
-  root.add(roadPaint(road, start), ...tarmac(road, bends(road), bay, look, file.surfaces));
+  root.add(roadPaint(road, start), ...tarmac(road, bends(road), bay, look, file.surfaces, file.lanes, file.bumps));
+  if (file.bumps?.length) root.add(...bumpPaint(road, file.bumps));
   await breathe();
 
   const big = new Batch(11);

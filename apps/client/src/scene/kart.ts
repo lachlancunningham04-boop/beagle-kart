@@ -9,7 +9,7 @@ import { Bath } from "./bath";
 import { Ear } from "./ears";
 import { Batch, PAINT, paintedTexture, toWorld } from "./kit";
 import type { Livery } from "./livery";
-import { climb, under } from "./relief";
+import { climb, hop, under } from "./relief";
 import { Scarf } from "./scarf";
 import { glossy } from "./skins";
 
@@ -162,7 +162,7 @@ export class KartModel {
   /** `kart` is already blended between ticks. A rival's steering is null: we work it out. */
   update(kart: KartState, steering: number | null, time: number, dt: number): void {
     const facing = kart.heading + kart.slip;
-    this.root.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s)));
+    this.root.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + hop(kart.s)));
     this.frame.rotation.set(0, facing, climb(kart.x, kart.y, facing, kart.s));
     if (dt <= 0) return;
 

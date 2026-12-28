@@ -11,6 +11,7 @@ type Shape = (batch: Batch, paint: string, tint: number) => void;
 const HALF = Math.PI / 2;
 const STEEL = "#aeb9cc";
 const CEMENT = "#dfe2ea";
+const BRICKWORK = "#d9785f";
 const cylinder = (top: number, bottom: number, h: number, sides = 10) => new THREE.CylinderGeometry(top, bottom, h, sides);
 const blob = (r: number, detail = 1) => new THREE.IcosahedronGeometry(r, detail);
 
@@ -166,6 +167,68 @@ const lights: Shape = (batch, _, side) => {
   for (const [x, y] of [[0, 3.4], [side * 2.4, 5]] as const) {
     batch.soft(0.5, 1.35, 0.4, PAINT.rubber, { at: [x, y, 0.12] }, 0.1);
     for (const [i, paint] of [PAINT.red, PAINT.mustard, "#3ddc6a"].entries()) batch.add(blob(0.17), paint, { at: [x, y + 0.42 - i * 0.42, 0.3] });
+  }
+};
+
+// --- Roundabouts and road works ---------------------------------------------------------------
+
+/** `r` is how big it is, in metres. The bigger it is, the more the council has spent on it. */
+const island: Shape = (batch, paint, r) => {
+  batch.add(cylinder(r, r + 0.12, 0.6, 28), PAINT.white, { at: [0, 0, 0] });
+  batch.add(cylinder(r - 0.3, r - 0.25, 0.7, 28), BRICKWORK, { at: [0, 0, 0] });
+  if (r < 2) return void batch.add(new THREE.SphereGeometry(r * 0.75, 16, 8), PAINT.white, { at: [0, 0.2, 0], scale: [1, 0.35, 1] });
+  const inner = r - Math.min(1.1, r * 0.3);
+  const high = Math.min(1.5, 0.35 + r * 0.13);
+  batch.add(new THREE.SphereGeometry(inner, 22, 10), PAINT.scrub, { at: [0, 0.2, 0], scale: [1, high / inner, 1], skin: "leaf" });
+  const count = Math.round(r * 2.6);
+  for (let i = 0; i < count; i++) {
+    const turn = (i / count) * Math.PI * 2;
+    batch.add(blob(0.34 + (i % 3) * 0.05), [PAINT.red, PAINT.mustard, PAINT.white][i % 3]!, { at: [Math.cos(turn) * inner * 0.86, 0.2 + high * 0.55, Math.sin(turn) * inner * 0.86], skin: "leaf" });
+  }
+  // Which way round, for anybody who has forgotten.
+  const signs = r > 4 ? 4 : 3;
+  for (let i = 0; i < signs; i++) {
+    const turn = (i / signs) * Math.PI * 2 + 0.4;
+    batch.within({ at: [Math.sin(turn) * (r - 0.5), 0.3, Math.cos(turn) * (r - 0.5)], turn: [0, turn, 0] }, () => {
+      for (const x of [-0.7, 0.7]) batch.add(cylinder(0.05, 0.05, 1), STEEL, { at: [x, 0.4, -0.05] });
+      batch.box(2, 0.62, 0.08, PAINT.rubber, { at: [0, 0.9, 0] });
+      for (const x of [-0.62, 0, 0.62]) for (const way of [1, -1]) batch.box(0.4, 0.13, 0.05, PAINT.white, { at: [x, 0.9 + way * 0.12, 0.05], turn: [0, 0, way * 0.8] });
+    });
+  }
+  if (r < 3.2) return;
+  // Every dog in town is proud of this.
+  const size = Math.min(1.9, r / 4);
+  batch.within({ at: [0, 0.1 + high, 0], scale: size }, () => {
+    batch.add(cylinder(0.75, 0.9, 0.35, 14), PAINT.mustard, { at: [0, 0.17, 0] });
+    batch.add(cylinder(0.5, 0.55, 1.7, 14), PAINT.red, { at: [0, 1.15, 0] });
+    batch.add(cylinder(0.66, 0.66, 0.2, 14), PAINT.mustard, { at: [0, 2, 0] });
+    batch.add(new THREE.SphereGeometry(0.55, 14, 8), PAINT.red, { at: [0, 2.08, 0] });
+    batch.add(cylinder(0.14, 0.18, 0.35, 8), PAINT.mustard, { at: [0, 2.7, 0] });
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1]] as const) batch.add(cylinder(0.26, 0.26, 0.5, 12), PAINT.mustard, { at: [x * 0.62, 1.4, z * 0.62], turn: [z * HALF, 0, x * HALF] });
+  });
+};
+
+/** Red and white plastic, all the way across. `half` is how far that is each way. */
+const roadclosed: Shape = (batch, _, half) => {
+  const count = Math.max(1, Math.round(half));
+  const long = (half * 2) / count;
+  for (let i = 0; i < count; i++) {
+    const x = -half + long * (i + 0.5);
+    batch.soft(long * 0.94, 0.62, 0.42, i % 2 ? PAINT.white : PAINT.red, { at: [x, 0.62, 0] }, 0.1);
+    batch.box(long * 0.8, 0.34, 0.66, i % 2 ? PAINT.white : PAINT.red, { at: [x, 0.17, 0] });
+  }
+  for (const x of [-half * 0.55, half * 0.55]) batch.add(blob(0.17), PAINT.mustard, { at: [x, 1.1, 0] });
+};
+
+/** Yellow diamonds: 0 is a hump, 1 is a crossing on top of one. */
+const bumpsign: Shape = (batch, _, sort) => {
+  batch.add(cylinder(0.05, 0.05, 2.7), STEEL, { at: [0, 1.35, -0.06] });
+  batch.box(1.06, 1.06, 0.06, PAINT.rubber, { at: [0, 2.6, 0], turn: [0, 0, HALF / 2] });
+  batch.box(0.96, 0.96, 0.07, PAINT.mustard, { at: [0, 2.6, 0.01], turn: [0, 0, HALF / 2] });
+  if (sort) for (const x of [-0.28, 0, 0.28]) batch.box(0.14, 0.5, 0.05, PAINT.rubber, { at: [x, 2.6, 0.05] });
+  else {
+    batch.box(0.9, 0.08, 0.05, PAINT.rubber, { at: [0, 2.48, 0.05] });
+    batch.add(cylinder(0.27, 0.27, 0.05, 14), PAINT.rubber, { at: [0, 2.5, 0.05], turn: [HALF, 0, 0], scale: [1, 1, 0.9] });
   }
 };
 
@@ -553,11 +616,11 @@ const duck: Shape = (batch, _, tint) => {
 /** Seen from a long way off. */
 export const TALL: Record<string, Shape> = {
   engine, carriage, hopper, flatcar, caneloco, canebin, tram, bathingbox, guardtower, stingernet, oceanpool, silo, tank, watertower, chimney, mast, lighthouse, pylon, powerpole, transformer, servo,
-  floodlight, container, shelter, toilets, rotunda, playset, swings, goal, posts, crossing, lights,
+  floodlight, island, roadclosed, container, shelter, toilets, rotunda, playset, swings, goal, posts, crossing, lights,
 };
 
 /** Gone from sight a street away. */
 export const LITTLE: Record<string, Shape> = {
   hoop, net, bench, bin, bbq, bubbler, fountain, postbox, phonebox, bikes, memorial, cannon, flagpole, busstop, lamp, pallets,
-  drums, forklift, skip, trolleys, reeds, duck, swimflags, stingersign,
+  drums, forklift, bumpsign, skip, trolleys, reeds, duck, swimflags, stingersign,
 };

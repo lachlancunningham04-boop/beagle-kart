@@ -2,6 +2,7 @@
 // anything up: the same facts and the same lap always come out as the same file.
 
 import { putBuildings } from "./buildings";
+import { calm } from "./calming";
 import { winterOf } from "./environment";
 import { Dice, holds, makeGrid, round } from "./geo";
 import { dress, grow, piersOf } from "./growth";
@@ -20,6 +21,7 @@ export function planTown(survey: Survey, lap: Lap): TownFile {
   const site = new Site(survey, lap);
   const names = new Names(new Dice(site.dice.roll() * 2 ** 31));
   const laid = lay(site);
+  const bumps = calm(site, laid);
   const buildings = putBuildings(site, names, laid.stations);
   const edge = shores(site);
   const painting = paintTown(site, buildings, edge, laid);
@@ -33,6 +35,7 @@ export function planTown(survey: Survey, lap: Lap): TownFile {
     ...(region && { region }),
     surfaces: surfacesOf(site),
     lanes: lanesOf(site),
+    bumps,
     box: site.box,
     road: site.heights,
     near: site.near,

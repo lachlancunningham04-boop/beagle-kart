@@ -30,6 +30,7 @@ export interface Laid {
   stands: Stand[];
   cover: Stroke[]; // under everything
   ground: Stroke[]; // over the grass and under the streets
+  over: Stroke[]; // and over the streets
   stations: Set<Outline>;
   busy: Mask; // the streets, the railway and whatever else has been put down so far
 }
@@ -48,7 +49,7 @@ export function lay(site: Site): Laid {
   const dice = new Dice(site.dice.roll() * 2 ** 31);
   const laid: Laid = {
     lines: { rails: [], platforms: [], gaps: [], bridges: [], wires: [] },
-    stands: [], cover: [], ground: [], stations: new Set(), busy: new Mask(box, 1),
+    stands: [], cover: [], ground: [], over: [], stations: new Set(), busy: new Mask(box, 1),
   };
   const { lines, stands, cover, ground, busy } = laid;
   const put = (what: string, x: number, y: number, turn = 0, scale = 1, tint = 0) => stands.push([what, x, y, turn, scale, tint]);

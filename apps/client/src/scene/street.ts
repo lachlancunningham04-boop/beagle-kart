@@ -3,10 +3,10 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Road } from "@beagle/kart";
-import type { Surface, TownFile } from "@beagle/town";
+import type { Bump, Surface, TownFile } from "@beagle/town";
 import { dimmed } from "./hours";
 import { coast, type Look } from "./looks";
-import { rise } from "./relief";
+import { BUMPS, hop, rise } from "./relief";
 import { PAINT, brush, paintedTexture, ribbon, seeded, toWorld, type Batch } from "./kit";
 import { outdoors } from "./weather";
 
@@ -16,7 +16,7 @@ export const halfWidth = (road: Road) => (s: number) => road.at(s).width / 2;
 export type Bay = (s: number, side: 1 | -1) => boolean;
 
 /** One tile of road, 12 m long: on asphalt that is a 3 m dash and a 9 m gap. */
-function surface(of: Surface, { tar, paints }: Look): THREE.Texture {
+function surface(of: Surface, lanes: number, { tar, paints }: Look): THREE.Texture {
   const [WIDE, HIGH] = [256, 512];
   return paintedTexture(WIDE, HIGH, (g) => {
     const random = seeded(19);
@@ -80,12 +80,22 @@ function surface(of: Surface, { tar, paints }: Look): THREE.Texture {
       g.fillStyle = shaded(base, -0.24); // it is poured a slab at a time
       for (const y of [0, 171, 341]) g.fillRect(0, y, WIDE, 3);
       g.fillRect(127, 0, 2, HIGH);
-    } else {
+    } else if (lanes > 1) {
       g.fillStyle = PAINT.line;
-      g.beginPath();
-      g.roundRect(124, 2, 8, 124, 4);
-      g.fill();
+      const thin = lanes > 2 ? 5 : 8; // the picture is stretched over a wider road
+      for (let i = 1; i < lanes; i++) {
+        const x = 10 + (236 * i) / lanes;
+        if (lanes > 2 && i * 2 === lanes) {
+          g.fillRect(x - 6, 0, 4, HIGH); // two lines down the middle of a big road
+          g.fillRect(x + 2, 0, 4, HIGH);
+          continue;
+        }
+        g.beginPath();
+        g.roundRect(x - thin / 2, 2, thin, 124, thin / 2);
+        g.fill();
+      }
     }
+    if (!lanes) return; // nobody paints lines on a footpath
     g.fillStyle = PAINT.line;
     edges();
     if (tar.dust) dusty(tar.dust);
@@ -98,7 +108,7 @@ function shaded(paint: string, by: number): string {
 }
 
 /** The road, its kerbs and its verges. */
-export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coast, patches: TownFile["surfaces"] = []): THREE.Mesh[] {
+export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coast, patches: TownFile["surfaces"] = [], counts: TownFile["lanes"] = [], bumps: TownFile["bumps"] = []): THREE.Mesh[] {
   const half = halfWidth(road);
   const end = road.length;
   const whole = (metres: number) => end / Math.round(end / metres); // so nothing jumps at the join
@@ -107,13 +117,24 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
     mesh.receiveShadow = true;
     return mesh;
   };
-  const lying = (s: number): Surface => patches.find(([from, to]) => s >= from && s < to)?.[2] ?? "asphalt";
-  const lengths = new Map<Surface, THREE.BufferGeometry[]>();
+  const on = <T>(list: Array<[number, number, T]>, s: number) => list.find(([from, to]) => s >= from && s < to)?.[2];
+  const lying = (s: number) => {
+    const of = on(patches, s) ?? "asphalt";
+    return `${of} ${on(counts, s) ?? 2}`;
+  };
+  const bumpy = (s: number) => bumps.some(([at]) => Math.abs(road.between(at, road.wrap(s + 0.5))) < 5);
+  const lengths = new Map<string, THREE.BufferGeometry[]>();
   for (const [a, b, of] of stretches(end, lying)) {
-    const piece = ribbon(road, a, b, (s) => ({ lateral: half(s), up: 0 }), (s) => ({ lateral: -half(s), up: 0 }), whole(12));
-    lengths.set(of, [...(lengths.get(of) ?? []), piece]);
+    for (const [from, to, rough] of stretches(b - a, (s) => bumpy(a + s))) {
+      const edge = (side: 1 | -1) => (s: number) => ({ lateral: side * half(s), up: hop(s) });
+      const piece = ribbon(road, a + from, a + to, edge(1), edge(-1), whole(12), rough ? 0.35 : 1.5);
+      lengths.set(of, [...(lengths.get(of) ?? []), piece]);
+    }
   }
-  const out = [...lengths].map(([of, pieces]) => receive(mergeGeometries(pieces), outdoors(new THREE.MeshLambertMaterial({ map: surface(of, look) }), 1)));
+  const out = [...lengths].map(([key, pieces]) => {
+    const [of, lanes] = key.split(" ") as [Surface, string];
+    return receive(mergeGeometries(pieces), outdoors(new THREE.MeshLambertMaterial({ map: surface(of, Number(lanes), look) }), 1));
+  });
   // Verge between kerb and barrier: pavers in town, boardwalk along the bay.
   const pavers = new THREE.MeshLambertMaterial({
     map: paintedTexture(64, 128, (g) => {
@@ -225,6 +246,59 @@ export function roadPaint(road: Road, startLine: number): THREE.Group {
   });
   paint(mergeGeometries(boxes));
   return group;
+}
+
+const BRICK = "#d9785f";
+
+/** What's painted on the speed humps and crossings, so you see them coming. */
+export function bumpPaint(road: Road, bumps: NonNullable<TownFile["bumps"]>): THREE.Mesh[] {
+  const half = halfWidth(road);
+  const sorts = new Map<Bump, THREE.BufferGeometry[]>();
+  for (const [at, what] of bumps) {
+    const { reach } = BUMPS[what];
+    const edge = (side: 1 | -1) => (s: number) => ({ lateral: side * (half(s) - 0.05), up: hop(s) + 0.025 });
+    const geo = ribbon(road, at - reach, at + reach, edge(1), edge(-1), 1, 0.35);
+    const uv = geo.getAttribute("uv");
+    // As many stripes as there is road for, and the same size on every one.
+    const wide = Math.max(2, Math.round((half(at) * 2) / 1.3));
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * wide, (uv.getY(i) - at + reach) / (reach * 2));
+    sorts.set(what, [...(sorts.get(what) ?? []), geo]);
+  }
+  return [...sorts].map(([what, pieces]) => {
+    const map = paintedTexture(64, 256, (g) => {
+      const bars = (from: number, to: number) => {
+        g.fillStyle = PAINT.line;
+        g.fillRect(14, from, 36, to - from);
+      };
+      const arrow = (foot: number, tip: number) => {
+        g.fillStyle = PAINT.line;
+        g.beginPath();
+        g.moveTo(8, foot);
+        g.lineTo(56, foot);
+        g.lineTo(32, tip);
+        g.fill();
+      };
+      if (what === "table" || what === "raised") {
+        g.fillStyle = BRICK;
+        g.fillRect(0, 0, 64, 256);
+        g.fillStyle = "rgba(120,50,50,.22)";
+        for (let y = 0; y < 256; y += 16) g.fillRect(0, y, 64, 2);
+        for (const y of [8, 248]) arrow(y, y < 128 ? 44 : 212);
+        if (what === "raised") bars(58, 198);
+      } else if (what === "hump") {
+        arrow(6, 104);
+        arrow(250, 152);
+      } else if (what === "zebra") bars(0, 256);
+      else {
+        g.fillStyle = PAINT.line;
+        for (let y = 8; y < 256; y += 48) g.fillRect(0, y, 64, 18);
+      }
+    });
+    map.wrapS = THREE.RepeatWrapping;
+    const mesh = new THREE.Mesh(mergeGeometries(pieces), outdoors(new THREE.MeshLambertMaterial({ map, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1));
+    mesh.receiveShadow = true;
+    return mesh;
+  });
 }
 
 /** Post and rail all the way round: white along the bay, timber in town. */

@@ -132,6 +132,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
   for (const lot of lots) fill(ground, "lot", [lot], 0.3);
   for (const w of streets) if (w.tags.highway === "service") line(ground, "lot", w.line, widthOf(w));
   for (const w of streets) if (w.tags.highway !== "service") line(ground, STREET[surfaceOf(w)], w.line, widthOf(w));
+  ground.push(...laid.over.filter((s) => s.paint === "street")); // a turning circle is just more street
   const tar = new Mask(box, 1);
   for (const w of streets) for (const run of within(w.line, box)) tar.line(run, widthOf(w));
   const free = (x: number, y: number) => !site.solid.near(x, y, 2.2) && !tar.near(x, y, 2.2) && site.gap(x, y).gap > 5;
@@ -162,6 +163,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
     const [c, s] = [Math.cos(along) * half, Math.sin(along) * half];
     ground.push({ paint: "line", line: [dot([at[0] - c, at[1] - s]), dot([at[0] + c, at[1] + s])], width: 3, dash: [0.55, 0.45] });
   }
+  ground.push(...laid.over.filter((s) => s.paint !== "street"));
   for (const a of facts.areas) {
     if (a.kind !== "water:swimming_pool") continue;
     const ring = tidy(a.rings.slice(0, 1), 0.2)[0];

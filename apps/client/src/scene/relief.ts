@@ -2,13 +2,24 @@
 // the server; the hills are laid under it here, for the eye only.
 
 import { Road } from "@beagle/kart";
+import type { Bump, TownFile } from "@beagle/town";
 import { nelsonBay, place, type Grid } from "../courses";
 
 export interface Lie {
   road: number[]; // heights, evenly spaced round the lap
   near: Grid;
   far: Grid;
+  bumps?: TownFile["bumps"];
 }
+
+/** How far each sort goes either way from its middle, how much of that is ramp, and how high it is. */
+export const BUMPS: Record<Bump, { reach: number; ramp: number; high: number }> = {
+  hump: { reach: 1.9, ramp: 1.9, high: 0.16 },
+  table: { reach: 3.6, ramp: 1.4, high: 0.15 },
+  raised: { reach: 3.4, ramp: 1.4, high: 0.15 },
+  rumble: { reach: 2.4, ramp: 0, high: 0 },
+  zebra: { reach: 1.6, ramp: 0, high: 0 },
+};
 
 let road = new Road(nelsonBay);
 let lie: Lie = place;
@@ -28,6 +39,18 @@ export function rise(s: number): number {
   return a + (ups[(i + 1) % ups.length]! - a) * (t - Math.floor(t));
 }
 
+/** How much higher the tarmac is than that, on a speed hump. */
+export function hop(s: number): number {
+  for (const [at, what] of lie.bumps ?? []) {
+    const { reach, ramp, high } = BUMPS[what];
+    const far = Math.abs(road.between(at, road.wrap(s)));
+    if (far >= reach) continue;
+    const t = Math.min(1, (reach - far) / (ramp || 1));
+    return high * t * t * (3 - 2 * t);
+  }
+  return 0;
+}
+
 /** Height of the road level with a point on it. `near` is roughly how far round that is. */
 export function under(x: number, y: number, near?: number): number {
   return rise(road.locate(x, y, near).s);
@@ -36,7 +59,7 @@ export function under(x: number, y: number, near?: number): number {
 /** How steeply the road climbs for something pointing along `facing`. */
 export function climb(x: number, y: number, facing: number, near?: number): number {
   const { s } = road.locate(x, y, near);
-  return Math.atan((rise(s + 1.5) - rise(s - 1.5)) / 3) * Math.cos(facing - road.at(s).heading);
+  return Math.atan((rise(s + 1.5) + hop(s + 1.5) - rise(s - 1.5) - hop(s - 1.5)) / 3) * Math.cos(facing - road.at(s).heading);
 }
 
 function read({ x: left, y: bottom, cell, across, up }: Grid, x: number, y: number): number | null {

@@ -97,6 +97,21 @@ export function raceable(ways: Way[], areas: Facts["areas"] = []): Way[] {
   return [...streets, ...walks, ...zebras];
 }
 
+/** The same ways without the lengths that go through a building, like an arcade or a covered walk. */
+export function outdoors(ways: Way[], built: Mask): Way[] {
+  return ways.flatMap((way) => {
+    const { line, nodes } = way;
+    const out: Way[] = [];
+    let from = 0;
+    for (let i = 1; i <= line.length; i++) {
+      if (i < line.length && ![...walk([line[i - 1]!, line[i]!], 1)].some(([x, y]) => built.at(x, y))) continue;
+      if (i - from > 1) out.push(i - from === line.length ? way : { ...way, line: line.slice(from, i), nodes: nodes.slice(from, i) });
+      from = i;
+    }
+    return out;
+  });
+}
+
 /** Finds the way under a spot. Quick, because it gets asked all the way round every lap there is. */
 export class Underfoot {
   private readonly cells = new Map<number, Array<{ way: Way; a: Point; b: Point; along: number }>>();

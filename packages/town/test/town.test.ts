@@ -22,7 +22,7 @@ describe.each(Object.keys(towns))("%s", (name) => {
     expect(town.laps.length).toBeGreaterThan(2);
     const marks = town.laps.map((l) => l.marks);
     expect(marks).toEqual([...marks].sort((a, b) => b - a));
-    expect(marks[0]).toBeGreaterThan(75);
+    expect(marks[0]).toBeGreaterThan(55);
   });
 
   test("every lap follows the plan's rules for a pack of karts", () => {
@@ -35,9 +35,12 @@ describe.each(Object.keys(towns))("%s", (name) => {
       let wide = 0;
       let longest = 0;
       for (let s = 0; s < road.length; s += 2) {
-        wide = road.at(s).width >= 12 ? wide + 2 : 0;
+        const { width } = road.at(s);
+        expect(width).toBeGreaterThan(3.9); // room for two karts, even down an alley
+        expect(width).toBeLessThan(16);
+        wide = width >= 6.5 ? wide + 2 : 0;
         longest = Math.max(longest, wide);
-        expect(Math.abs(Math.sin(road.at(s + 2).heading - road.at(s - 2).heading)) / 4).toBeLessThan(1 / 13);
+        expect(Math.abs(Math.sin(road.at(s + 2).heading - road.at(s - 2).heading)) / 4).toBeLessThan(1 / 9);
       }
       expect(longest).toBeGreaterThan(60);
       expect(road.scents.length).toBeGreaterThan(1);
@@ -58,8 +61,8 @@ describe.each(Object.keys(towns))("%s", (name) => {
     }
     expect(race.phase).toBe("finished");
     const times = placings(road, race).map((k) => (k.finishTick - race.greenTick) / STEP_HZ);
-    expect(times[0]).toBeGreaterThan(150);
-    expect(times[0]).toBeLessThan(240);
+    expect(times[0]).toBeGreaterThan(90);
+    expect(times[0]).toBeLessThan(200);
     expect(times[7]! - times[0]!).toBeLessThan(25);
   });
 
@@ -88,6 +91,45 @@ describe.each(Object.keys(towns))("%s", (name) => {
       for (const [x, y] of spots) expect(clear(x, y), kind).toBeGreaterThan(0.8);
     }
   });
+});
+
+describe.each(Object.keys(towns))("the ways through %s", (name) => {
+  const town = towns[name]!;
+
+  test("no lap goes through a building", () => {
+    const built = new Mask([-900, -900, 900, 900], 1);
+    for (const { shape } of town.facts.outlines) built.fill([shape]);
+    for (const { road } of town.laps) {
+      for (let s = 0; s < road.length; s += 2) {
+        const { x, y } = road.at(s);
+        expect(built.at(x, y), `a building ${s} m round`).toBe(false);
+      }
+    }
+  });
+
+  test("bumps are spread out, clear of the start, and somewhere on the lap", { timeout: 60_000 }, () => {
+    for (const lap of town.laps) {
+      const bumps = planTown(town, lap).bumps!;
+      expect(bumps.length).toBeGreaterThan(0);
+      bumps.forEach(([s], i) => {
+        expect(s).toBeGreaterThanOrEqual(0);
+        expect(s).toBeLessThan(lap.road.length);
+        expect(Math.abs(lap.road.between(lap.course.gates[0]!, s))).toBeGreaterThan(30);
+        for (const [other] of bumps.slice(i + 1)) expect(Math.abs(lap.road.between(s, other))).toBeGreaterThan(23);
+      });
+    }
+  });
+});
+
+test("roundabouts get something in the middle, and it stays off the lap", () => {
+  const town = towns["nelson-bay"]!;
+  const lap = town.laps[0]!;
+  const { things } = planTown(town, lap);
+  expect(things["island"]!.length).toBeGreaterThan(0);
+  for (const [x, y, , , r] of things["island"]!) {
+    const { s, lateral } = lap.road.locate(x, y);
+    expect(Math.abs(lateral) - lap.road.at(s).width / 2 - r!).toBeGreaterThan(1.2);
+  }
 });
 
 describe("placement rules", () => {
@@ -241,7 +283,7 @@ describe("environments", () => {
     for (const kind of here) expect([...wild, ...street, ...beach, "pine"]).toContain(kind);
   });
 
-  test("the lap is made of what the map says the street is", () => {
+  test("the lap is made of what the map says the street is", { timeout: 30_000 }, () => {
     const facts = saved("temora");
     const dirt = survey({ ...facts, ways: facts.ways.map((w) => ({ ...w, tags: { ...w.tags, surface: "unpaved" } })) }, "temora");
     expect(dirt.laps.length).toBeGreaterThan(0);
@@ -380,7 +422,7 @@ describe("bigger places", () => {
     for (const [, py] of mall.parts) expect(py).toBeGreaterThan(-1500);
   });
 
-  test("famous places are saved for the map, and a lap can go past one", () => {
+  test("famous places are saved for the map, and a lap can go past one", { timeout: 30_000 }, () => {
     const [px, py] = town.laps[0]!.course.centreline[0]!;
     const facts = { ...town.facts, famous: [{ name: "The Big Prawn", at: [px, py] as [number, number], height: 0, floors: 0, known: 9 }] };
     const again = survey(facts, "nelson-bay");

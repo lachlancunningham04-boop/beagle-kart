@@ -420,6 +420,11 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
   const out: Array<Lap & { dots: Point[] }> = [];
   const add = ({ loop, marks, why, passes }: (typeof good)[number]) => {
     if (out.length === most) return;
+    // Cutting a corner can still clip a building the street goes round.
+    for (let s = 0; s < loop.length; s += 1.5) {
+      const [x, y] = loop.pose(s);
+      if (sights.built(x, y)) return;
+    }
     const dots = Array.from({ length: 60 }, (_, i): Point => {
       const [x, y] = loop.pose((i * loop.length) / 60);
       return [x, y];

@@ -6,7 +6,7 @@ import { environmentOf } from "./environment";
 import { bestLaps, type Landmark, type Lap, type Sights } from "./lap";
 import { Mask } from "./mask";
 import { shortCuts } from "./cuts";
-import { Underfoot, everyLap, raceable, roundabouts } from "./streets";
+import { Underfoot, everyLap, outdoors, raceable, roundabouts } from "./streets";
 import type { Box, Environment, Facts, Grid, Point, Way } from "./types";
 
 export const EDGE = 1080; // how far the land goes each way, on whole squares of the far grid
@@ -67,7 +67,7 @@ export function survey(facts: Facts, id: string): Survey {
     height: land,
     landmarks: [...(sea ? [{ what: "sea", worth: 9, near: (x: number, y: number) => seaward(x, y) > -90 }] : []), ...landmarks(facts, wet.filter((a) => !salt.at(...middle(a.rings[0]!))))],
   };
-  const streets = raceable(facts.ways, facts.areas);
+  const streets = outdoors(raceable(facts.ways, facts.areas), built);
   const ways = [...streets, ...shortCuts(facts, streets, water, built)];
   const closed = everyLap(ways, sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near));
   const laps = bestLaps(closed, new Underfoot(ways), roundabouts(facts.ways), sights, facts.name, id);
