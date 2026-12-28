@@ -6,6 +6,7 @@ import { findRace, isKey, shareTown } from "./race/towns";
 import { liveryOf } from "./scene/livery";
 
 const NAME_KEY = "beagle-kart:name";
+const MOVED = "beagle-kart:moved"; // the road the room moved us to, so we only reload for it once
 const DELAYS = [0, 50, 100, 150, 200];
 
 const find = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -32,6 +33,8 @@ const townHere = (): string | null => {
 interface Ears {
   /** Someone came, went, got ready or changed their name. */
   crew(): void;
+  /** The room is off to another town, and this page is about to load it. */
+  moving(town: string): void;
   state(state: RaceState): void;
   signal(ok: boolean): void;
   /** The room has gone, and not because we left. */
@@ -46,6 +49,8 @@ export class Mates {
   readonly met = new Map<string, Player>();
   private asked: string | null = null; // a code we have been given and not joined yet
   private key = townHere(); // our town's key on the server, once it has one
+  private leaving = false; // for another town
+  private arrived = false; // from another town, so we're ready as soon as we're in
   private busy = false;
   private visit = 0; // goes up when we leave, so a slow answer from the last try is ignored
   private racing = false;
@@ -111,6 +116,7 @@ export class Mates {
   /** Someone sent us a link: show it, and wait for a tap. A refreshed page goes straight back in. */
   async invited(asked: string): Promise<void> {
     this.asked = asked;
+    this.arrived = justMoved(this.course.fingerprint);
     this.render();
     await this.connect("Finding the race", async (_, ears) => {
       const link = await Link.resume(asked, ears);
@@ -194,7 +200,7 @@ export class Mates {
     try {
       const link = await open(name, {
         room: (info) => ours() && this.hearRoom(info),
-        state: (state) => ours() && this.link && this.ears.state(state),
+        state: (state) => ours() && this.link && !this.leaving && this.ears.state(state),
         dropped: () => {
           if (!ours()) return;
           this.render("Signal dropped. Getting you back in...");
@@ -215,6 +221,8 @@ export class Mates {
       if (!ours()) return link?.leave();
       this.link = link;
       if (link) this.asked = null;
+      if (link && this.arrived) link.send("ready", true);
+      this.arrived = false;
       if (this.name.value !== name) link?.send("name", this.name.value); // typed while we were connecting
     } catch (error) {
       if (!ours()) return;
@@ -227,11 +235,32 @@ export class Mates {
   }
 
   private hearRoom(info: RoomInfo): void {
+    if (this.leaving) return;
+    this.key = info.road.town;
+    if (info.road.fingerprint !== this.course.fingerprint) return this.follow(info);
     this.info = info;
     for (const player of info.players) this.met.set(player.id, player);
     if (invitation() !== info.code || townHere() !== this.key) history.replaceState(null, "", linkTo(info.code, this.key));
     this.render();
     if (this.link) this.ears.crew();
+  }
+
+  /** The room has moved to another town, so start the page again there. Our seat is kept. */
+  private follow({ code, road }: RoomInfo): void {
+    if (!setOff(road.fingerprint)) {
+      this.leave();
+      this.ears.gone();
+      return this.render(`Couldn't load the next town. The race is ${code} if you want back in.`);
+    }
+    this.leaving = true;
+    this.ears.moving(this.info?.next[0]?.name ?? "the next town");
+    history.replaceState(null, "", linkTo(code, road.town));
+    location.reload();
+  }
+
+  /** Puts a town we built in the room's queue. */
+  async lineUp(town: TownFile): Promise<void> {
+    this.link?.send("next", await shareTown(town));
   }
 
   private async sendLink(): Promise<void> {
@@ -305,8 +334,34 @@ export class Mates {
         : this.racing
           ? "They're racing now. You're in the next one."
           : others.length
-            ? "It starts when everyone's ready."
+            ? `It starts when everyone's ready.${info.next.length ? ` Next up: ${upNext(info)}.` : ""}`
             : "Send a mate the link to race.");
+  }
+}
+
+/** "Orange (Otto), then Bega (Biscuit)". */
+export const upNext = ({ next }: RoomInfo): string => next.map(({ name, by }) => `${name} (${by})`).join(", then ");
+
+/** Notes where we're going. False if we've just been and it didn't load, or our seat can't be kept. */
+function setOff(fingerprint: string): boolean {
+  try {
+    const been = sessionStorage.getItem(MOVED) === fingerprint;
+    if (been) sessionStorage.removeItem(MOVED);
+    else sessionStorage.setItem(MOVED, fingerprint);
+    return !been;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the room brought us here. Only true once. */
+function justMoved(fingerprint: string): boolean {
+  try {
+    const moved = sessionStorage.getItem(MOVED) === fingerprint;
+    if (moved) sessionStorage.removeItem(MOVED);
+    return moved;
+  } catch {
+    return false;
   }
 }
 

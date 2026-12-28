@@ -144,7 +144,14 @@
       <b data-final></b>
       <p data-best></p>
       <ol data-table hidden></ol>
+      <p class="queue" data-queue></p>
       <button type="button" class="go" data-rematch>Go again</button>
+      <div class="next" data-next hidden>
+        <label>Next town <input data-where maxlength="60" placeholder="Bendigo" autocomplete="off" autocapitalize="words" enterkeyhint="go" /></label>
+        <button type="button" class="small" data-build>Build it</button>
+        <p data-building role="status"></p>
+      </div>
+      <button type="button" class="small" data-again-here hidden>Go again here</button>
       <button type="button" class="small" data-quit>Back to the menu</button>
     </section>
   </body>

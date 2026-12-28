@@ -7,8 +7,9 @@ import { Input } from "./controls";
 import { nelsonBay, surroundings } from "./courses";
 import { Hud, ordinal, showTime } from "./hud";
 import { roadMap } from "./map";
-import { Mates, invitation } from "./mates";
+import { Mates, invitation, upNext } from "./mates";
 import { Menu } from "./menu";
+import { NextTown } from "./next";
 import { canRaceMates } from "./race/link";
 import { LiveRace } from "./race/live";
 import { SoloRace } from "./race/solo";
@@ -28,11 +29,12 @@ import { Puffs } from "./scene/puffs";
 import { layOut, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
-import { take } from "./shelf";
+import { keep, take } from "./shelf";
 import { Sound } from "./sound";
 
 const made = await whichTown();
 const course = made?.course ?? nelsonBay;
+const canBuild = import.meta.env.MODE !== "single";
 const BEST_KEY = `beagle-kart:best:${course.fingerprint}`;
 
 const road = new Road(course);
@@ -45,11 +47,24 @@ let cover = menu.cover();
 const mates = new Mates(course, made, {
   crew: gather,
   state: heard,
+  moving: (town) => hud.tell(`Off to ${town}`),
   signal: (ok) => hud.tell(ok ? "" : "Signal dropped. Your dog's driving."),
   gone: () => {
     hud.tell("");
     if (live) toTitle("[data-lobby]");
   },
+});
+
+let onward: TownFile | null = null; // built while we raced alone
+const next = new NextTown(async (town) => {
+  if (mates.link) {
+    await mates.lineUp(town);
+    return `${town.course.name} is in the queue.`;
+  }
+  await keep(town);
+  onward = town;
+  if (mode === "done") hud.onward(town.course.name);
+  return `${town.course.name} is ready.`;
 });
 
 if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
@@ -149,6 +164,7 @@ function drive(): void {
 
 /** Go again: straight away alone, or once everyone is ready. */
 function rematch(): void {
+  if (!live && onward) return void (location.href = `./?town=${onward.course.id}`);
   if (!live) return drive();
   sound.blip(true);
   mates.ready(!mates.me?.ready);
@@ -180,6 +196,8 @@ function gather(): void {
     return;
   }
   const crew = mates.info?.players ?? [];
+  if (canBuild && mates.link) next.put(document.querySelector<HTMLElement>("[data-lobby]")!, document.querySelector("[data-lobby] > .row"));
+  else next.hide();
   const me = mates.link?.myId;
   if (!me || !crew.length) return show(new SoloRace(road), alone);
   // Us at the front, so the camera has us, and whoever turned up behind.
@@ -220,7 +238,10 @@ function standings(): void {
   });
   const verdict = place === 0 ? "You won" : results[place]?.seconds == null ? "Out of time" : `You came ${ordinal(place + 1)}`;
   const ready = mates.me?.ready ?? false;
-  const go = !ready ? "Go again" : over ? `Waiting for ${mates.waitingFor ?? "the lights"}` : "Waiting for the finish";
+  const info = mates.info;
+  const [then] = info?.next ?? [];
+  hud.queue(info && then ? `Next up: ${upNext(info)}` : "");
+  const go = !ready ? (then ? `Next town: ${then.name}` : "Go again") : over ? `Waiting for ${mates.waitingFor ?? "the lights"}` : "Waiting for the finish";
   hud.standings(verdict, results, go, ready);
 }
 
@@ -268,8 +289,10 @@ function finished(): void {
   setTimeout(() => {
     if (mode !== "done" || race !== over) return;
     hud.pad.hidden = true;
+    if (canBuild) next.put(hud.result, hud.result.querySelector(".small"));
     if (live) standings();
     else hud.finish(seconds, best);
+    if (!live && onward) hud.onward(onward.course.name);
   }, 900);
 }
 
@@ -424,6 +447,7 @@ function listen(): void {
   click("[data-drive]", drive);
   click("[data-rematch]", rematch);
   click("[data-again]", drive);
+  click("[data-again-here]", drive);
   click("[data-leave]", quit);
   for (const button of document.querySelectorAll("[data-quit]")) button.addEventListener("click", quit);
   click("[data-mates]", () => {
@@ -577,9 +601,12 @@ async function open(): Promise<void> {
   last = performance.now();
   renderer.setAnimationLoop(frame);
   const asked = canRaceMates ? invitation() : null;
-  if (!asked) return;
+  if (!asked) return canBuild ? next.resume() : undefined;
   toTitle("[data-lobby]");
-  void mates.invited(asked);
+  void mates.invited(asked).then(() => next.resume()); // once we're in, so the town goes to the room
+  // A page the room moved here hasn't been touched yet, and sound has to wait for that.
+  addEventListener("pointerdown", () => sound.wake(), { once: true });
+  addEventListener("keydown", () => sound.wake(), { once: true });
 }
 
 void open();

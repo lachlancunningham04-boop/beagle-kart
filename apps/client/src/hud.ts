@@ -105,6 +105,7 @@ export class Hud {
   standings(verdict: string, results: Result[], go: string, waiting: boolean): void {
     this.set(find("[data-verdict]"), verdict);
     this.solo(false);
+    find("[data-again-here]").hidden = true;
     const rows = results.map(({ name, slot, seconds, me }, i) => {
       const row = document.createElement("li");
       row.classList.toggle("mine", me);
@@ -133,6 +134,8 @@ export class Hud {
 
   finish(seconds: number, best: number | null): void {
     this.solo(true);
+    this.queue("");
+    find("[data-again-here]").hidden = true;
     this.set(find("[data-rematch]"), "Go again");
     find("[data-rematch]").removeAttribute("aria-pressed");
     const beaten = best === null || seconds < best;
@@ -145,6 +148,18 @@ export class Hud {
           ? `${(best - seconds).toFixed(2)} s faster than before`
           : `Your best is ${showTime(best)}`;
     this.result.hidden = false;
+  }
+
+  /** The big button goes to the next town, now it's built. */
+  onward(town: string): void {
+    this.set(find("[data-rematch]"), `Next town: ${town}`);
+    this.set(find("[data-again-here]"), "Go again here");
+    find("[data-again-here]").hidden = false;
+  }
+
+  /** What everyone has lined up, under the results. */
+  queue(text: string): void {
+    this.set(find("[data-queue]"), text);
   }
 
   private set(el: HTMLElement, text: string): void {

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { Client } from "@colyseus/sdk";
 import type { Server } from "@colyseus/core";
-import { PROTOCOL_VERSION, RACES, ROOM, TOWNS, courseFingerprint, type RaceNotice, type RaceState, type TownKey } from "@beagle/protocol";
+import { PROTOCOL_VERSION, RACES, ROOM, TOWNS, courseFingerprint, type RaceNotice, type RaceState, type RoomInfo, type TownKey } from "@beagle/protocol";
 import { geo, planTown, survey, type Facts, type Grid, type TownFile } from "@beagle/town";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createServer, loadCourse } from "../src/server";
@@ -161,3 +161,54 @@ test("a saved town is still there after a restart, until newer ones need the roo
     rmSync(folder, { recursive: true });
   }
 });
+
+test("a town lined up during a race is where everyone goes next, in the same seats", async () => {
+  const other = bent((f) => (f.course.name = "Bendigo"));
+  const [first, second] = [await share(town), await share(other)];
+  const phones = await Promise.all([0, 1].map(() => ({ state: null as RaceState | null, info: null as RoomInfo | null, room: null as Awaited<ReturnType<Client["create"]>> | null })));
+  const [a, b] = [phones[0]!, phones[1]!];
+  const listen = (phone: typeof a, room: NonNullable<typeof a.room>) => {
+    phone.room = room;
+    room.onMessage("room", (info: RoomInfo) => (phone.info = info));
+    room.onMessage("state", (s: RaceState) => (phone.state = s));
+  };
+  const until = async (what: () => unknown, ms = 5000) => {
+    for (const end = Date.now() + ms; !what(); ) {
+      if (Date.now() > end) throw new Error(`gave up waiting for ${what}`);
+      await new Promise((done) => setTimeout(done, 20));
+    }
+  };
+  listen(a, await new Client(SITE).create(ROOM, ask(usual.fingerprint)));
+  listen(b, await new Client(SITE).joinById(a.room!.roomId, ask(usual.fingerprint, { name: "Biscuit" })));
+  await until(() => a.state?.phase === "racing", 8000);
+
+  a.room!.send("next", "nonsense");
+  a.room!.send("next", second);
+  await until(() => a.info?.next.length === 1);
+  a.room!.send("next", first); // changed our mind, so it takes the old one's place
+  await until(() => a.info?.next[0]?.name === town.course.name);
+  b.room!.send("next", second);
+  await until(() => a.info?.next.length === 2);
+  expect(a.info!.next).toEqual([{ name: town.course.name, by: "Otto" }, { name: "Bendigo", by: "Biscuit" }]);
+  expect(a.info!.road).toEqual({ fingerprint: usual.fingerprint, town: null }); // not until this one's over
+
+  await until(() => a.state!.phase === "finished", 40000); // the dogs do the driving
+  const slots = a.info!.players.map((p) => [p.id, p.slot]);
+  a.room!.send("ready", true);
+  b.room!.send("ready", true);
+  await until(() => a.info!.road.town === first && b.info!.road.town === first);
+  expect(await (await fetch(`${SITE}/${RACES}/${a.room!.roomId}`)).json()).toEqual({ fingerprint: town.course.fingerprint, town: first });
+  expect(a.info!.next).toEqual([{ name: "Bendigo", by: "Biscuit" }]);
+
+  // One phone is quick to load the town and the other isn't.
+  a.room!.send("ready", true);
+  await new Promise((done) => setTimeout(done, 500));
+  expect(a.state!.phase).toBe("waiting");
+  b.room!.send("ready", true);
+  await until(() => a.state!.phase === "countdown");
+  const [x, y] = town.course.grid[0]!;
+  expect(a.state!.karts.some((k) => Math.hypot(k.x - x, k.y - y) < 0.1)).toBe(true);
+  expect(a.info!.players.map((p) => [p.id, p.slot])).toEqual(slots);
+  await a.room!.leave();
+  await b.room!.leave();
+}, 70000);

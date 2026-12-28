@@ -1,6 +1,7 @@
 import { Road } from "@beagle/kart";
 import { search, type Environment, type Found, type TownFile } from "@beagle/town";
 import "./maker.css";
+import { HOME } from "../home";
 import { roadMap } from "../map";
 import { all, drop, keep } from "../shelf";
 import { TREES, drawTown } from "./map";
@@ -85,9 +86,6 @@ function listed(all: string[]): string {
   const names = all.slice(0, 3);
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }
-
-/** The country this device is in, going by its clock and then its language. */
-const HOME = Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith("Australia/") ? "au" : (new Intl.Locale(navigator.language).region ?? "").toLowerCase();
 
 /** Close to home first, since there is an Orange or a Richmond everywhere. */
 async function look(text: string, country = HOME): Promise<void> {

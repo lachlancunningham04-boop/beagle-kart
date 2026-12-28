@@ -13,6 +13,7 @@ import {
   type InputPacket,
   type JoinRequest,
   type KartState,
+  type NextTown,
   type Player,
   type RaceNotice,
   type RaceState,
@@ -26,6 +27,8 @@ const EARLIEST = STEP_HZ * 2; // inputs further ahead than this are nonsense
 const PATIENCE = STEP_HZ / 2; // silence from a phone before the dog takes the wheel
 const STRAGGLERS = 40 * STEP_HZ; // after the first across the line
 const COMING_BACK = 60; // seconds a seat is kept
+const MOVING = 45 * STEP_HZ; // how long everyone waits for a slow phone to load the next town
+const QUEUE = 8; // towns, one each
 
 /** What one phone has pressed, for ticks the race has not reached yet. */
 class Hands {
@@ -73,7 +76,13 @@ export class RaceRoom extends Room {
   private readonly players = new Map<string, Player>();
   private readonly hands = new Map<string, Hands>();
   private races = 0;
-  private letGo: () => void = () => undefined;
+  private racedHere = false;
+  private towns!: Towns;
+  private town: string | null = null; // the key of the one we're in
+  private queue: Array<NextTown & { key: string; course: CourseFile; from: string }> = [];
+  private readonly loading = new Set<string>(); // who isn't back from moving town yet
+  private loadingUntil = 0;
+  private closed = false;
 
   /** Which road the race with this code is on. */
   static find(code: string): RaceNotice | null {
@@ -86,6 +95,8 @@ export class RaceRoom extends Room {
     if (RaceRoom.open.size >= MAX_ROOMS) throw new ServerError(503, "Too many races on right now. Try again soon.");
     if (!course) throw new ServerError(409, "The server has lost that town. Try again.");
     this.road = new Road(course);
+    this.towns = towns;
+    this.town = key;
     if (key !== null) towns.hold(key);
     let code: string;
     do {
@@ -93,7 +104,6 @@ export class RaceRoom extends Room {
     } while (RaceRoom.open.has(code));
     RaceRoom.open.set(code, { fingerprint: course.fingerprint, town: key });
     this.roomId = code;
-    if (key !== null) this.letGo = () => towns.letGo(key);
     void this.setPrivate(true);
 
     this.onMessage("input", (client: Client, input: InputPacket) =>
@@ -106,6 +116,7 @@ export class RaceRoom extends Room {
       player.name = cleanName(name);
       this.tellAll();
     });
+    this.onMessage("next", (client: Client, key: string) => this.lineUpTown(client.sessionId, key));
     this.setFixedTimestep(() => this.tick(), STEP_HZ);
   }
 
@@ -142,13 +153,50 @@ export class RaceRoom extends Room {
 
   override onLeave(client: Client): void {
     this.players.delete(client.sessionId);
+    this.loading.delete(client.sessionId);
     this.hands.delete(client.sessionId);
     this.tellAll();
   }
 
   override onDispose(): void {
     RaceRoom.open.delete(this.roomId);
-    this.letGo();
+    this.closed = true;
+    for (const key of [this.town, ...this.queue.map((t) => t.key)]) if (key !== null) this.towns.letGo(key);
+  }
+
+  /** Puts a town in the queue. Everyone gets one at a time, so a second go swaps theirs. */
+  private async lineUpTown(id: string, key: unknown): Promise<void> {
+    if (typeof key !== "string") return;
+    const course = (await this.towns.get(key))?.course;
+    const player = this.players.get(id);
+    if (!course || !player || this.closed) return;
+    const town = { key, course, name: course.name, by: player.name, from: id };
+    const theirs = this.queue.findIndex((t) => t.from === id);
+    if (theirs < 0 && this.queue.length >= QUEUE) return;
+    this.towns.hold(key);
+    if (theirs < 0) this.queue.push(town);
+    else this.towns.letGo(this.queue.splice(theirs, 1, town)[0]!.key);
+    this.tellAll();
+  }
+
+  /** Off to the next town. Phones hear about it, load it and come back to their seats. False if we're there already. */
+  private moveOn(): boolean {
+    const { key, course } = this.queue.shift()!;
+    if (this.town !== null) this.towns.letGo(this.town); // the queue was holding the new one, and now we are
+    const same = this.town === key;
+    this.town = key;
+    if (same) return false;
+    this.road = new Road(course);
+    this.racedHere = false;
+    this.race = { tick: this.race.tick, phase: "waiting", greenTick: 0, ackTick: -1, karts: [], hotScents: [] };
+    RaceRoom.open.set(this.roomId, { fingerprint: course.fingerprint, town: key });
+    this.loadingUntil = this.race.tick + MOVING;
+    for (const player of this.players.values()) {
+      if (player.here) this.loading.add(player.id);
+      player.ready = false;
+    }
+    this.tellAll();
+    return true;
   }
 
   private setReady(id: string, ready: boolean): void {
@@ -157,6 +205,7 @@ export class RaceRoom extends Room {
     const driving = this.racing && kart && kart.finishTick < 0;
     if (!player || driving) return;
     player.ready = ready;
+    if (ready) this.loading.delete(id);
     this.tellAll();
   }
 
@@ -193,6 +242,10 @@ export class RaceRoom extends Room {
     if (this.racing) return;
     const here = [...this.players.values()].filter((p) => p.here);
     if (here.length < 2 || !here.every((p) => p.ready)) return;
+    if (this.racedHere && this.queue.length && this.moveOn()) return;
+    if (this.loading.size && this.race.tick < this.loadingUntil) return;
+    this.loading.clear();
+    this.racedHere = true;
     // A different front row every race.
     const grid = here.map((_, i) => here[(i + this.races) % here.length]!.id);
     this.races++;
@@ -205,7 +258,12 @@ export class RaceRoom extends Room {
   }
 
   private tellAll(): void {
-    const info: RoomInfo = { code: this.roomId, players: [...this.players.values()], road: RaceRoom.open.get(this.roomId)!, next: [] };
+    const info: RoomInfo = {
+      code: this.roomId,
+      players: [...this.players.values()],
+      road: { fingerprint: this.road.course.fingerprint, town: this.town },
+      next: this.queue.map(({ name, by }) => ({ name, by })),
+    };
     this.broadcast("room", info);
   }
 }

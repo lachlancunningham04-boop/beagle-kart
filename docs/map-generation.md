@@ -16,6 +16,7 @@ Everything up to the finished file happens on one person's phone or laptop.
 | 4. Keep | `apps/client/src/shelf.ts` | Saves the file in that browser |
 | 5. Share | `apps/server/src/towns.ts` | Mates get the same file from the race server, which checks it first |
 | 6. Draw | `apps/client/src/scene` | Only puts things where the file says |
+| 7. Next town | `apps/client/src/next.ts`, `apps/server/src/room.ts` | From the lobby or the results, builds the best lap of another town in a worker while you race. With mates it joins the room's queue, one town each, and everyone moves there between races and keeps their seat |
 
 Steps 2 and 3 took 1.85 s in the middle and 6.8 s at worst over 140 laps in 35 towns, on our
 server. A zipped town is about 100 to 172 KB. Nobody has timed it on a phone.
@@ -33,7 +34,8 @@ server. A zipped town is about 100 to 172 KB. Nobody has timed it on a phone.
 1. [x] Get all of it on `main`
 2. [x] Fair lap rules for a full grid, and sprints for one-road towns (finishes 3.1)
 3. [x] Towns that outlive a race, and a second map source for when Overpass is busy
-4. [ ] Build the next town while the race is on (the build queue in 3.3)
+4. [x] Build the next town while the race is on (the build queue in 3.3; the cup itself and the
+   photo finish are still to do)
 5. [ ] A library of our own models of real landmarks
 
 Smaller things:

@@ -4,7 +4,8 @@ import type { CourseFile } from "@beagle/protocol";
 import { modelOf, type Model } from "./modelof";
 import { gather, planTown, survey, type Decode, type Found, type Survey, type TownFile } from "@beagle/town";
 
-export type Ask = { job: number; found: Found } | { job: number; lap: number };
+/** `best` wants the best lap's town and nothing else. */
+export type Ask = { job: number; found: Found; best?: boolean } | { job: number; lap: number };
 export type Answer = { job: number } & (
   | { step: string }
   | { model: Model }
@@ -23,6 +24,12 @@ port.onmessage = async ({ data }) => {
   try {
     if ("found" in data) {
       const facts = await gather(data.found, decode, step);
+      if (data.best) {
+        const all = survey(facts, idOf(data.found));
+        if (all.laps[0]) port.postMessage({ job, lap: 0, town: planTown(all, all.laps[0]) });
+        else port.postMessage({ job, sorry: `There isn't a kilometre of road in ${data.found.name} to race on. Try somewhere a bit bigger.` });
+        return;
+      }
       port.postMessage({ job, model: modelOf(facts) });
       step("Trying every way round the block");
       known = { job, survey: survey(facts, idOf(data.found)) };
