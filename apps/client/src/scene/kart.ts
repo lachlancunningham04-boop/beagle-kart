@@ -4,7 +4,7 @@
 import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { wrapAngle } from "@beagle/kart";
+import { FEEL, spinning, wrapAngle } from "@beagle/kart";
 import { Bath } from "./bath";
 import { Ear } from "./ears";
 import { Batch, PAINT, paintedTexture, toWorld } from "./kit";
@@ -36,6 +36,7 @@ export class KartModel {
   private readonly ears: Array<{ sim: Ear; root: THREE.Group; tip: THREE.Group }> = [];
   private readonly bath: Bath;
   private readonly scarf: Scarf;
+  private readonly cone = trafficCone();
   private readonly knot = new THREE.Object3D(); // where the scarf is tied
   private lastSpeed = 0;
   private lastHeading = 0;
@@ -46,6 +47,8 @@ export class KartModel {
   private wasDrifting = 0;
   private wasBoosting = false;
   private look = 0;
+  private glance = 0;
+  private flat = 0; // ears, from sitting on somebody's tail
   private sideways = 0;
   private forward = 0;
 
@@ -133,7 +136,7 @@ export class KartModel {
       skull.add(dot(), coat.dark, { at: [0.29, 0.69, z], scale: [0.045, 0.034, 0.09], turn: [out * 0.35, 0, 0] });
       skull.add(dot(), "#ffb3a6", { at: [0.33, 0.29, out * 0.31], scale: [0.05, 0.05, 0.07] }); // cheeks
     }
-    this.head.add(skull.mesh(false, FUR));
+    this.head.add(skull.mesh(false, FUR), this.cone);
 
     for (const side of [1, -1] as const) {
       const root = new THREE.Group();
@@ -160,10 +163,14 @@ export class KartModel {
   }
 
   /** `kart` is already blended between ticks. A rival's steering is null: we work it out. */
-  update(kart: KartState, steering: number | null, time: number, dt: number): void {
+  /** `towards` is who the dog's looking at, as an angle left of straight ahead, or null for the road. */
+  update(kart: KartState, steering: number | null, time: number, dt: number, towards: number | null = null): void {
     const facing = kart.heading + kart.slip;
     this.root.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + hop(kart.s)));
-    this.frame.rotation.set(0, facing, climb(kart.x, kart.y, facing, kart.s));
+    // Twice round and back to where it was pointing, quick at first.
+    const left = spinning(kart) ? (kart.dizzy - FEEL.dizzyFor + FEEL.spinFor) / FEEL.spinFor : 0;
+    this.frame.rotation.set(0, facing + left * left * Math.PI * 4, climb(kart.x, kart.y, facing, kart.s));
+    this.cone.visible = kart.cone > 0 && (kart.cone > 2 || time % 0.3 < 0.18); // blinks before it goes
     if (dt <= 0) return;
 
     const ease = (rate: number) => 1 - Math.exp(-rate * dt);
@@ -189,17 +196,20 @@ export class KartModel {
 
     this.lean += (clamp(this.sideways * 0.0085, 0.16) - this.lean) * ease(10);
     this.pitch += (clamp(this.forward * 0.006, 0.09) - this.pitch) * ease(8);
-    const rattle = Math.sin(time * 31) * 0.008 * Math.min(1, 0.4 + kart.speed / 20);
+    const revving = kart.rev > 0 ? 3 : kart.rev < 0 ? 5 : 1;
+    const rattle = Math.sin(time * 31) * 0.008 * revving * Math.min(1, 0.4 + kart.speed / 20);
     this.body.position.y = this.hop + rattle;
     this.body.rotation.set(-this.lean, 0, this.pitch);
 
-    for (const wheel of this.wheels) wheel.rotation.z -= (kart.speed / WHEEL) * dt;
+    for (const wheel of this.wheels) wheel.rotation.z -= ((kart.rev > 0 ? 24 : kart.speed) / WHEEL) * dt;
     const lock = -steer * 0.42 - kart.slip * 0.8;
     for (const pivot of this.steered) pivot.rotation.y += (lock - pivot.rotation.y) * ease(14);
 
     // The dog looks into the corner, leans out of it, and pants.
     this.look += (-steer * 0.5 - kart.slip * 0.5 - this.look) * ease(7);
-    this.head.rotation.set(-this.lean * 1.6, this.look, Math.sin(time * 9) * 0.018 + (boosting ? 0.16 : 0));
+    this.glance += (clamp(towards ?? 0, 1.3) - this.glance) * ease(9);
+    this.flat += (kart.tail - this.flat) * ease(6);
+    this.head.rotation.set(-this.lean * 1.6, this.look + this.glance, Math.sin(time * 9) * 0.018 + (boosting ? 0.16 : 0));
     this.tail.rotation.set(Math.sin(time * (boosting ? 22 : 12)) * 0.55, 0, 0);
     this.bath.update(-this.forward, -this.sideways, bump, dt);
     this.knot.updateWorldMatrix(true, false);
@@ -222,10 +232,24 @@ export class KartModel {
           dt / steps,
         );
       }
-      ear.root.rotation.set(ear.sim.side * pose.lift, 0, -pose.sweep);
+      ear.root.rotation.set(ear.sim.side * pose.lift * (1 - this.flat * 0.8), 0, -pose.sweep - this.flat * 0.7);
       ear.tip.rotation.set(ear.sim.side * pose.tipLift, 0, -pose.tipSweep);
     }
   }
+}
+
+/** Worn like a hat, with the head poking out. Whatever hits next bounces off it. */
+function trafficCone(): THREE.Mesh {
+  const b = new Batch(5);
+  b.within({ at: [-0.02, 0.72, 0], turn: [0, 0, 0.12] }, () => {
+    b.add(new THREE.CylinderGeometry(0.4, 0.42, 0.07, 16), PAINT.orange, {});
+    b.add(new THREE.CylinderGeometry(0.2, 0.31, 0.3, 16), PAINT.orange, { at: [0, 0.18, 0] });
+    b.add(new THREE.CylinderGeometry(0.13, 0.2, 0.2, 16), PAINT.white, { at: [0, 0.43, 0] });
+    b.add(new THREE.CylinderGeometry(0.045, 0.13, 0.26, 16), PAINT.orange, { at: [0, 0.66, 0] });
+  });
+  const mesh = b.mesh(false, ENAMEL);
+  mesh.visible = false;
+  return mesh;
 }
 
 /** A little ute, everything rounded off like a bath toy. */

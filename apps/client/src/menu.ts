@@ -27,7 +27,7 @@ export class Menu {
     addEventListener("keydown", (e) => {
       if (this.root.hidden || e.target instanceof HTMLInputElement) return;
       const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.code];
-      if (!step) return;
+      if (!step || document.body.classList.contains("yard")) return; // those keys are driving
       e.preventDefault();
       const open = this.choices.filter((el) => el.offsetParent !== null);
       const next = Math.min(open.length - 1, Math.max(0, open.indexOf(this.chosen!) + step));
@@ -40,11 +40,19 @@ export class Menu {
   /** Swap between the title's deck and the lobby's. */
   show(deck: "[data-home]" | "[data-lobby]"): void {
     for (const each of this.root.querySelectorAll<HTMLElement>(".deck")) each.hidden = !each.matches(deck);
+    this.fold(false);
     this.choose(pick(this.root, `${deck} [data-first]`), true);
+  }
+
+  /** Puts the lobby away for a strip along the top, so there's room to drive. */
+  fold(away: boolean): void {
+    pick(this.root, "[data-strip]").hidden = !away;
+    this.root.classList.toggle("folded", away);
   }
 
   /** How much of the window the menu covers, so the view can centre Otto in the rest. */
   cover(): { left: number; bottom: number } {
+    if (this.root.classList.contains("folded")) return { left: 0, bottom: 0 };
     const deck = pick(this.root, ".deck:not([hidden])").getBoundingClientRect();
     return deck.width < innerWidth ? { left: deck.right, bottom: 0 } : { left: 0, bottom: innerHeight - deck.top };
   }

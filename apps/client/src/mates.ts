@@ -1,13 +1,33 @@
-import { CODE_LENGTH, CODE_LETTERS, type CourseFile, type Player, type RaceState, type RoomInfo } from "@beagle/protocol";
+import { BOTS, STEP_HZ } from "@beagle/kart";
+import {
+  CODE_LENGTH,
+  CODE_LETTERS,
+  type CourseFile,
+  type FromServer,
+  type Mode,
+  type Player,
+  type RaceState,
+  type RoomInfo,
+  type RaceNotice,
+  type Rules,
+  type Yard,
+} from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 import qrcode from "qrcode-generator";
 import { Link, type Ears as LinkEars } from "./race/link";
-import { findRace, isKey, shareTown } from "./race/towns";
+import { findQuick, findRace, isKey, shareTown } from "./race/towns";
 import { liveryOf } from "./scene/livery";
 
 const NAME_KEY = "beagle-kart:name";
 const MOVED = "beagle-kart:moved"; // the road the room moved us to, so we only reload for it once
+const HOP = "beagle-kart:hop"; // the public race we were sent to in another town
 const DELAYS = [0, 50, 100, 150, 200];
+
+/** What a race starts out with, until its host says otherwise. A quick race is up to the server. */
+const USUAL: Record<Exclude<Mode, "quick">, Rules> = {
+  mates: { items: true, knockout: false, bots: 3 },
+  cup: { items: true, knockout: false, bots: BOTS.length },
+};
 
 const find = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const code = (text: string) => [...text.toUpperCase()].filter((c) => CODE_LETTERS.includes(c)).join("").slice(0, CODE_LENGTH);
@@ -36,6 +56,8 @@ interface Ears {
   /** The room is off to another town, and this page is about to load it. */
   moving(town: string): void;
   state(state: RaceState): void;
+  yard(yard: Yard): void;
+  howl(howl: FromServer["howl"]): void;
   signal(ok: boolean): void;
   /** The room has gone, and not because we left. */
   gone(): void;
@@ -47,8 +69,13 @@ export class Mates {
   info: RoomInfo | null = null;
   /** Everyone we have met, so a kart keeps its name after its driver leaves. */
   readonly met = new Map<string, Player>();
+  /** Done once the town's here. We don't say we're ready before then. */
+  loaded: Promise<void> = Promise.resolve();
   private asked: string | null = null; // a code we have been given and not joined yet
   private key = townHere(); // our town's key on the server, once it has one
+  private mode: Mode = "mates";
+  private now = 0; // the tick it is on the server
+  private seconds = -1; // on the countdown, as last shown
   private leaving = false; // for another town
   private arrived = false; // from another town, so we're ready as soon as we're in
   private busy = false;
@@ -59,17 +86,14 @@ export class Mates {
   private readonly word = find("[data-word]");
   private readonly go = find<HTMLButtonElement>("[data-ready]");
   private readonly share = find<HTMLButtonElement>("[data-share]");
+  private readonly lobby = find("[data-lobby]");
 
   constructor(
     private readonly course: CourseFile,
     private readonly town: TownFile | null, // the one we are in, unless it is Nelson Bay
     private readonly ears: Ears,
   ) {
-    try {
-      this.name.value = localStorage.getItem(NAME_KEY) ?? "";
-    } catch {
-      // Private window: they type it again next time.
-    }
+    this.ownName();
     this.name.addEventListener("change", () => {
       try {
         localStorage.setItem(NAME_KEY, this.name.value.trim());
@@ -86,7 +110,15 @@ export class Mates {
     });
     find("[data-join]").addEventListener("click", () => this.joinTyped());
     this.share.addEventListener("click", () => void this.sendLink());
-    find("[data-lobby]").addEventListener("submit", (e) => {
+    const change = (to: (rules: Rules) => Partial<Rules>) => () => {
+      if (!this.info || !this.hosting) return;
+      this.link?.send("rules", { ...this.info.rules, ...to(this.info.rules) });
+    };
+    find("[data-bags]").addEventListener("click", change((r) => ({ items: !r.items })));
+    find("[data-knockout]").addEventListener("click", change((r) => ({ knockout: !r.knockout })));
+    find("[data-fewer]").addEventListener("click", change((r) => ({ bots: Math.max(0, r.bots - 1) })));
+    find("[data-more]").addEventListener("click", change((r) => ({ bots: Math.min(BOTS.length, r.bots + 1) })));
+    this.lobby.addEventListener("submit", (e) => {
       e.preventDefault();
       if (document.activeElement === this.name) this.name.blur(); // done typing, not ready yet
       else this.press();
@@ -99,17 +131,37 @@ export class Mates {
 
   /** Mates we are still waiting on, as words, or null when there are none. */
   get waitingFor(): string | null {
-    const others = this.info?.players.filter((p) => p !== this.me && p.here) ?? [];
-    if (!others.length) return "a mate";
+    const others = this.info?.players.filter((p) => p !== this.me && p.here && !p.bot) ?? [];
+    if (!others.length) return this.info?.rules.bots ? null : "a mate";
     const slow = others.filter((p) => !p.ready);
     return slow.length === 0 ? null : slow.length === 1 ? slow[0]!.name : `${slow.length} mates`;
   }
 
+  private get hosting(): boolean {
+    return this.info !== null && this.info.host === this.link?.myId;
+  }
+
+  /** Whole seconds until it starts by itself, or null if it waits for everyone. */
+  get countdown(): number | null {
+    const start = this.info?.startTick ?? 0;
+    return start > 0 ? Math.max(0, Math.ceil((start - this.now) / STEP_HZ)) : null;
+  }
+
   /** Open a fresh room. */
-  async make(): Promise<void> {
-    await this.connect("Setting up your race", async (name, ears) => {
+  async make(mode: "mates" | "cup" = "mates"): Promise<void> {
+    this.mode = mode;
+    await this.connect(mode === "cup" ? "Packing the van" : "Setting up your race", async (name, ears) => {
       this.key = this.town && (await shareTown(this.town));
-      return Link.make(name, this.course.fingerprint, this.key, ears);
+      return Link.make(name, this.course.fingerprint, this.key, mode, USUAL[mode], ears);
+    });
+  }
+
+  /** Straight into a public race, wherever it is. */
+  async quick(): Promise<void> {
+    this.mode = "quick";
+    await this.connect("Finding a race", async (name, ears) => {
+      const race = await findQuick();
+      return this.enterRace(race.code, race, name, false, ears);
     });
   }
 
@@ -117,6 +169,10 @@ export class Mates {
   async invited(asked: string): Promise<void> {
     this.asked = asked;
     this.arrived = justMoved(this.course.fingerprint);
+    if (hopped(asked)) {
+      this.mode = "quick";
+      return this.join(asked);
+    }
     this.render();
     await this.connect("Finding the race", async (_, ears) => {
       const link = await Link.resume(asked, ears);
@@ -130,11 +186,14 @@ export class Mates {
     if (this.busy) return;
     if (this.link) this.ready(!this.me?.ready);
     else if (this.asked) void this.join(this.asked);
-    else void this.make();
+    else if (this.mode === "quick") void this.quick();
+    else void this.make(this.mode);
   }
 
   ready(on: boolean): void {
-    this.link?.send("ready", on);
+    const { link } = this;
+    if (!on) link?.send("ready", false);
+    else void this.loaded.then(() => link === this.link && link?.send("ready", true));
   }
 
   leave(): void {
@@ -149,7 +208,17 @@ export class Mates {
     if (this.link) this.link.delay = DELAYS[(DELAYS.indexOf(this.link.delay) + 1) % DELAYS.length]!;
   }
 
-  setRacing(racing: boolean): void {
+  /** News of the race. Keeps the countdown and the "they're racing" line right. */
+  heard({ tick }: RaceState, watching: boolean): void {
+    this.now = tick;
+    this.setRacing(watching);
+    const seconds = this.countdown ?? -1;
+    if (seconds === this.seconds) return;
+    this.seconds = seconds;
+    this.render();
+  }
+
+  private setRacing(racing: boolean): void {
     if (racing === this.racing) return;
     this.racing = racing;
     this.render();
@@ -167,22 +236,35 @@ export class Mates {
     this.link?.leave();
     this.reset();
     this.asked = asked;
-    await this.connect("Joining", async (name, ears) => {
-      const { fingerprint, town } = await findRace(asked);
-      if (fingerprint === this.course.fingerprint) {
-        this.key = town;
-        return Link.join(asked, name, fingerprint, ears);
-      }
-      // It is in another town, so start the page again there.
-      history.replaceState(null, "", linkTo(asked, town));
-      location.reload();
-      return new Promise<null>(() => undefined);
-    });
+    await this.connect("Joining", async (name, ears) => this.enterRace(asked, await findRace(asked), name, this.mode !== "quick", ears));
+  }
+
+  private enterRace(asked: string, { fingerprint, town }: RaceNotice, name: string, ready: boolean, ears: LinkEars): Promise<Link> {
+    if (fingerprint === this.course.fingerprint) {
+      this.key = town;
+      return Link.join(asked, name, fingerprint, ready, ears);
+    }
+    // It is in another town, so start the page again there.
+    if (this.mode === "quick") hop(asked);
+    history.replaceState(null, "", linkTo(asked, town));
+    location.reload();
+    return new Promise(() => undefined);
+  }
+
+  private ownName(): void {
+    try {
+      this.name.value = localStorage.getItem(NAME_KEY) ?? "";
+    } catch {
+      this.name.value = ""; // Private window: they type it again next time.
+    }
   }
 
   private reset(): void {
+    if (this.name.readOnly) this.ownName();
     this.link = this.info = this.asked = null;
     this.busy = this.racing = false;
+    this.now = 0;
+    this.seconds = -1;
     this.met.clear();
     this.enter.value = "";
   }
@@ -201,6 +283,8 @@ export class Mates {
       const link = await open(name, {
         room: (info) => ours() && this.hearRoom(info),
         state: (state) => ours() && this.link && !this.leaving && this.ears.state(state),
+        yard: (yard) => ours() && this.ears.yard(yard),
+        howl: (howl) => ours() && this.ears.howl(howl),
         dropped: () => {
           if (!ours()) return;
           this.render("Signal dropped. Getting you back in...");
@@ -221,7 +305,7 @@ export class Mates {
       if (!ours()) return link?.leave();
       this.link = link;
       if (link) this.asked = null;
-      if (link && this.arrived) link.send("ready", true);
+      if (link && this.arrived) void this.loaded.then(() => ours() && link.send("ready", true));
       this.arrived = false;
       if (this.name.value !== name) link?.send("name", this.name.value); // typed while we were connecting
     } catch (error) {
@@ -239,6 +323,7 @@ export class Mates {
     this.key = info.road.town;
     if (info.road.fingerprint !== this.course.fingerprint) return this.follow(info);
     this.info = info;
+    this.mode = info.mode;
     for (const player of info.players) this.met.set(player.id, player);
     if (invitation() !== info.code || townHere() !== this.key) history.replaceState(null, "", linkTo(info.code, this.key));
     this.render();
@@ -282,9 +367,11 @@ export class Mates {
   }
 
   private render(word?: string): void {
-    const { info, me } = this;
+    const { info, me, mode } = this;
+    this.lobby.dataset.mode = mode;
     const shown = info?.code ?? this.asked;
-    find("[data-code]").textContent = shown ?? "----";
+    find("[data-heading]").textContent = { mates: "Race code", cup: "Road Trip Cup", quick: "Quick Race" }[mode];
+    for (const at of document.querySelectorAll("[data-code]")) at.textContent = shown ?? "----";
     this.share.hidden = !info;
     const qr = find("[data-qr]");
     qr.hidden = !info;
@@ -295,36 +382,55 @@ export class Mates {
       qr.innerHTML = square.createSvgTag({ scalable: true, margin: 2 });
       qr.dataset.for = info.code;
     }
+    this.renderRoute();
+    this.renderRules();
 
     find("[data-chip]").style.background = liveryOf(me?.slot ?? 0).trim;
+    this.name.readOnly = mode === "quick"; // everybody gets a made-up one there
+    if (mode === "quick" && me) this.name.value = me.name;
     const others = info?.players.filter((p) => p !== me) ?? [];
+    const row = (slot: number, called: string, how: string, kind = "") => {
+      const li = document.createElement("li");
+      const chip = document.createElement("i");
+      chip.style.background = liveryOf(slot).trim;
+      const name = document.createElement("span");
+      name.textContent = called;
+      const word = document.createElement("span");
+      word.className = kind;
+      word.textContent = how;
+      li.append(chip, name, word);
+      return li;
+    };
+    const people = others.filter((p) => !p.bot);
+    const spare = info ? Math.min(info.rules.bots, 7 - people.length) : 0;
     find("[data-crew]").replaceChildren(
-      ...others.map((player) => {
-        const row = document.createElement("li");
-        const chip = document.createElement("i");
-        chip.style.background = liveryOf(player.slot).trim;
-        const name = document.createElement("span");
-        name.textContent = player.name;
-        const how = document.createElement("span");
-        how.className = player.ready ? "ready" : "";
-        how.textContent = !player.here ? "Dropped out" : player.ready ? "Ready" : "Not ready";
-        row.append(chip, name, how);
-        return row;
-      }),
+      ...people.map((p) => row(p.slot, p.name, !p.here ? "Dropped out" : p.ready ? "Ready" : "Not ready", p.ready ? "ready" : "")),
+      ...(spare > 0 ? [row(7, BOTS.slice(0, spare).map((b) => b.name).join(", "), spare > 1 ? "Bots" : "Bot", "bot")] : []),
     );
-    find("[data-other]").hidden = this.busy || this.asked !== null || others.length > 0;
+    find("[data-other]").hidden = this.busy || this.asked !== null || people.length > 0 || mode !== "mates";
 
-    this.go.disabled = this.busy;
-    this.go.setAttribute("aria-pressed", String(me?.ready ?? false));
-    this.go.textContent = this.busy
+    const going = info?.cup && info.cup.round > 0 && !info.cup.over;
+    const go = this.busy
       ? "Hang on"
       : !info
         ? this.asked
           ? "Join the race"
-          : "New race"
+          : mode === "quick"
+            ? "Try again"
+            : "New race"
         : me?.ready
           ? `Waiting for ${this.waitingFor ?? "the lights"}`
-          : "I'm ready";
+          : info.cup && !going
+            ? "Start the cup"
+            : "I'm ready";
+    for (const button of [this.go, find<HTMLButtonElement>("[data-ready-too]")]) {
+      button.disabled = this.busy;
+      button.setAttribute("aria-pressed", String(me?.ready ?? false));
+      if (button.textContent !== go) button.textContent = go;
+    }
+
+    const wait = this.countdown;
+    const starts = wait === null ? "" : wait > 0 ? `Starts in ${wait} s, or when everyone's ready.` : "Starting now.";
     this.word.textContent =
       word ??
       (!info
@@ -333,9 +439,52 @@ export class Mates {
           : ""
         : this.racing
           ? "They're racing now. You're in the next one."
-          : others.length
-            ? `It starts when everyone's ready.${info.next.length ? ` Next up: ${upNext(info)}.` : ""}`
-            : "Send a mate the link to race.");
+          : starts ||
+            (people.length || info.rules.bots
+              ? `It starts when everyone's ready.${info.next.length && !info.cup ? ` Next up: ${upNext(info)}.` : ""}`
+              : "Send a mate the link, or add some bots."));
+    // The same thing in a few words, for when the panel is folded away.
+    find("[data-brief]").textContent = !info
+      ? this.busy
+        ? word ?? "Hang on"
+        : "Not in a race"
+      : this.racing
+        ? "They're racing"
+        : wait !== null
+          ? `Starts in ${wait} s`
+          : `${people.length + 1} here`;
+  }
+
+  /** The cup's towns in order, with the ones we've been to ticked off. */
+  private renderRoute(): void {
+    const cup = this.info?.cup;
+    find("[data-cup]").hidden = !cup;
+    if (!cup) return;
+    find("[data-round]").textContent = cup.over ? "All done" : cup.round ? `Race ${cup.round} of ${cup.towns.length}` : `${cup.towns.length} towns, one night`;
+    find("[data-route]").replaceChildren(
+      ...cup.towns.map(({ name, by }, i) => {
+        const li = document.createElement("li");
+        const here = i + 1 === Math.max(1, cup.round) && !cup.over;
+        li.className = here ? "here" : cup.over || i + 1 < cup.round ? "been" : "";
+        const town = document.createElement("b");
+        town.textContent = name;
+        const whose = document.createElement("span");
+        whose.textContent = by ? `${by}'s town` : "";
+        li.append(town, whose);
+        return li;
+      }),
+    );
+  }
+
+  /** The switches. Only the host's do anything. */
+  private renderRules(): void {
+    const { info, hosting } = this;
+    find("[data-rules]").hidden = !info || info.mode === "quick";
+    if (!info) return;
+    find("[data-bags]").setAttribute("aria-pressed", String(info.rules.items));
+    find("[data-knockout]").setAttribute("aria-pressed", String(info.rules.knockout));
+    find("[data-bots]").textContent = String(info.rules.bots);
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-rules] button")) button.disabled = !hosting || this.racing;
   }
 }
 
@@ -349,6 +498,25 @@ function setOff(fingerprint: string): boolean {
     if (been) sessionStorage.removeItem(MOVED);
     else sessionStorage.setItem(MOVED, fingerprint);
     return !been;
+  } catch {
+    return false;
+  }
+}
+
+const hop = (to: string): void => {
+  try {
+    sessionStorage.setItem(HOP, to);
+  } catch {
+    // Private window: they tap once more when they get there.
+  }
+};
+
+/** Whether we're here for a public race, so there's no need to ask again. Only true once. */
+function hopped(to: string): boolean {
+  try {
+    const sent = sessionStorage.getItem(HOP) === to;
+    sessionStorage.removeItem(HOP);
+    return sent;
   } catch {
     return false;
   }

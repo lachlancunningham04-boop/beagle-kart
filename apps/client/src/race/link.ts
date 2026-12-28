@@ -3,9 +3,13 @@ import {
   PROTOCOL_VERSION,
   ROOM,
   type FromPhone,
+  type FromServer,
   type JoinRequest,
+  type Mode,
   type RaceState,
   type RoomInfo,
+  type Rules,
+  type Yard,
 } from "@beagle/protocol";
 
 const SEAT = "beagle-kart:seat"; // lets a refreshed page have its kart back
@@ -23,6 +27,8 @@ export const canRaceMates = server !== null;
 export interface Ears {
   room(info: RoomInfo): void;
   state(state: RaceState): void;
+  yard(yard: Yard): void;
+  howl(howl: FromServer["howl"]): void;
   dropped(): void;
   back(): void;
   gone(): void;
@@ -40,6 +46,8 @@ export class Link {
     Object.assign(room.reconnection, { minUptime: 0, maxDelay: 1000, maxRetries: 60 });
     room.onMessage("room", (info: RoomInfo) => ears.room(info));
     room.onMessage("state", (state: RaceState) => this.later(() => ears.state(state)));
+    room.onMessage("yard", (yard: Yard) => ears.yard(yard));
+    room.onMessage("howl", (howl: FromServer["howl"]) => ears.howl(howl));
     room.onDrop(() => ears.dropped());
     room.onReconnect(() => {
       this.keepSeat();
@@ -53,12 +61,12 @@ export class Link {
   }
 
   /** `town` is the key of a built one, or null for Nelson Bay. */
-  static async make(name: string, fingerprint: string, town: string | null, ears: Ears): Promise<Link> {
-    return new Link(await client().create(ROOM, { ...request(name, fingerprint, false), ...(town && { town }) }), ears);
+  static async make(name: string, fingerprint: string, town: string | null, mode: Mode, rules: Rules, ears: Ears): Promise<Link> {
+    return new Link(await client().create(ROOM, { ...request(name, fingerprint, false), mode, rules, ...(town && { town }) }), ears);
   }
 
-  static async join(code: string, name: string, fingerprint: string, ears: Ears): Promise<Link> {
-    return new Link(await client().joinById(code, request(name, fingerprint, true)), ears);
+  static async join(code: string, name: string, fingerprint: string, ready: boolean, ears: Ears): Promise<Link> {
+    return new Link(await client().joinById(code, request(name, fingerprint, ready)), ears);
   }
 
   /** Back into the race this page was in before it was refreshed, if there was one. */

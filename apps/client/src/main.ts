@@ -1,5 +1,5 @@
-import { DT, Road, STEP_HZ, dogDrives, lineUp, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
-import type { KartState, RaceState } from "@beagle/protocol";
+import { BOTS, DT, Road, STEP_HZ, dogDrives, extras, lineUp, nextCut, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
+import { HOWLS, type FromServer, type KartState, type RaceState, type Yard } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 import * as THREE from "three";
 import "./style.css";
@@ -24,9 +24,11 @@ import { lighting, nextHours, savedHours, timeOf, type Light } from "./scene/hou
 import { PAINT, seeded, toWorld } from "./scene/kit";
 import { lookOf } from "./scene/looks";
 import { loadKit, loadModels } from "./scene/models";
+import { Park, strays } from "./scene/park";
+import { Party } from "./scene/party";
 import { Picture, nextGrain, savedGrain } from "./scene/picture";
 import { Puffs } from "./scene/puffs";
-import { layOut, under } from "./scene/relief";
+import { layOut, stand, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
 import { keep, take } from "./shelf";
@@ -47,6 +49,8 @@ let cover = menu.cover();
 const mates = new Mates(course, made, {
   crew: gather,
   state: heard,
+  yard: (yard: Yard) => park?.hear(yard),
+  howl: howled,
   moving: (town) => hud.tell(`Off to ${town}`),
   signal: (ok) => hud.tell(ok ? "" : "Signal dropped. Your dog's driving."),
   gone: () => {
@@ -69,6 +73,7 @@ const next = new NextTown(async (town) => {
 
 if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
 
+const howls = document.querySelector<HTMLElement>("#howls")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
 renderer.shadowMap.enabled = true;
@@ -113,7 +118,13 @@ const boxes = new Boxes(road, (spot, speed, id) => {
 const above = weather((away) => mode !== "title" && sound.thunder(away));
 const drops = falling();
 const scent = course.scentLines.map((line) => new ScentTrail(line));
-scene.add(field.root, boxes.mesh, puffs.points, drops.root, ...scent.map((s) => s.root));
+const party = new Party(road, (spot) => {
+  for (let i = 0; i < 8; i++) {
+    push.set((Math.random() - 0.5) * 7, 1.5 + Math.random() * 3.5, (Math.random() - 0.5) * 7);
+    puffs.puff(spot, push, CRUMBS[i % CRUMBS.length]!, 0.35, 0.1, 0.55, 1);
+  }
+});
+scene.add(field.root, boxes.mesh, party.root, puffs.points, drops.root, ...scent.map((s) => s.root));
 
 const alone: Driver[] = [{ id: "me", name: "Otto", slot: 0 }];
 let race: RaceSource = new SoloRace(road);
@@ -128,6 +139,12 @@ let owed = 0;
 let astray = 0; // ticks spent driving the wrong way
 const smoke = new Map<string, number>();
 let coming: [Weather, Weather] = ["sunny", "sunny"];
+let park: Park | null = null; // where everyone waits
+let lobby = false; // rather than the home screen
+let playing = false; // driving round the park, with the lobby folded away
+let left = -1; // the green light of a race we've walked away from, so it doesn't pull us back in
+let told = 0; // seconds since the others heard where our dog is
+let freshly: "town" | "park" | null = null; // whichever was drawn last, because each needs its shadows done again
 
 function mine(karts: KartState[]): KartState {
   return karts.find((k) => k.id === race.myId)!;
@@ -148,6 +165,8 @@ function begin(next: RaceSource, drivers: Driver[]): void {
   hud.title.hidden = hud.result.hidden = true;
   hud.root.hidden = hud.pad.hidden = false;
   document.body.classList.toggle("mates", live !== null);
+  play(false);
+  hud.pad.hidden = false;
   // Everyone in a race knows when its green light is, so they all get the same weather.
   coming = forecast(look, live ? seeded(next.state.greenTick) : Math.random);
   hud.hush();
@@ -158,6 +177,14 @@ function begin(next: RaceSource, drivers: Driver[]): void {
 function drive(): void {
   sound.wake();
   sound.blip(true);
+  if (!scenery) {
+    const button = document.querySelector<HTMLElement>("[data-drive]")!;
+    button.textContent = "Loading";
+    return void loaded.then(() => {
+      button.textContent = "Drive alone";
+      if (mode === "title" && !lobby) drive();
+    });
+  }
   live = null;
   begin(new SoloRace(road), alone);
 }
@@ -173,11 +200,51 @@ function rematch(): void {
 function toTitle(deck: "[data-home]" | "[data-lobby]"): void {
   live = null;
   mode = "title";
+  lobby = deck === "[data-lobby]";
   hud.root.hidden = hud.pad.hidden = hud.result.hidden = true;
   hud.title.hidden = false;
   menu.show(deck);
+  play(false);
+  chase.cut();
   cover = menu.cover();
   gather();
+}
+
+/** Folds the lobby away to drive round the park, or brings it back. */
+function play(on: boolean): void {
+  playing = on;
+  document.body.classList.toggle("yard", on);
+  menu.fold(on);
+  hud.pad.hidden = !on;
+  input.release();
+  if (mode === "title") chase.cut();
+  cover = menu.cover();
+}
+
+/** From the results to the park, while we wait for the next race. */
+function stroll(): void {
+  sound.blip(true);
+  left = race.state.greenTick;
+  toTitle("[data-lobby]");
+  play(true);
+}
+
+/** Somebody howled: everyone hears it, and the dogs close by turn to look. */
+function howled({ id, howl }: FromServer["howl"]): void {
+  const words = HOWLS[howl];
+  if (!words) return;
+  if (mode === "title") {
+    park?.say(id, words);
+    return sound.howl(howl, id === race.myId ? 0 : (park?.away(id) ?? 20));
+  }
+  field.say(id, words);
+  const [a, b] = [shown.find((k) => k.id === id), mine(shown)];
+  sound.howl(howl, a && a !== b ? Math.hypot(a.x - b.x, a.y - b.y) : 0);
+}
+
+function howl(which: number): void {
+  sound.wake();
+  mates.link?.send("howl", which);
 }
 
 /** Back to the menu from anywhere, giving up our seat. */
@@ -189,21 +256,27 @@ function quit(): void {
   toTitle("[data-home]");
 }
 
-/** While we wait, everyone in the room pulls up on the grid. */
+/** While we wait, everyone in the room is in the park. */
 function gather(): void {
   if (mode !== "title") {
     if (mode === "done" && live) standings();
     return;
   }
-  const crew = mates.info?.players ?? [];
-  if (canBuild && mates.link) next.put(document.querySelector<HTMLElement>("[data-lobby]")!, document.querySelector("[data-lobby] > .row"));
+  const { info } = mates;
+  const crew = info?.players.filter((p) => !p.bot) ?? [];
+  if (canBuild && mates.link && info?.mode === "mates") next.put(document.querySelector<HTMLElement>("[data-lobby]")!, document.querySelector("[data-lobby] > .row"));
   else next.hide();
   const me = mates.link?.myId;
-  if (!me || !crew.length) return show(new SoloRace(road), alone);
-  // Us at the front, so the camera has us, and whoever turned up behind.
-  const grid = [me, ...crew.map((p) => p.id).filter((id) => id !== me)];
-  const state = lineUp(road, grid);
-  show({ state, myId: me, pace: 1, step: () => state }, crew);
+  if (me && crew.some((p) => p.id === me)) {
+    const state = lineUp(road, [me]);
+    show({ state, myId: me, pace: 1, step: () => state }, crew.filter((p) => p.id === me));
+    park?.cast([...crew, ...strays(BOTS.slice(0, info!.rules.bots), crew.map((p) => p.slot))], me);
+  } else {
+    show(new SoloRace(road), alone);
+    park?.cast([...alone, ...strays(BOTS.slice(1, 4), [0])], "me");
+  }
+  const then = info?.cup && !info.cup.over ? info.cup.towns[Math.max(0, info.cup.round - 1)]?.name : (info?.next[0]?.name ?? (info ? course.name : ""));
+  park?.welcome(then ? `Next race: ${then}` : "");
   cover = menu.cover();
 }
 
@@ -213,16 +286,18 @@ function heard(state: RaceState): void {
   if (!link) return;
   const on = state.phase === "countdown" || state.phase === "racing";
   const driving = state.karts.some((k) => k.id === link.myId);
-  mates.setRacing(on && !driving);
+  mates.heard(state, on && !driving);
   if (live?.state.greenTick === state.greenTick) {
     live.hear(state);
     if (mode === "race" && state.phase === "finished") finished(); // they gave up waiting for us
     if (mode === "done") standings();
-  } else if (on && driving) {
+  } else if (on && driving && scenery && state.greenTick !== left) {
+    // Until the town's here, our dog has the wheel.
     live = new LiveRace(road, link.myId, state, (packet) => link.send("input", packet));
     const drivers = state.karts.map(({ id }) => mates.met.get(id) ?? { id, name: "Mate", slot: 7 });
     begin(live, drivers);
-    if (mine(state.karts).finishTick >= 0) finished(); // a refresh after crossing the line
+    const { finishTick, outTick } = mine(state.karts);
+    if (finishTick >= 0 || outTick >= 0) finished(); // a refresh after crossing the line
   }
 }
 
@@ -232,16 +307,42 @@ function standings(): void {
   const over = official.phase === "finished";
   const order = placings(road, official);
   const place = order.findIndex((k) => k.id === live!.myId);
-  const results = order.map(({ id, finishTick }) => {
-    const { name, slot } = mates.met.get(id) ?? { name: "Mate", slot: 7 };
-    return { name, slot, me: id === live!.myId, seconds: finishTick < 0 ? null : (finishTick - official.greenTick) / STEP_HZ };
-  });
-  const verdict = place === 0 ? "You won" : results[place]?.seconds == null ? "Out of time" : `You came ${ordinal(place + 1)}`;
-  const ready = mates.me?.ready ?? false;
   const info = mates.info;
+  const cup = over ? info?.cup : null;
+  const results = order.map(({ id, finishTick, outTick }) => {
+    const { name, slot, points, won } = mates.met.get(id) ?? { name: "Mate", slot: 7, points: 0, won: 0 };
+    const seconds = finishTick < 0 ? null : (finishTick - official.greenTick) / STEP_HZ;
+    return { name, slot, me: id === live!.myId, seconds, out: outTick >= 0, cup: cup ? { won, total: points } : null };
+  });
+  if (cup) results.sort((a, b) => b.cup!.total - a.cup!.total); // it's the cup that counts now
+  const mine = results.findIndex((r) => r.me);
+  const verdict = cup?.over
+    ? mine === 0
+      ? "You won the cup"
+      : `${ordinal(mine + 1)} in the cup`
+    : place === 0 && results[mine]?.seconds != null
+      ? "You won"
+      : results[mine]?.out
+        ? "Knocked out"
+        : results[mine]?.seconds == null
+          ? "Out of time"
+          : `You came ${ordinal(place + 1)}`;
+  const ready = mates.me?.ready ?? false;
   const [then] = info?.next ?? [];
-  hud.queue(info && then ? `Next up: ${upNext(info)}` : "");
-  const go = !ready ? (then ? `Next town: ${then.name}` : "Go again") : over ? `Waiting for ${mates.waitingFor ?? "the lights"}` : "Waiting for the finish";
+  const wait = mates.countdown;
+  const soon = wait === null || !over ? "" : wait > 0 ? ` in ${wait} s` : " now";
+  hud.queue(
+    info?.cup
+      ? info.cup.over
+        ? "That's the road trip."
+        : `Race ${info.cup.round} of ${info.cup.towns.length}. ${then ? `Next stop ${then.name}${soon}.` : ""}`
+      : info?.mode === "quick"
+        ? over ? `Next race${soon}${then ? ` in ${then.name}` : ""}.` : ""
+        : info && then ? `Next up: ${upNext(info)}` : "",
+  );
+  const go = ready
+    ? over ? `Waiting for ${mates.waitingFor ?? "the lights"}` : "Waiting for the finish"
+    : info?.cup?.over ? "Another road trip" : then ? `Next town: ${then.name}` : "Go again";
   hud.standings(verdict, results, go, ready);
 }
 
@@ -263,12 +364,24 @@ function tick(): void {
   if (wait > 0 && nowWait <= 0) hud.shout("Go!");
   if (kart.boostLeft > was.boostLeft + 0.01) {
     sound.whoosh();
+    if (nowWait > -3 && was.rev > 0) hud.shout("Rocket start!");
+    else if (was.tail >= 1 && kart.tail === 0) hud.shout("Slingshot!");
     if (race.state.hotScents.filter((h) => h.by === race.myId).length > sniffed) {
       sound.yip();
       hud.shout("Good sniff!");
     }
   }
-  if (was.speed - kart.speed > 1) sound.thud();
+  if (kart.rev < 0 && was.rev > 0) hud.shout("Too early!");
+  if (kart.item && !was.item) sound.rustle();
+  if (was.item && !kart.item && kart.outTick < 0) sound.toss();
+  if (kart.dizzy > was.dizzy) {
+    sound.dizzy();
+    hud.shout("Dizzy!");
+  } else if (was.speed - kart.speed > 1) sound.thud();
+  if (was.cone > 0.1 && kart.cone <= 0) {
+    sound.thud();
+    hud.shout("Bonk!");
+  }
   if (kart.lap > Math.max(1, was.lap) && kart.finishTick < 0) {
     sound.bell(kart.lap === course.laps);
     hud.shout(kart.lap === course.laps ? "Final lap!" : `Lap ${kart.lap}`);
@@ -276,7 +389,8 @@ function tick(): void {
   const backwards = kart.speed > 2 && Math.cos(kart.heading - road.facing(kart.x, kart.y, kart.s)) < -0.3;
   astray = backwards ? astray + 1 : 0;
   if (astray % (2 * STEP_HZ) === STEP_HZ) hud.shout("Wrong way!");
-  if (mode === "race" && kart.finishTick >= 0) finished();
+  if (mode === "race" && kart.outTick >= 0) hud.shout("Knocked out!");
+  if (mode === "race" && (kart.finishTick >= 0 || kart.outTick >= 0)) finished();
 }
 
 function finished(): void {
@@ -321,6 +435,7 @@ function blend(a: KartState, b: KartState, t: number): KartState {
 }
 
 const SMOKE = new THREE.Color("#ffffff");
+const CRUMBS = ["#f4483f", "#ffbf2e", "#ffffff"].map((paint) => new THREE.Color(paint));
 const DUST = new THREE.Color("#ffe3a6");
 const DROP = new THREE.Color("#8fe0f5");
 const SPRAY = new THREE.Color("#c3d6e6");
@@ -332,7 +447,8 @@ function trails(kart: KartState, dt: number): void {
   const onVerge = road.gap(kart.x, kart.y, kart.s) > 0 && kart.speed > 4;
   const boosting = kart.boostLeft > 0;
   const splashing = air.wet.value > 0.5 && kart.speed > 8;
-  if (kart.driftDir === 0 && !onVerge && !boosting && !splashing) return;
+  const revving = kart.rev !== 0;
+  if (kart.driftDir === 0 && !onVerge && !boosting && !splashing && !revving) return;
   let due = (smoke.get(kart.id) ?? 0) + dt * (kart.id === race.myId ? 42 : 24);
   const facing = kart.heading + kart.slip;
   const floor = under(kart.x, kart.y, kart.s);
@@ -345,7 +461,7 @@ function trails(kart: KartState, dt: number): void {
     push.x += Math.random() - 0.5;
     push.z += Math.random() - 0.5;
     push.y = 0.6 + Math.random() * 0.8;
-    if (kart.driftDir !== 0) puffs.puff(at, push, SMOKE, 0.35, 1.7, 0.7, 0.42);
+    if (kart.driftDir !== 0 || revving) puffs.puff(at, push, SMOKE, 0.35, 1.7, 0.7, 0.42);
     else if (splashing) puffs.puff(at, push, SPRAY, 0.2, 0.9, 0.45, 0.3);
     else if (onVerge) puffs.puff(at, push, DUST, 0.3, 1.5, 0.6, 0.5);
     if (boosting) {
@@ -391,13 +507,56 @@ function pace(dt: number): void {
 
 let last = 0;
 let clock = 0;
-let scenery: Scenery;
+let scenery: Scenery | null = null; // comes in while everyone's already in the park
+let arrive = () => {};
+const loaded = new Promise<void>((done) => (arrive = done));
+mates.loaded = loaded;
+
+/** The park, for as long as there's no race on. */
+function yardFrame(elapsed: number, dt: number): void {
+  if (!park) return;
+  owed += Math.min(0.1, elapsed);
+  for (; owed >= DT; owed -= DT) {
+    if (playing) controls = input.read(DT);
+    park.step(playing ? controls : null, DT);
+  }
+  park.update(clock, dt, chase.camera.position, timeOf(0, hours));
+  if (playing) {
+    chase.update(park.me, clock, dt);
+    sound.drive(park.me, clock);
+    sound.weather(0, 0, clock);
+  } else {
+    chase.showOff(park.me, null, clock, cover);
+    sound.rest();
+  }
+  told += dt;
+  if (mates.link && told > 0.1) {
+    told = 0;
+    const news = park.news();
+    if (news) mates.link.send("yard", news);
+  }
+  above.drift("sunny", dt, 1.5);
+  above.update(clock, dt, chase.camera);
+  shadows("park");
+  pace(elapsed);
+  park.setScale(renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(chase.camera.fov / 2)));
+  picture.draw(park.scene, chase.camera);
+}
+
+/** Neither place moves, so shadows are drawn once each time we turn up. */
+function shadows(where: "town" | "park"): void {
+  if (freshly !== where) renderer.shadowMap.needsUpdate = true;
+  freshly = where;
+}
 
 function frame(now: number): void {
   const elapsed = Math.min(1, (now - last) / 1000);
   last = now;
   const dt = Math.min(0.1, Math.max(0, elapsed));
   clock += dt;
+  howls.hidden = !mates.link || mode === "done";
+  if (!scenery || (mode === "title" && lobby)) return yardFrame(elapsed, dt);
+  stand(null);
   if (mode !== "title" && !frozen) {
     owed += Math.min(live ? 0.5 : 0.1, elapsed) * race.pace; // the server won't wait for a slow frame
     for (; owed >= DT; owed -= DT) tick();
@@ -411,16 +570,21 @@ function frame(now: number): void {
     chase.showOff(kart, shown.find((k) => k !== kart) ?? null, clock, cover);
     sound.rest();
   } else {
-    chase.update(kart, clock, dt);
+    // Once we're knocked out there's nothing to see at our end, so watch the leader.
+    const leader = kart.outTick >= 0 ? shown.find((k) => k.id === placings(road, race.state)[0]!.id)! : kart;
+    chase.update(leader, clock, dt);
     sound.drive(kart, clock);
     sound.weather(air.rain.value, air.gale.value, clock);
     for (const each of shown) trails(each, dt);
     const place = shown.length > 1 ? placings(road, race.state).findIndex((k) => k.id === race.myId) + 1 : 0;
+    const cut = race.state.rules.knockout && kart.outTick < 0 && kart.finishTick < 0 ? nextCut(road, race.state) : null;
+    hud.party(kart, cut && { room: cut.at - progress(road, kart), keep: cut.keep, safe: place <= cut.keep });
     hud.update({ ...race.state, karts: shown }, kart, course.laps, place, road.raceLength - progress(road, kart));
   }
   field.update(shown, race.myId, controls.steer, chase.camera.position, clock, dt);
   pace(elapsed); // before drawing, because a change of sharpness wipes the canvas
   boxes.update(shown, chase.camera.position, dt);
+  party.update(race.state, clock, dt);
   puffs.update(dt);
   puffs.setScale(renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(chase.camera.fov / 2)));
   scent.forEach((trail, i) => {
@@ -438,6 +602,7 @@ function frame(now: number): void {
   above.update(clock, dt, chase.camera);
   drops.update(dt, chase.camera.position);
   daylight.drift(held ?? timeOf(done, hours), held ? Infinity : dt);
+  shadows("town");
   picture.draw(scene, chase.camera);
 }
 
@@ -450,15 +615,51 @@ function listen(): void {
   click("[data-again-here]", drive);
   click("[data-leave]", quit);
   for (const button of document.querySelectorAll("[data-quit]")) button.addEventListener("click", quit);
-  click("[data-mates]", () => {
+  const enter = (doing: () => Promise<void>, drive = false) => () => {
     sound.wake();
     sound.blip(true);
+    left = -1;
     toTitle("[data-lobby]");
-    void mates.make();
-  });
-  click("[data-ready]", () => {
+    if (drive) play(true);
+    void doing();
+  };
+  click("[data-mates]", enter(() => mates.make()));
+  click("[data-trip]", enter(() => mates.make("cup")));
+  click("[data-quick]", enter(() => mates.quick(), true));
+  const tap = () => {
     sound.wake();
     sound.blip(true);
+  };
+  click("[data-ready]", tap);
+  click("[data-ready-too]", () => {
+    tap();
+    mates.press();
+  });
+  click("[data-fold]", () => {
+    tap();
+    play(true);
+  });
+  click("[data-unfold]", () => {
+    tap();
+    play(false);
+  });
+  click("[data-stroll]", stroll);
+  const says = howls.querySelector<HTMLElement>("[data-says]")!;
+  const mouth = howls.querySelector<HTMLElement>("[data-howl]")!;
+  const open = (on: boolean) => {
+    says.hidden = !on;
+    mouth.setAttribute("aria-expanded", String(on));
+  };
+  mouth.addEventListener("click", () => open(!!says.hidden));
+  HOWLS.forEach((words, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = words;
+    button.addEventListener("click", () => {
+      howl(i);
+      open(false);
+    });
+    says.append(button);
   });
   click("[data-controls]", () => {
     sound.wake();
@@ -501,7 +702,7 @@ function listen(): void {
     });
   }
   // Buttons keep focus after a click, and then Space would press them instead of drifting.
-  document.addEventListener("click", (e) => (e.target as HTMLElement).closest<HTMLElement>("#hud button")?.blur());
+  document.addEventListener("click", (e) => (e.target as HTMLElement).closest<HTMLElement>("#hud button, #howls button, .strip button, [data-fold]")?.blur());
   let taps: number[] = [];
   const togglePerf = () => (hud.perf.hidden = !hud.perf.hidden);
   click("[data-clock]", () => {
@@ -515,11 +716,15 @@ function listen(): void {
   addEventListener("keydown", (e) => {
     if (e.repeat || e.target instanceof HTMLInputElement) return;
     if (e.code === "KeyP") togglePerf();
+    const loud = Number(/^Digit([1-4])$/.exec(e.code)?.[1] ?? 0);
+    if (loud) howl(loud - 1);
+    if (e.code === "Escape" && mode === "title" && lobby) play(!playing);
     const onButton = e.target instanceof HTMLButtonElement;
     if (e.code === "KeyL") mates.nextDelay();
     if (e.code === "KeyR" && mode !== "title" && !live) drive();
     if (e.code !== "Enter" || onButton || mode === "race") return;
     if (mode === "done") rematch();
+    else if (playing) mates.press();
     else document.querySelector<HTMLElement>(".deck:not([hidden]) [data-first]")!.click();
   });
   addEventListener("resize", resize);
@@ -551,10 +756,9 @@ async function builtHere(): Promise<TownFile | null> {
 async function scene3d(): Promise<Scenery> {
   if (!made || import.meta.env.MODE === "single") {
     const models = loadModels();
-    await lettering();
     return buildBay(road, surroundings, await models);
   }
-  const [{ buildTown }, kit] = await Promise.all([import("./scene/anywhere"), loadKit(), lettering()]);
+  const [{ buildTown }, kit] = await Promise.all([import("./scene/anywhere"), loadKit()]);
   return buildTown(road, made, kit);
 }
 
@@ -588,25 +792,41 @@ function describe(): void {
 
 async function open(): Promise<void> {
   describe();
-  document.querySelector<HTMLElement>("[data-mates]")!.hidden = !canRaceMates;
+  const button = (name: string) => document.querySelector<HTMLElement>(`[data-${name}]`)!;
+  for (const name of ["mates", "quick", "trip"]) button(name).hidden = !canRaceMates;
+  if (!canRaceMates) button("quick").removeAttribute("data-first");
+  button("drive").toggleAttribute("data-first", !canRaceMates);
   document.querySelector<HTMLElement>("[data-maker]")!.hidden = import.meta.env.MODE === "single";
+  await lettering();
+  park = new Park(look, { splash: () => playing && sound.splash(), boing: (speed) => playing && sound.boing(speed) });
   gather();
-  scenery = await scene3d();
-  scene.add(scenery.root);
   resize();
-  renderer.shadowMap.autoUpdate = false; // the town never moves, so its shadows are drawn once
-  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.autoUpdate = false;
   listen();
   if (new URLSearchParams(location.search).has("perf")) hud.perf.hidden = false;
   last = performance.now();
   renderer.setAnimationLoop(frame);
   const asked = canRaceMates ? invitation() : null;
+  void moveIn();
   if (!asked) return canBuild ? next.resume() : undefined;
   toTitle("[data-lobby]");
-  void mates.invited(asked).then(() => next.resume()); // once we're in, so the town goes to the room
+  void mates.invited(asked).then(() => {
+    if (mates.info?.mode === "quick" && mode === "title") play(true);
+    next.resume(); // once we're in, so the town goes to the room
+  });
   // A page the room moved here hasn't been touched yet, and sound has to wait for that.
   addEventListener("pointerdown", () => sound.wake(), { once: true });
   addEventListener("keydown", () => sound.wake(), { once: true });
+}
+
+/** Builds the town behind the park, and swaps to it once it's ready to draw without a hitch. */
+async function moveIn(): Promise<void> {
+  const built = await scene3d();
+  scene.add(built.root);
+  await renderer.compileAsync(scene, chase.camera);
+  scenery = built;
+  if (mode === "title" && !lobby) chase.cut();
+  arrive();
 }
 
 void open();
@@ -624,6 +844,8 @@ Object.assign(window, {
     road,
     chase,
     boxes,
+    park: () => park,
+    extras: () => extras(road),
     air,
     hour: (gold: number, dusk: number, dawn = 0) => void (held = { gold, dusk, dawn }),
     weather: (kind: Weather, flash = false) => {

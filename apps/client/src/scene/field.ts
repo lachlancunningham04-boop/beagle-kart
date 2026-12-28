@@ -1,5 +1,6 @@
 import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
+import { wrapAngle } from "@beagle/kart";
 import { KartModel } from "./kart";
 import { PAINT, paintedTexture, toWorld } from "./kit";
 import { liveryOf } from "./livery";
@@ -17,10 +18,14 @@ interface Entry {
   tag: THREE.Sprite | null;
 }
 
+const HEARD = 30; // metres a howl carries
+const SAID = 2.2; // seconds a howl hangs over a dog
+
 /** Everyone's dog and van, with a name over each rival. */
 export class Field {
   readonly root = new THREE.Group();
   private readonly entries = new Map<string, Entry>();
+  private readonly said = new Map<string, { bubble: THREE.Sprite; left: number }>();
 
   /** `splash` hears about bath water going over the side, and whose. */
   constructor(private readonly splash: (at: THREE.Vector3, id: string) => void) {}
@@ -41,12 +46,55 @@ export class Field {
     }
   }
 
+  /** Off the ground by this much, after `update` has put it on. */
+  lift(id: string, up: number): void {
+    const entry = this.entries.get(id);
+    if (!entry || !up) return;
+    entry.model.root.position.y += up;
+    if (entry.tag) entry.tag.position.y += up;
+  }
+
+  /** A howl: words over the dog, and everyone near it turns to look. */
+  say(id: string, words: string): void {
+    this.hush(id);
+    if (!this.entries.has(id)) return;
+    const bubble = speech(words);
+    this.root.add(bubble);
+    this.said.set(id, { bubble, left: SAID });
+  }
+
+  private hush(id: string): void {
+    const { bubble } = this.said.get(id) ?? {};
+    if (!bubble) return;
+    this.root.remove(bubble);
+    bubble.material.map?.dispose();
+    bubble.material.dispose();
+    this.said.delete(id);
+  }
+
   /** `steer` is ours; everyone else's wheels follow the way they turn. */
   update(karts: KartState[], myId: string, steer: number, eye: THREE.Vector3, time: number, dt: number): void {
+    for (const [id, { model, tag }] of this.entries) {
+      model.root.visible = karts.some((k) => k.id === id);
+      if (tag) tag.visible = model.root.visible;
+    }
+    for (const [id, howl] of this.said) {
+      const kart = karts.find((k) => k.id === id);
+      howl.left -= dt;
+      if (!kart || howl.left <= 0) this.hush(id);
+      else {
+        howl.bubble.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + (id === myId ? 3.3 : 4.4)));
+        const pop = Math.min(1, (SAID - howl.left) * 9, howl.left * 6) * (0.62 + Math.min(80, eye.distanceTo(howl.bubble.position)) * 0.028);
+        howl.bubble.scale.set(pop * 4, pop, 1);
+      }
+    }
+    const howlers = karts.filter((k) => this.said.has(k.id));
     for (const kart of karts) {
       const entry = this.entries.get(kart.id);
       if (!entry) continue;
-      entry.model.update(kart, kart.id === myId ? steer : null, time, dt);
+      const loud = howlers.find((h) => h !== kart && Math.hypot(h.x - kart.x, h.y - kart.y) < HEARD);
+      const towards = loud ? wrapAngle(Math.atan2(loud.y - kart.y, loud.x - kart.x) - kart.heading - kart.slip) : null;
+      entry.model.update(kart, kart.id === myId ? steer : null, time, dt, towards);
       if (!entry.tag) continue;
       entry.tag.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 3.5));
       // Grows a little with distance, so a name up the road can still be read.
@@ -59,6 +107,7 @@ export class Field {
 
   private drop(id: string): void {
     const { model, tag } = this.entries.get(id)!;
+    this.hush(id);
     this.root.remove(model.root);
     model.dispose();
     if (tag) {
@@ -85,4 +134,29 @@ function nameTag(name: string): THREE.Sprite {
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
   tag.renderOrder = 2;
   return tag;
+}
+
+function speech(words: string): THREE.Sprite {
+  const map = paintedTexture(512, 128, (g) => {
+    g.font = "52px 'Titan One', 'Arial Black', sans-serif";
+    const wide = Math.min(480, g.measureText(words).width + 60);
+    g.fillStyle = "#ffffff";
+    g.strokeStyle = PAINT.navy;
+    g.lineWidth = 8;
+    g.lineJoin = "round";
+    g.beginPath();
+    g.roundRect(256 - wide / 2, 8, wide, 84, 40);
+    g.moveTo(236, 92);
+    g.lineTo(256, 120);
+    g.lineTo(280, 92);
+    g.stroke();
+    g.fill();
+    g.fillStyle = PAINT.navy;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(words, 256, 52, 440);
+  });
+  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, depthTest: false, fog: false }));
+  bubble.renderOrder = 4;
+  return bubble;
 }

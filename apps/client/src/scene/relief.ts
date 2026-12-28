@@ -30,6 +30,13 @@ export function layOut(course: Road, heights: Lie): void {
   lie = heights;
 }
 
+let floor: ((x: number, y: number) => number) | null = null;
+
+/** Puts karts and the camera on another floor, for the dog park. Null puts them back on the road. */
+export function stand(on: typeof floor): void {
+  floor = on;
+}
+
 /** Height of the road, `s` metres round the lap. */
 export function rise(s: number): number {
   const { road: ups } = lie;
@@ -39,6 +46,7 @@ export function rise(s: number): number {
 
 /** How much higher the tarmac is than that, on a speed hump. */
 export function hop(s: number): number {
+  if (floor) return 0;
   for (const [at, what] of lie.bumps ?? []) {
     const { reach, ramp, high } = BUMPS[what];
     const far = Math.abs(road.between(at, road.wrap(s)));
@@ -51,11 +59,15 @@ export function hop(s: number): number {
 
 /** Height of the road level with a point on it. `near` is roughly how far round that is. */
 export function under(x: number, y: number, near?: number): number {
-  return rise(road.locate(x, y, near).s);
+  return floor ? floor(x, y) : rise(road.locate(x, y, near).s);
 }
 
 /** How steeply the road climbs for something pointing along `facing`. */
 export function climb(x: number, y: number, facing: number, near?: number): number {
+  if (floor) {
+    const [ahead, across] = [Math.cos(facing) * 1.2, Math.sin(facing) * 1.2];
+    return Math.atan((floor(x + ahead, y + across) - floor(x - ahead, y - across)) / 2.4);
+  }
   const { s } = road.locate(x, y, near);
   return Math.atan((rise(s + 1.5) + hop(s + 1.5) - rise(s - 1.5) - hop(s - 1.5)) / 3) * Math.cos(facing - road.facing(x, y, near));
 }

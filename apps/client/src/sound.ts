@@ -76,7 +76,7 @@ export class Sound {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const boost = kart.boostLeft > 0 ? 1 : 0;
-    const pace = kart.speed / 27; // 1 is flat out
+    const pace = kart.rev > 0 ? Math.min(0.9, 0.3 + kart.rev * 0.4) : kart.speed / 27; // 1 is flat out
     // Three soft gears, so it climbs instead of droning.
     const gear = Math.min(2, Math.floor(pace * 2.6));
     const revs = 46 + (pace * 2.6 - gear) * 26 + gear * 15 + boost * 16 + Math.sin(time * 40) * 1.5;
@@ -166,6 +166,76 @@ export class Sound {
       voice.start(at);
       voice.stop(at + 0.16);
     }
+  }
+
+  /** Four different ones, `away` metres off. */
+  howl(which: number, away: number): void {
+    if (!this.ctx || away > 120) return;
+    const at = this.ctx.currentTime;
+    const [from, up, down, long] = [
+      [340, 620, 480, 0.55], // nice one
+      [520, 900, 760, 0.3], // watch out
+      [300, 460, 640, 0.7], // rematch
+      [380, 840, 420, 1], // woohoo
+    ][which % 4]! as [number, number, number, number];
+    const voice = this.ctx.createOscillator();
+    const wobble = this.ctx.createOscillator();
+    const depth = this.ctx.createGain();
+    const mouth = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    voice.type = "sawtooth";
+    voice.frequency.setValueAtTime(from, at);
+    voice.frequency.exponentialRampToValueAtTime(up, at + long * 0.35);
+    voice.frequency.exponentialRampToValueAtTime(down, at + long);
+    wobble.frequency.value = 6.5;
+    depth.gain.value = 14;
+    wobble.connect(depth).connect(voice.frequency);
+    mouth.type = "bandpass";
+    mouth.Q.value = 1.4;
+    mouth.frequency.setValueAtTime(500, at);
+    mouth.frequency.linearRampToValueAtTime(1300, at + long * 0.4);
+    mouth.frequency.linearRampToValueAtTime(700, at + long);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.5 / (1 + away / 20), at + 0.05);
+    gain.gain.setValueAtTime(0.5 / (1 + away / 20), at + long * 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + long);
+    voice.connect(mouth).connect(gain).connect(this.out);
+    for (const each of [voice, wobble]) {
+      each.start(at);
+      each.stop(at + long + 0.05);
+    }
+  }
+
+  /** A bag tearing open. */
+  rustle(): void {
+    [659, 880, 1175].forEach((pitch, i) => this.tone(pitch, 0.1, 0.11, "square", i * 0.055));
+  }
+
+  /** Whatever was in it going off. */
+  toss(): void {
+    this.tone(520, 0.12, 0.14, "triangle");
+    this.tone(780, 0.16, 0.12, "triangle", 0.06);
+  }
+
+  /** Round and round. */
+  dizzy(): void {
+    this.thud();
+    [740, 622, 523, 440, 370].forEach((pitch, i) => this.tone(pitch, 0.16, 0.12, "triangle", i * 0.09));
+  }
+
+  /** A big rubber ball, or a van off a fence. */
+  boing(speed: number): void {
+    const loud = Math.min(0.2, 0.05 + speed * 0.01);
+    this.tone(190, 0.14, loud, "sine");
+    this.tone(310, 0.1, loud * 0.6, "sine", 0.03);
+  }
+
+  splash(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const { gain } = this.noise("bandpass", 1500, 0.7, 0.4);
+    gain.gain.setValueAtTime(0.3, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
   }
 
   /** Over the line with laps to go. The last one rings twice. */

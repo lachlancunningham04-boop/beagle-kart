@@ -16,9 +16,17 @@
         <span class="hint">Slide to steer</span>
       </div>
       <div class="buttons">
+        <button type="button" data-item aria-label="Use your item" hidden></button>
         <button type="button" data-brake>Brake</button>
         <button type="button" data-drift>Drift</button>
       </div>
+    </div>
+
+    <div id="howls" hidden>
+      <div class="says" data-says hidden></div>
+      <button type="button" class="panel round" data-howl aria-label="Howl" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 9.5h4L15 5v14l-7-4.5H4z" /><path d="M18 9.5a4 4 0 0 1 0 5" /></svg>
+      </button>
     </div>
 
     <div id="hud" hidden>
@@ -42,6 +50,9 @@
       <div class="map" data-map></div>
       <div class="lights panel" data-lights><i></i><i></i><i></i></div>
       <p class="caption panel"><kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> hold to drift</p>
+      <p class="rocket">Hold drift from the second light</p>
+      <div class="bag" data-bag hidden><svg viewBox="0 0 32 32" aria-hidden="true"></svg><span></span></div>
+      <p class="cut panel" data-cut hidden></p>
       <p class="shout" data-shout role="status"></p>
       <div class="meters">
         <svg class="bone" viewBox="0 0 220 56" role="img" aria-label="Drift charge">
@@ -56,6 +67,7 @@
           <use href="#bone" class="edge" />
         </svg>
         <div class="boost" role="img" aria-label="Boost left"><i data-boost></i></div>
+        <div class="tow" role="img" aria-label="Slingshot"><i data-tow></i></div>
       </div>
       <pre class="panel perf" data-perf hidden></pre>
     </div>
@@ -86,6 +98,8 @@
           <dl class="keys">
             <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
             <div><dt><kbd>Space</kbd></dt><dd>Hold to drift, let go to boost</dd></div>
+            <div><dt><kbd>E</kbd></dt><dd>Use what was in the snack bag</dd></div>
+            <div><dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd>Howl</dd></div>
             <div><dt><kbd>↓</kbd></dt><dd>Brake</dd></div>
             <div><dt><kbd>R</kbd></dt><dd>Start again</dd></div>
           </dl>
@@ -93,7 +107,7 @@
             <div><dt>Left thumb</dt><dd>Slide to steer</dd></div>
             <div><dt>Right thumb</dt><dd>Hold to drift, let go to boost</dd></div>
           </dl>
-          <p class="tip">Follow the golden scent all the way round and Otto gives you a boost.</p>
+          <p class="tip">Follow the golden scent for a boost. Hold drift when the second light comes on for a rocket start. Sit on a tail, then pull out for a slingshot.</p>
           <div class="picks">
             <button type="button" class="small" data-pick data-picture>Picture: chunky</button>
             <button type="button" class="small" data-pick data-hours>Time: day to night</button>
@@ -107,16 +121,24 @@
           <button type="button" class="tile" data-pick data-mute aria-pressed="true" aria-label="Sound">
             <svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M4 12.5h5L16 7v18l-7-5.5H4Z" /><path class="b on" d="M20.5 12a6 6 0 0 1 0 8M24 8.5a11 11 0 0 1 0 15" /><path class="b off" d="m21 12.5 7 7m0-7-7 7" /></svg>
           </button>
-          <button type="button" class="go" data-pick data-first data-drive>Drive</button>
+          <button type="button" class="go" data-pick data-first data-quick>Quick Race</button>
         </div>
-        <button type="button" class="go mates" data-pick data-mates>Race a mate</button>
+        <button type="button" class="go trip" data-pick data-trip>Road Trip Cup</button>
+        <div class="pair">
+          <button type="button" class="go mates" data-pick data-mates>Race a mate</button>
+          <button type="button" class="go solo" data-pick data-drive>Drive alone</button>
+        </div>
         <a class="small maker" href="./maker.html" data-pick data-maker>Build your own town</a>
       </div>
       <form class="deck" data-lobby hidden>
+        <section class="panel route" data-cup hidden>
+          <header><h2>Road Trip Cup</h2><span data-round></span></header>
+          <ol data-route></ol>
+        </section>
         <section class="panel ticket">
           <div class="qr" data-qr hidden></div>
           <div class="about">
-            <h2>Race code</h2>
+            <h2 data-heading>Race code</h2>
             <output data-code>----</output>
             <button type="button" class="small" data-pick data-share>Send the link</button>
           </div>
@@ -124,6 +146,11 @@
         <section class="panel crew">
           <label><i data-chip></i><input data-name maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" /></label>
           <ul data-crew></ul>
+        </section>
+        <section class="panel rules" data-rules hidden>
+          <button type="button" data-pick data-bags aria-pressed="false">Snack bags</button>
+          <button type="button" data-pick data-knockout aria-pressed="false">Knockout</button>
+          <div class="count">Bots <button type="button" data-pick data-fewer aria-label="Fewer bots">-</button><b data-bots>0</b><button type="button" data-pick data-more aria-label="More bots">+</button></div>
         </section>
         <p class="word" data-word role="status"></p>
         <label class="other" data-other>Got a code?
@@ -134,9 +161,16 @@
           <button type="button" class="tile" data-pick data-leave aria-label="Back">
             <svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M14 7 5 16l9 9v-5h12v-8H14Z" /></svg>
           </button>
+          <button type="button" class="tile" data-pick data-fold aria-label="Play in the park">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle class="a" cx="16" cy="16" r="11" /><path class="b" d="M8 9c4 3 4 11 0 14M24 9c-4 3-4 11 0 14" /></svg>
+          </button>
           <button type="submit" class="go" data-pick data-first data-ready>I'm ready</button>
         </div>
       </form>
+      <div class="strip" data-strip hidden>
+        <button type="button" class="panel" data-unfold aria-label="Show the race"><b data-code>----</b><span data-brief></span></button>
+        <button type="button" class="go" data-ready-too>I'm ready</button>
+      </div>
     </main>
 
     <section id="result" class="panel" hidden aria-live="polite">
@@ -151,6 +185,7 @@
         <button type="button" class="small" data-build>Build it</button>
         <p data-building role="status"></p>
       </div>
+      <button type="button" class="small" data-stroll>Wait in the park</button>
       <button type="button" class="small" data-again-here hidden>Go again here</button>
       <button type="button" class="small" data-quit>Back to the menu</button>
     </section>

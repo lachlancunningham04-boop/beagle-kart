@@ -1,6 +1,7 @@
 import { STEP_HZ } from "@beagle/kart";
-import type { KartState, RaceState } from "@beagle/protocol";
+import type { Item, KartState, RaceState } from "@beagle/protocol";
 import type { Driver } from "./scene/field";
+import { ITEMS } from "./items";
 import { liveryOf } from "./scene/livery";
 
 const find = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -18,6 +19,8 @@ export interface Result {
   slot: number;
   seconds: number | null; // null if they never got there
   me: boolean;
+  out: boolean; // knocked out on the way
+  cup: { won: number; total: number } | null; // points, on a road trip
 }
 
 const FULL_BOOST = 3; // seconds, the longest boost in the plan
@@ -39,6 +42,11 @@ export class Hud {
   private readonly place = find("[data-place]");
   private readonly notice = find("[data-notice]");
   private readonly table = find("[data-table]");
+  private readonly bag = find("[data-bag]");
+  private readonly use = find("[data-item]");
+  private readonly tow = find("[data-tow]");
+  private readonly cutLine = find("[data-cut]");
+  private holding: Item | null = null;
   private readonly dots = new Map<string, SVGElement>();
 
   drawMap(svg: string): void {
@@ -83,6 +91,32 @@ export class Hud {
     this.boost.style.transform = `scaleX(${Math.min(1, kart.boostLeft / FULL_BOOST)})`;
   }
 
+  /** What's in our mouth, how close the slingshot is, and the next cut. `room` is the metres to it, and `safe` whether we'd get through. */
+  party(kart: KartState, cut: { room: number; keep: number; safe: boolean } | null): void {
+    if (kart.item !== this.holding) {
+      this.holding = kart.item;
+      this.bag.hidden = this.use.hidden = !kart.item;
+      if (kart.item) {
+        const { name, art } = ITEMS[kart.item];
+        this.bag.querySelector("svg")!.innerHTML = art;
+        this.set(this.bag.querySelector("span")!, name);
+        this.use.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${art}</svg>`;
+        this.use.setAttribute("aria-label", `Use your ${name.toLowerCase()}`);
+        for (const el of [this.bag, this.use]) {
+          el.classList.remove("new");
+          void el.offsetWidth; // restart the animation
+          el.classList.add("new");
+        }
+      }
+    }
+    this.tow.style.transform = `scaleX(${kart.tail})`;
+    this.tow.parentElement!.classList.toggle("on", kart.tail > 0.05);
+    this.cutLine.hidden = !cut;
+    if (!cut) return;
+    this.set(this.cutLine, `${cut.safe ? "" : "Get into the "}top ${cut.keep}${cut.safe ? " stay in" : ""}: ${Math.ceil(Math.max(0, cut.room) / 10) * 10} m`);
+    this.cutLine.classList.toggle("close", !cut.safe);
+  }
+
   shout(text: string): void {
     this.shoutLine.textContent = text;
     this.shoutLine.classList.remove("show");
@@ -106,17 +140,23 @@ export class Hud {
     this.set(find("[data-verdict]"), verdict);
     this.solo(false);
     find("[data-again-here]").hidden = true;
-    const rows = results.map(({ name, slot, seconds, me }, i) => {
+    const rows = results.map(({ name, slot, seconds, me, out, cup }, i) => {
       const row = document.createElement("li");
       row.classList.toggle("mine", me);
       const dot = document.createElement("i");
       dot.style.background = liveryOf(slot).trim;
-      const cells = [ordinal(i + 1), name, seconds === null ? "--.--" : showTime(seconds)].map((text) => {
+      const cells = [ordinal(i + 1), name, cup ? `${cup.total} pts` : out ? "Out" : seconds === null ? "--.--" : showTime(seconds)].map((text) => {
         const cell = document.createElement("span");
         cell.textContent = text;
         return cell;
       });
       row.append(cells[0]!, dot, ...cells.slice(1));
+      if (cup?.won) {
+        const won = document.createElement("em");
+        won.className = "won";
+        won.textContent = `+${cup.won}`;
+        cells[1]!.append(won);
+      }
       return row;
     });
     const html = rows.map((row) => row.outerHTML).join("");

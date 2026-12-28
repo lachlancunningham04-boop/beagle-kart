@@ -22,7 +22,7 @@ export class Input {
   private readonly held = new Set<string>();
   private keySteer = 0;
   private thumb: { id: number; startX: number; steer: number } | null = null;
-  private readonly buttons = { drift: new Set<number>(), brake: new Set<number>() };
+  private readonly buttons = { drift: new Set<number>(), brake: new Set<number>(), item: new Set<number>() };
 
   constructor(private readonly pad: HTMLElement) {
     addEventListener("keydown", (e) => {
@@ -40,6 +40,7 @@ export class Input {
     this.bindThumb(pad.querySelector<HTMLElement>("[data-steer]")!);
     this.bindButton(pad.querySelector<HTMLElement>("[data-drift]")!, this.buttons.drift);
     this.bindButton(pad.querySelector<HTMLElement>("[data-brake]")!, this.buttons.brake);
+    this.bindButton(pad.querySelector<HTMLElement>("[data-item]")!, this.buttons.item);
     pad.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
@@ -48,6 +49,7 @@ export class Input {
     this.thumb = null;
     this.buttons.drift.clear();
     this.buttons.brake.clear();
+    this.buttons.item.clear();
     this.pad.querySelectorAll(".down").forEach((el) => el.classList.remove("down"));
   }
 
@@ -63,7 +65,7 @@ export class Input {
       steer: this.thumb ? this.thumb.steer : this.keySteer,
       brake: on("brake") || this.buttons.brake.size > 0,
       drift: on("drift") || this.buttons.drift.size > 0,
-      item: on("item"),
+      item: on("item") || this.buttons.item.size > 0,
     };
   }
 

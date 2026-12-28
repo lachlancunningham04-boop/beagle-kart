@@ -679,10 +679,11 @@ input::placeholder {
 }
 
 [data-lobby] .row {
+  z-index: 2;
   position: sticky; /* always in reach, however many mates turn up */
   bottom: 0;
   background: var(--paper);
-  grid-template-columns: 76px 1fr;
+  grid-template-columns: 76px 76px 1fr;
 }
 
 [data-lobby] .go {
@@ -887,6 +888,27 @@ input::placeholder {
 
 .touch .caption {
   display: none !important;
+}
+
+.rocket {
+  display: none;
+}
+
+.held .rocket {
+  display: block;
+  position: fixed;
+  left: 50%;
+  bottom: calc(74px + var(--bottom));
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  white-space: nowrap;
+  color: var(--navy);
+  background: var(--yellow);
+  border-radius: 8px;
+}
+
+.touch .held .rocket {
+  bottom: calc(16px + var(--bottom));
 }
 
 .shout {
@@ -1183,6 +1205,340 @@ input::placeholder {
   background: #ffeeaa;
 }
 
+.go.trip {
+  color: #8d1f4a;
+  background: linear-gradient(#ffe6ef, #ffb9cf 48%, #ff97b8 52%, #ffabc5);
+  border-color: #b8446f;
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 5px 0 #c9517c;
+}
+
+.go.trip:active {
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 1px 0 #c9517c;
+}
+
+.go.solo {
+  color: #1c4f86;
+  background: linear-gradient(#e4f4ff, #b5defd 48%, #92cdf8 52%, #a8d8fb);
+  border-color: #3f77a8;
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 5px 0 #4b86b8;
+}
+
+.go.solo:active {
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 1px 0 #4b86b8;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.pair .go {
+  font-size: 20px;
+  padding-inline: 8px;
+}
+
+.pair:has(> [hidden]) {
+  grid-template-columns: 1fr;
+}
+
+/* The cup's road: a stop for each town, joined by a dotted line. */
+.route {
+  padding: 10px 14px;
+}
+
+.route header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.route h2 {
+  font: 400 22px/1.2 var(--chunky);
+  color: #b8446f;
+}
+
+.route ol {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.route li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 3px 0 3px 30px;
+}
+
+.route li b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border: 3px solid var(--line);
+  border-radius: 50%;
+  z-index: 1;
+}
+
+.route li + li::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  bottom: 50%;
+  height: 100%;
+  border-left: 3px dotted #aeb6c6;
+}
+
+.route .been {
+  color: var(--line);
+}
+
+.route .been::before {
+  background: #9ad98c;
+}
+
+.route .here::before {
+  background: var(--yellow);
+  border-color: #b86a16;
+}
+
+.route .here b {
+  color: #b8446f;
+}
+
+.rules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.rules button {
+  font: 400 16px/1 var(--pixel);
+  height: 44px;
+  color: var(--line);
+  background: linear-gradient(#fff, #e6eaf1);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+}
+
+.rules button[aria-pressed="true"] {
+  color: #1d6a3a;
+  background: linear-gradient(#e6ffd9, #a6ee95);
+  border-color: #3f8a55;
+}
+
+.rules button[aria-pressed="true"]::before {
+  content: "On: ";
+}
+
+.rules button[aria-pressed="false"]::before {
+  content: "Off: ";
+}
+
+.rules button:disabled {
+  opacity: 0.75;
+}
+
+.rules .count {
+  grid-column: 1 / 3;
+  display: grid;
+  grid-template-columns: 1fr 52px 32px 52px;
+  align-items: center;
+  gap: 8px;
+}
+
+.rules .count b {
+  font: 400 24px/1 var(--chunky);
+  text-align: center;
+}
+
+.crew .bot {
+  padding: 0 8px;
+  color: #fff;
+  background: var(--steel);
+  border-radius: 6px;
+}
+
+/* A quick race is with strangers in a race that's already set up, so there's less to show. */
+[data-mode="quick"] :is(.qr, [data-share]) {
+  display: none;
+}
+
+/* The strip along the top while we're off playing in the park. */
+.folded > :is(.deck, h1) {
+  display: none;
+}
+
+.strip {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  align-self: start;
+  justify-self: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  width: min(560px, calc(100vw - 28px - var(--left) - var(--right)));
+  margin-top: 10px;
+  pointer-events: auto;
+}
+
+.strip .panel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 14px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.strip .panel b {
+  font: 400 24px/1 var(--chunky);
+  color: var(--navy);
+}
+
+.strip .go {
+  height: 54px;
+  padding: 0 16px;
+  font-size: 18px;
+}
+
+#howls {
+  position: fixed;
+  z-index: 2;
+  left: calc(16px + var(--left));
+  top: calc(186px + var(--top));
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: start;
+  gap: 8px;
+}
+
+.says {
+  display: grid;
+  gap: 6px;
+}
+
+.says button {
+  height: 40px;
+  padding: 0 14px;
+  font: 400 16px/1 var(--pixel);
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 20px 20px 20px 4px;
+}
+
+/* What's in the bag. */
+.bag {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + var(--bottom));
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 86px;
+  height: 86px;
+  background: rgb(255 255 255 / 0.86);
+  border: 4px solid var(--navy);
+  border-radius: 22px;
+  pointer-events: none;
+}
+
+.bag.new {
+  animation: bag 0.35s ease-out;
+}
+
+@keyframes bag {
+  from {
+    transform: translateX(-50%) scale(1.5) rotate(-8deg);
+  }
+}
+
+.bag svg {
+  width: 50px;
+}
+
+.bag span {
+  position: absolute;
+  bottom: -9px;
+  padding: 0 8px;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--navy);
+  border-radius: 6px;
+}
+
+.touch .bag {
+  display: none; /* it's on the button instead */
+}
+
+.buttons [data-item] {
+  --face: var(--yellow);
+  --side: #b86a16;
+  color: var(--navy);
+}
+
+.buttons [data-item] svg {
+  width: 46px;
+  pointer-events: none;
+}
+
+.tow {
+  height: 10px;
+  background: #fff;
+  border: 3px solid var(--navy);
+  border-radius: 8px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.tow.on {
+  opacity: 1;
+}
+
+.tow i {
+  display: block;
+  height: 100%;
+  background: var(--aqua);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.cut {
+  position: fixed;
+  left: 50%;
+  top: calc(96px + var(--top));
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cut.close {
+  color: #fff;
+  background: var(--red);
+}
+
+#result li .won {
+  color: #1d7a3e;
+}
+
 @media (orientation: portrait) {
   .buttons {
     flex-direction: column;
@@ -1213,6 +1569,19 @@ input::placeholder {
 
   .shout {
     top: calc(200px + var(--top));
+  }
+
+  #howls {
+    top: calc(226px + var(--top));
+  }
+
+  .cut {
+    top: calc(172px + var(--top));
+  }
+
+  .strip .go {
+    font-size: 16px;
+    max-width: 150px;
   }
 }
 
@@ -1312,7 +1681,7 @@ input::placeholder {
   }
 
   /* The controls need the whole column, so the other two buttons wait until they are shut. */
-  [data-home]:has([data-keys]:not([hidden])) > :is([data-mates], [data-maker]) {
+  [data-home]:has([data-keys]:not([hidden])) > :is([data-trip], .pair, [data-maker]) {
     display: none;
   }
 
@@ -1342,8 +1711,13 @@ input::placeholder {
     font-size: 24px;
   }
 
-  [data-lobby] .row {
-    grid-template-columns: 64px 1fr;
+  .pair .go {
+    font-size: 18px;
+  }
+
+  .go.trip {
+    padding-block: 12px;
+    font-size: 24px;
   }
 
   .ticket {
@@ -1387,9 +1761,8 @@ input::placeholder {
     height: 52px;
   }
 
-  .go.mates {
+  .go:is(.mates, .trip, .solo) {
     padding-block: 8px;
-    font-size: 20px;
   }
 }
 

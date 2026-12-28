@@ -1,6 +1,6 @@
 // Handing a built town to the race server, and getting one back, so everyone races on the same file.
 
-import { RACES, TOWNS, type RaceNotice, type TownKey } from "@beagle/protocol";
+import { QUICK, RACES, TOWNS, type QuickRace, type RaceNotice, type TownKey } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 
 /** Puts our town on the server, squeezed to the size of a photo, and gives back its key. */
@@ -19,6 +19,13 @@ export async function findRace(code: string): Promise<RaceNotice> {
   const answer = await fetch(`./${RACES}/${code}`);
   if (!answer.ok) throw trouble(answer.status, "no such race");
   return (await answer.json()) as RaceNotice;
+}
+
+/** A public race with a seat going. There always is one, unless the server is full. */
+export async function findQuick(): Promise<QuickRace> {
+  const answer = await fetch(`./${QUICK}`);
+  if (!answer.ok) throw trouble(503, "Every race is full right now. Try again in a minute.");
+  return (await answer.json()) as QuickRace;
 }
 
 /** Whether this is a town's key on the server, not the name of one built on this phone. */
