@@ -8,7 +8,10 @@ import { heart } from "./downtown";
 import { Flat, area, inside, lonLatOf, tileAt } from "./geo";
 import type { Area, Dot, Facts, Famous, Outline, Point, Way } from "./types";
 
-const OVERPASS = "https://overpass-api.de/api/interpreter";
+/** The usual one, and one to try when that's busy. Both are free and have the whole world. */
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"] as const;
+const GOES = 6;
+const SLOW = 30_000; // ms before giving up on an answer
 const OVERTURE = "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com";
 const HILLS = "https://tiles.mapterhorn.com";
 const SEARCH = "https://nominatim.openstreetmap.org/search";
@@ -56,14 +59,18 @@ interface Element {
   tags?: Record<string, string>;
 }
 
-async function overpass(query: string): Promise<Element[]> {
+/** Asks one server then the other, since they turn people away for a moment when they are busy. */
+export async function overpass(query: string): Promise<Element[]> {
   for (let go = 0; ; go++) {
     try {
-      const answer = await get(OVERPASS, { method: "POST", body: new URLSearchParams({ data: `[out:json][timeout:25];${query}` }) });
-      return ((await answer.json()) as { elements: Element[] }).elements;
+      const body = new URLSearchParams({ data: `[out:json][timeout:25];${query}` });
+      const answer = await get(OVERPASS[go % 2]!, { method: "POST", body, signal: AbortSignal.timeout(SLOW) });
+      const { elements, remark = "" } = (await answer.json()) as { elements: Element[]; remark?: string };
+      if (remark.includes("error")) throw new Error(remark); // it ran out of time, and only sent some of the town
+      return elements;
     } catch (error) {
-      if (go === 2) throw error; // it turns people away for a moment when it is busy
-      await new Promise((done) => setTimeout(done, 1500 * (go + 1)));
+      if (go === GOES - 1) throw error;
+      if (go % 2) await new Promise((done) => setTimeout(done, 1500 * go));
     }
   }
 }

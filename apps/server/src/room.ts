@@ -80,10 +80,10 @@ export class RaceRoom extends Room {
     return RaceRoom.open.get(code) ?? null;
   }
 
-  override onCreate({ course: usual, towns, town }: { course: CourseFile; towns: Towns; town?: unknown }): void {
-    if (RaceRoom.open.size >= MAX_ROOMS) throw new ServerError(503, "Too many races on right now. Try again soon.");
+  override async onCreate({ course: usual, towns, town }: { course: CourseFile; towns: Towns; town?: unknown }): Promise<void> {
     const key = typeof town === "string" ? town : null;
-    const course = key === null ? usual : towns.get(key)?.course;
+    const course = key === null ? usual : (await towns.get(key))?.course;
+    if (RaceRoom.open.size >= MAX_ROOMS) throw new ServerError(503, "Too many races on right now. Try again soon.");
     if (!course) throw new ServerError(409, "The server has lost that town. Try again.");
     this.road = new Road(course);
     if (key !== null) towns.hold(key);

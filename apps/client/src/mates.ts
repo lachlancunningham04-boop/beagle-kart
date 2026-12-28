@@ -2,7 +2,7 @@ import { CODE_LENGTH, CODE_LETTERS, type CourseFile, type Player, type RaceState
 import type { TownFile } from "@beagle/town";
 import qrcode from "qrcode-generator";
 import { Link, type Ears as LinkEars } from "./race/link";
-import { findRace, shareTown } from "./race/towns";
+import { findRace, isKey, shareTown } from "./race/towns";
 import { liveryOf } from "./scene/livery";
 
 const NAME_KEY = "beagle-kart:name";
@@ -17,8 +17,17 @@ export const invitation = (): string | null => {
   return asked.length === CODE_LENGTH ? asked : null;
 };
 
-/** The address to send. It never says `?town=`, because that town is only on the phone that built it. */
-const linkTo = (asked: string) => new URL(`./#${asked}`, location.href).href;
+/**
+ * The address to send. It has the town's key on the server too, so it still opens the town once
+ * the race has packed up.
+ */
+const linkTo = (asked: string, town: string | null) => new URL(`./${town ? `?town=${town}` : ""}#${asked}`, location.href).href;
+
+/** The town in this page's address, if it's one the server has. */
+const townHere = (): string | null => {
+  const key = new URLSearchParams(location.search).get("town");
+  return isKey(key) ? key : null;
+};
 
 interface Ears {
   /** Someone came, went, got ready or changed their name. */
@@ -36,6 +45,7 @@ export class Mates {
   /** Everyone we have met, so a kart keeps its name after its driver leaves. */
   readonly met = new Map<string, Player>();
   private asked: string | null = null; // a code we have been given and not joined yet
+  private key = townHere(); // our town's key on the server, once it has one
   private busy = false;
   private visit = 0; // goes up when we leave, so a slow answer from the last try is ignored
   private racing = false;
@@ -92,9 +102,10 @@ export class Mates {
 
   /** Open a fresh room. */
   async make(): Promise<void> {
-    await this.connect("Setting up your race", async (name, ears) =>
-      Link.make(name, this.course.fingerprint, this.town && (await shareTown(this.town)), ears),
-    );
+    await this.connect("Setting up your race", async (name, ears) => {
+      this.key = this.town && (await shareTown(this.town));
+      return Link.make(name, this.course.fingerprint, this.key, ears);
+    });
   }
 
   /** Someone sent us a link: show it, and wait for a tap. A refreshed page goes straight back in. */
@@ -103,7 +114,7 @@ export class Mates {
     this.render();
     await this.connect("Finding the race", async (_, ears) => {
       const link = await Link.resume(asked, ears);
-      if (!link) await findRace(asked); // says so straight away if it has packed up
+      if (!link) this.key = (await findRace(asked)).town; // says so straight away if it has packed up
       return link;
     });
   }
@@ -151,10 +162,13 @@ export class Mates {
     this.reset();
     this.asked = asked;
     await this.connect("Joining", async (name, ears) => {
-      const { fingerprint } = await findRace(asked);
-      if (fingerprint === this.course.fingerprint) return Link.join(asked, name, fingerprint, ears);
+      const { fingerprint, town } = await findRace(asked);
+      if (fingerprint === this.course.fingerprint) {
+        this.key = town;
+        return Link.join(asked, name, fingerprint, ears);
+      }
       // It is in another town, so start the page again there.
-      history.replaceState(null, "", linkTo(asked));
+      history.replaceState(null, "", linkTo(asked, town));
       location.reload();
       return new Promise<null>(() => undefined);
     });
@@ -215,13 +229,13 @@ export class Mates {
   private hearRoom(info: RoomInfo): void {
     this.info = info;
     for (const player of info.players) this.met.set(player.id, player);
-    if (invitation() !== info.code) history.replaceState(null, "", `#${info.code}`);
+    if (invitation() !== info.code || townHere() !== this.key) history.replaceState(null, "", linkTo(info.code, this.key));
     this.render();
     if (this.link) this.ears.crew();
   }
 
   private async sendLink(): Promise<void> {
-    const url = linkTo(this.info!.code);
+    const url = linkTo(this.info!.code, this.key);
     const done = (text: string) => {
       this.share.textContent = text;
       setTimeout(() => (this.share.textContent = "Send the link"), 2000);
@@ -247,7 +261,7 @@ export class Mates {
     qr.hidden = !info;
     if (info && qr.dataset.for !== info.code) {
       const square = qrcode(0, "M");
-      square.addData(linkTo(info.code));
+      square.addData(linkTo(info.code, this.key));
       square.make();
       qr.innerHTML = square.createSvgTag({ scalable: true, margin: 2 });
       qr.dataset.for = info.code;

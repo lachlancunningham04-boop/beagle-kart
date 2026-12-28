@@ -55,7 +55,7 @@ flowchart LR
 | **3.3 Cup night** | Cup flow, home advantage, build queue; photo finish | Tested on three contrasting regions | Next town is ready before the current race ends |
 
 - [x] 3.1 Any town (the map maker builds loops from any town, or sprints where there's only one road, all fair for a full grid, in eight environments, with placement rules for shops, paving and parking, real railways, rivers, parks and industry, real high rises and shopping centres, laps that go down the main streets first, twisty laps down lanes and paths at their real width, whole roundabouts you can take either way, speed humps, and a 3D model to watch while it builds)
-- [x] 3.2 Same road (the race server passes the town file round from memory; R2 can wait until towns need to outlive a race)
+- [x] 3.2 Same road (the race server passes the town file round, and saves each one in a folder so links outlive the race; R2 can wait until there's more than one server)
 - [ ] 3.3 Cup night
 - [ ] **Gate 3:** four mates race four towns in a night without waiting on a build
 

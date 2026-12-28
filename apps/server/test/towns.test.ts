@@ -1,6 +1,8 @@
 // A town built on one phone, raced by two. Real server, real uploads.
 
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { Client } from "@colyseus/sdk";
 import type { Server } from "@colyseus/core";
@@ -126,11 +128,36 @@ test("old towns are cleared out, but never one being raced on", async () => {
       keys.push(await towns.take(Buffer.from(zip({ ...small, marks: i }))));
       if (i === 0) towns.hold(keys[0]!);
     }
-    expect(towns.get(keys[0]!)).not.toBeNull();
-    expect(towns.get(keys[1]!)).toBeNull();
-    expect(towns.get(keys[62]!)).not.toBeNull();
+    expect(await towns.get(keys[0]!)).not.toBeNull();
+    expect(await towns.get(keys[1]!)).toBeNull();
+    expect(await towns.get(keys[62]!)).not.toBeNull();
     towns.letGo(keys[0]!);
   } finally {
     Date.now = real;
+  }
+});
+
+test("a saved town is still there after a restart, until newer ones need the room", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "towns-"));
+  try {
+    const small = { ...town, cover: [], ground: [], buildings: [] };
+    const first = new Towns(folder, 3);
+    const keys: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      keys.push(await first.take(Buffer.from(zip({ ...small, marks: i }))));
+      utimesSync(join(folder, `${keys[i]}.json.gz`), 1000 + i, 1000 + i);
+    }
+    const second = new Towns(folder, 3);
+    expect((await second.get(keys[0]!))?.course).toEqual(town.course); // and now it's the newest
+    keys.push(await second.take(Buffer.from(zip({ ...small, marks: 3 }))));
+    const third = new Towns(folder, 3);
+    expect(await Promise.all(keys.map(async (key) => (await third.get(key)) !== null))).toEqual([true, false, true, true]);
+
+    writeFileSync(join(folder, `${keys[2]}.json.gz`), zip({ ...small, marks: 9 })); // not the town it says it is
+    const fourth = new Towns(folder, 3);
+    expect(await fourth.get(keys[2]!)).toBeNull();
+    expect(await fourth.get(`../${keys[0]}`)).toBeNull();
+  } finally {
+    rmSync(folder, { recursive: true });
   }
 });

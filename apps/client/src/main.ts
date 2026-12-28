@@ -13,7 +13,7 @@ import { canRaceMates } from "./race/link";
 import { LiveRace } from "./race/live";
 import { SoloRace } from "./race/solo";
 import type { RaceSource } from "./race/source";
-import { fetchTown, findRace } from "./race/towns";
+import { fetchTown, findRace, isKey } from "./race/towns";
 import { Boxes } from "./scene/boxes";
 import { buildBay, sunlight, type Scenery } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
@@ -515,11 +515,11 @@ async function whichTown(): Promise<TownFile | null> {
   }
 }
 
-/** The town in `?town=`, if it was built on this device. A lone page only has Nelson Bay. */
+/** The town in `?town=`: one built on this device, or one the server has. A lone page only has Nelson Bay. */
 async function builtHere(): Promise<TownFile | null> {
   const id = new URLSearchParams(location.search).get("town");
   if (!id || import.meta.env.MODE === "single") return null;
-  const file = await take(id).catch(() => null);
+  const file = await (isKey(id) ? fetchTown(id) : take(id)).catch(() => null);
   if (!file) location.replace("./maker.html");
   return file;
 }

@@ -32,7 +32,7 @@ server. A zipped town is about 100 to 172 KB. Nobody has timed it on a phone.
 
 1. [x] Get all of it on `main`
 2. [x] Fair lap rules for a full grid, and sprints for one-road towns (finishes 3.1)
-3. [ ] Towns that outlive a race, and a second map source for when Overpass is busy
+3. [x] Towns that outlive a race, and a second map source for when Overpass is busy
 4. [ ] Build the next town while the race is on (the build queue in 3.3)
 5. [ ] A library of our own models of real landmarks
 

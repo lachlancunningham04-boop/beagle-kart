@@ -19,9 +19,9 @@ export function loadCourse(id: string): CourseFile {
   return course;
 }
 
-/** The rooms, the towns people have built, and the built game if there is one, on a single port. */
-export function createServer(course = loadCourse("nelson-bay"), site = here("../../client/dist")): Server {
-  const towns = new Towns();
+/** The rooms, the towns people have built, and the built game if there is one, on a single port. `saved` is the folder the towns go in. */
+export function createServer(course = loadCourse("nelson-bay"), site = here("../../client/dist"), saved: string | null = null): Server {
+  const towns = new Towns(saved);
   const server = new Server({
     greet: false,
     transport: new WebSocketTransport({ maxPayload: 4096, pingInterval: 3000, pingMaxRetries: 2 }),
@@ -37,8 +37,8 @@ export function createServer(course = loadCourse("nelson-bay"), site = here("../
           else throw error;
         }
       });
-      app.get(`/${TOWNS}/:key`, (req, res) => {
-        const town = towns.get(req.params.key);
+      app.get(`/${TOWNS}/:key`, async (req, res) => {
+        const town = await towns.get(req.params.key);
         if (!town) return void res.status(404).json({ error: "No such town" });
         res.set({ "Content-Type": "application/json", "Content-Encoding": "gzip", "Cache-Control": "public, max-age=31536000, immutable" });
         res.end(town.zipped);

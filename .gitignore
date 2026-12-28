@@ -10,5 +10,6 @@ __pycache__/
 .venv/
 *.blend1
 tools/course-builder/cache/
+apps/server/towns/
 *.tsbuildinfo
 *.facts.json

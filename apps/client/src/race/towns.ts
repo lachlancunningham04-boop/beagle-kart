@@ -21,6 +21,9 @@ export async function findRace(code: string): Promise<RaceNotice> {
   return (await answer.json()) as RaceNotice;
 }
 
+/** Whether this is a town's key on the server, not the name of one built on this phone. */
+export const isKey = (text: string | null): text is string => /^[0-9a-f]{32}$/.test(text ?? "");
+
 export async function fetchTown(key: string): Promise<TownFile> {
   const answer = await fetch(`./${TOWNS}/${key}`);
   if (!answer.ok) throw trouble(answer.status, "no such town");

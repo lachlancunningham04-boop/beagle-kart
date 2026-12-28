@@ -1,7 +1,10 @@
 // Towns built on somebody's phone, held here so their mates can race on exactly the same one.
-// They only live in memory: a town goes when nobody is racing on it and newer ones need the room.
+// The ones in use live in memory, and every one is saved to a folder, so a link to a town still
+// works after the race is over or the server has been restarted.
 
 import { createHash } from "node:crypto";
+import { mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 import { courseFingerprint, type CourseFile } from "@beagle/protocol";
@@ -10,7 +13,10 @@ import { courseFingerprint, type CourseFile } from "@beagle/protocol";
 export const BIGGEST = 500_000;
 const UNZIPPED = 2_500_000;
 const MOST = 60; // more than there can be rooms
+const SAVED = 2000; // about 350 MB of them
 const PER_MINUTE = 40;
+const KEY = /^[0-9a-f]{32}$/;
+const END = ".json.gz";
 const FURTHEST = 5000; // metres from the middle of town
 
 export class BadTown extends Error {}
@@ -28,6 +34,9 @@ export class Towns {
   private readonly kept = new Map<string, Town>(); // longest unused first
   private recent: number[] = [];
 
+  /** Without a folder, towns are gone when the server stops. */
+  constructor(private readonly folder: string | null = null, private readonly most = SAVED) {}
+
   /** Checks a town and keeps it. Gives back its key, the same one every time for the same town. */
   async take(zipped: Buffer): Promise<string> {
     const now = Date.now();
@@ -35,30 +44,61 @@ export class Towns {
     if (this.recent.length >= PER_MINUTE) throw new TooBusy();
     this.recent.push(now);
 
-    let text: Buffer;
-    let file: unknown;
-    try {
-      text = await unzip(zipped, { maxOutputLength: UNZIPPED });
-      file = JSON.parse(text.toString("utf8"));
-    } catch {
-      throw new BadTown("not a town file");
-    }
-    const course = checkTown(file);
-    const key = createHash("sha256").update(text).digest("hex").slice(0, 32);
-    if (!this.get(key)) this.kept.set(key, { course, zipped, races: 0 });
-    for (const [old, { races }] of this.kept) {
-      if (this.kept.size <= MOST) break;
-      if (!races && old !== key) this.kept.delete(old);
-    }
+    const { key, course } = await open(zipped);
+    if (!this.held(key)) this.keep(key, { course, zipped, races: 0 });
+    await this.save(key, zipped).catch((error: unknown) => console.error("could not save a town:", error)); // they can still race on it
     return key;
   }
 
-  get(key: string): Town | null {
+  /** The town with this key, from memory or the folder. */
+  async get(key: string): Promise<Town | null> {
+    if (!KEY.test(key)) return null; // it ends up in a file name
+    const town = this.held(key);
+    if (town || !this.folder) return town;
+    const path = join(this.folder, key + END);
+    try {
+      const zipped = await readFile(path);
+      const saved = await open(zipped); // the rules may have changed since it was saved
+      if (saved.key !== key) return null;
+      const now = new Date();
+      await utimes(path, now, now);
+      return this.held(key) ?? this.keep(key, { course: saved.course, zipped, races: 0 });
+    } catch {
+      return null;
+    }
+  }
+
+  private held(key: string): Town | null {
     const town = this.kept.get(key);
     if (!town) return null;
     this.kept.delete(key);
     this.kept.set(key, town); // to the back of the queue for clearing out
     return town;
+  }
+
+  private keep(key: string, town: Town): Town {
+    this.kept.set(key, town);
+    for (const [old, { races }] of this.kept) {
+      if (this.kept.size <= MOST) break;
+      if (!races && old !== key) this.kept.delete(old);
+    }
+    return town;
+  }
+
+  /** Writes a town to the folder, and clears out the ones nobody has wanted for longest. */
+  private async save(key: string, zipped: Buffer): Promise<void> {
+    if (!this.folder) return;
+    const { folder } = this;
+    await mkdir(folder, { recursive: true });
+    const path = join(folder, key + END);
+    const half = `${path}.${process.pid}.${Date.now()}`;
+    await writeFile(half, zipped);
+    await rename(half, path); // all at once, so nobody reads half a town
+    const names = (await readdir(folder)).filter((name) => name.endsWith(END));
+    if (names.length <= this.most) return;
+    const ages = await Promise.all(names.map(async (name) => ({ name, used: (await stat(join(folder, name))).mtimeMs })));
+    ages.sort((a, b) => a.used - b.used);
+    await Promise.all(ages.slice(0, names.length - this.most).map(({ name }) => rm(join(folder, name), { force: true })));
   }
 
   /** A room is racing on it, so it stays until `letGo`. */
@@ -71,6 +111,19 @@ export class Towns {
     const town = this.kept.get(key);
     if (town) town.races--;
   }
+}
+
+/** Unzips a town, checks it and works out its key. */
+async function open(zipped: Buffer): Promise<{ key: string; course: CourseFile }> {
+  let text: Buffer;
+  let file: unknown;
+  try {
+    text = await unzip(zipped, { maxOutputLength: UNZIPPED });
+    file = JSON.parse(text.toString("utf8"));
+  } catch {
+    throw new BadTown("not a town file");
+  }
+  return { course: checkTown(file), key: createHash("sha256").update(text).digest("hex").slice(0, 32) };
 }
 
 /**
