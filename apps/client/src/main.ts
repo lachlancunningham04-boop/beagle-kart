@@ -622,7 +622,7 @@ function spaceSound(on: Intro, space: Space, dt: number): void {
   if (part === "leap") {
     sound.whoosh();
     sound.yip();
-    sound.whistle(1500, 420, 3);
+    sound.whistle(1500, 420, 4.6);
   } else if (falling) sound.whoosh();
 }
 

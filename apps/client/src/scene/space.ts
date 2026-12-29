@@ -11,11 +11,12 @@ import { Puffs } from "./puffs";
 import { stand } from "./relief";
 
 const R = 10; // the Earth, next to a ute about four long
-const BIG = 1.7;
-const [OVER, LEAP, DOWN] = [3.4, 5.5, 8.7]; // seconds in: up over the top, off it, and gone
+const [BIG, SMALL] = [1, 0.05]; // the ute, on the way up and by the time he's down
+const [OVER, LEAP, DOWN] = [3, 6.8, 11.6]; // seconds in: up over the top, off it, and gone
 const FALL = 1.5; // seconds in the clouds, or longer if the town isn't ready
 const HOME = { lat: -32.72, lon: 152.15 };
 const HERE = 1.36; // where Nelson Bay ends up, as an angle down from the top
+const [BEHIND, EDGE] = [-1.3, 0.3]; // and where he starts, round the back, and jumps
 const SPACE = new THREE.Color("#02030b");
 const SKY = new THREE.Color("#55b4f2");
 
@@ -26,6 +27,11 @@ const bits = Uint8Array.from(atob(LAND), (c) => c.charCodeAt(0));
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
 const ease = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** From `a` to `b` as `t` goes 0 to 1, setting off at one speed and arriving at another, so two can join without a jolt. */
+const glide = (a: number, b: number, off: number, on: number, t: number) => {
+  const [t2, t3] = [t * t, t * t * t];
+  return a * (2 * t3 - 3 * t2 + 1) + off * (t3 - 2 * t2 + t) + b * (3 * t2 - 2 * t3) + on * (t3 - t2);
+};
 
 function land(lat: number, lon: number): boolean {
   const row = Math.min(89, Math.floor((90 - lat) / 2));
@@ -249,7 +255,7 @@ export class Space {
     this.puffs.update(dt);
     const out = ready ? clamp((this.below - FALL) / 0.28) : 0;
     if (!ready) this.below = Math.min(this.below, FALL);
-    this.veil = falling ? Math.max(1 - this.below / 0.35, out) : ease((age - DOWN + 0.45) / 0.45);
+    this.veil = falling ? Math.max(1 - this.below / 0.35, out) : ease((age - DOWN + 0.7) / 0.7);
     return out >= 1;
   }
 
@@ -257,35 +263,34 @@ export class Space {
     const { age, camera, ute } = this;
     // It slows down as he comes in, and stops with Nelson Bay where he's going to land.
     const late = Math.max(0, DOWN - 0.6 - age);
-    const spin = late > 2.2 ? (late - 1.1) * 0.62 : (late * late * 0.62) / 4.4;
-    const near = ease((age - LEAP + 0.6) / (DOWN - LEAP));
+    const spin = late > 4 ? (late - 2) * 0.45 : (late * late * 0.45) / 8;
+    const near = ease((age - LEAP + 1) / (DOWN - LEAP));
     this.earth.rotation.set(mix(0.12, HERE - THREE.MathUtils.degToRad(90 - HOME.lat), near), -Math.PI / 2 - THREE.MathUtils.degToRad(HOME.lon) - spin, 0, "XYZ");
     this.drift.rotation.y = age * 0.05;
 
-    const back = new THREE.Vector3(0, 2.4 + ease((age - 2.4) / 1.8) * 6.5, 33 + ease((age - 2.4) / 1.8) * 2);
-    const at = new THREE.Vector3(0, ease((age - 2.4) / 1.8) * 5.6, 0);
+    const rise = ease((age - 1.2) / 3.4);
+    const back = new THREE.Vector3(0, 2.4 + rise * 6.5, 33 - rise * 3);
+    const at = new THREE.Vector3(0, rise * 5.2, 0);
     if (age >= OVER) {
       const up = clamp((age - OVER) / (LEAP - OVER));
       const off = clamp((age - LEAP) / (DOWN - LEAP));
-      const gone = ease(off * 1.04);
-      const way = off > 0 ? mix(0.42, HERE, gone) : mix(-1.25, 0.42, up * (0.75 + 0.25 * up));
-      const size = BIG * (0.042 / BIG) ** ease(off * 1.02);
-      const high = Math.sin(Math.PI * clamp(off) ** 0.75) * 5.2;
+      const pace = 0.36; // over the edge, in angle a second
+      const way = off > 0 ? glide(EDGE, HERE, pace * (DOWN - LEAP), 0, off) : glide(BEHIND, EDGE, 0.5 * (LEAP - OVER), pace * (LEAP - OVER), up);
+      const size = BIG * (SMALL / BIG) ** ease(off);
+      const high = 24 * off * (1 - off) ** 2 * ease(off / 0.3);
       const out = new THREE.Vector3(0, Math.cos(way), Math.sin(way));
       const ahead = new THREE.Vector3(0, -Math.sin(way), Math.cos(way));
       ute.position.copy(out).multiplyScalar(R * 1.018 + high);
       // One flip on the way out, nose over tail.
-      const flip = ease((off - 0.04) / 0.5) * Math.PI * 2;
+      const flip = ease((off - 0.04) / 0.62) * Math.PI * 2;
       ute.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ahead, out, new THREE.Vector3().crossVectors(ahead, out))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), flip - high * 0.03));
       ute.scale.setScalar(size);
       this.smoke(dt, size, ahead, off > 0);
-      if (off > 0) {
-        const far = mix(12, 1.25, ease(off * 1.05));
-        const chase = ute.position.clone().addScaledVector(out, far * 0.8).addScaledVector(ahead, -far * 0.6).add(new THREE.Vector3(far * 0.12, 0, 0));
-        const swap = ease(off / 0.6);
-        back.lerp(chase, swap);
-        at.lerp(ute.position, ease(off / 0.4));
-      }
+      // Down after him, but not as fast as he's shrinking, so he goes from a ute to a speck.
+      const far = mix(24, 5, ease(off));
+      const chase = ute.position.clone().addScaledVector(out, far * 0.85).addScaledVector(ahead, -far * 0.5).add(new THREE.Vector3(far * 0.1, 0, 0));
+      back.lerp(chase, ease(off / 0.85));
+      at.lerp(ute.position, ease(off / 0.6));
     }
     camera.position.copy(back);
     camera.up.set(0, 1, 0);
@@ -312,7 +317,7 @@ export class Space {
     ute.position.set(Math.sin(below * 2.1) * 0.5, Math.sin(below * 3.3) * 0.35, 0);
     ute.rotation.set(Math.sin(below * 2.6) * 0.35, 0.5 + Math.sin(below * 1.3) * 0.4, -0.5 + Math.sin(below * 3.1) * 0.22);
     this.puffy.forEach((each, i) => (each.position.y = ((((age - DOWN) * 46) / 60 + i / 2) % 1) * 120 - 60));
-    camera.position.set(3.6, 5.6, 6.2);
+    camera.position.set(3.6, 5.6, 6.2).multiplyScalar(1.7 + below * 0.3); // and away from us
     camera.up.set(0, 1, 0);
     camera.lookAt(ute.position.x * 0.5, 0.7, 0);
   }
