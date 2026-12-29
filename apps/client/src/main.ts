@@ -1,4 +1,4 @@
-import { BOTS, DT, Road, STEP_HZ, dogDrives, extras, lineUp, nextCut, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
+import { BOTS, DT, Road, STEP_HZ, botId, dogDrives, extras, lineUp, nextCut, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
 import { HOWLS, type FromServer, type KartState, type RaceState, type Yard } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 import * as THREE from "three";
@@ -12,6 +12,7 @@ import { Menu } from "./menu";
 import { NextTown } from "./next";
 import { canRaceMates } from "./race/link";
 import { LiveRace } from "./race/live";
+import { ShowRace } from "./race/show";
 import { SoloRace } from "./race/solo";
 import type { RaceSource } from "./race/source";
 import { fetchTown, findRace, isKey } from "./race/towns";
@@ -27,9 +28,11 @@ import { loadKit, loadModels } from "./scene/models";
 import { Park, YARD_BOX, strays } from "./scene/park";
 import { Party } from "./scene/party";
 import { bake, shadeWith, type Shade } from "./scene/shade";
+import { Space } from "./scene/space";
 import { aim, turnSun } from "./scene/sun";
 import { Picture, nextGrain, savedGrain } from "./scene/picture";
 import { Puffs } from "./scene/puffs";
+import { Reel } from "./scene/reel";
 import { layOut, stand, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
@@ -119,7 +122,7 @@ const boxes = new Boxes(road, (spot, speed, id) => {
     puffs.puff(spot, push, DUST, 0.4, 1.3 + speed * 0.02, 0.5, 0.5);
   }
 });
-const above = weather((away) => mode !== "title" && sound.thunder(away));
+const above = weather((away) => mode !== "title" && mode !== "intro" && sound.thunder(away));
 const drops = falling();
 const scent = course.scentLines.map((line) => new ScentTrail(line));
 const party = new Party(road, (spot) => {
@@ -136,7 +139,7 @@ let live: LiveRace | null = null; // the same race, when it is against mates
 let before: KartState[] = race.state.karts;
 let shown: KartState[] = before; // part way between the last two ticks
 let controls: Controls = { steer: 0, brake: false, drift: false, item: false };
-let mode: "title" | "race" | "done" = "title";
+let mode: "intro" | "title" | "race" | "done" = "title";
 let autopilot = false;
 let frozen = false;
 let owed = 0;
@@ -448,6 +451,16 @@ const FLAME = new THREE.Color("#ff9d2e");
 const at = new THREE.Vector3();
 const push = new THREE.Vector3();
 
+/** Otto comes down on all four wheels. */
+function thump(kart: KartState): void {
+  for (let i = 0; i < 26; i++) {
+    const way = (i / 26) * Math.PI * 2;
+    at.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 0.3));
+    push.set(Math.cos(way) * 9, 1 + Math.random() * 1.5, Math.sin(way) * 9);
+    puffs.puff(at, push, i % 3 ? SMOKE : DUST, 0.6, 2.4, 0.9, 0.6);
+  }
+}
+
 function trails(kart: KartState, dt: number): void {
   const onVerge = road.gap(kart.x, kart.y, kart.s) > 0 && kart.speed > 4;
   const boosting = kart.boostLeft > 0;
@@ -508,6 +521,66 @@ function pace(dt: number): void {
     const { render } = renderer.info;
     hud.perf.textContent = `${fps.toFixed(0)} fps\n${grain}, ${renderer.domElement.height} rows\n${render.calls} draws\n${Math.round(render.triangles / 1000)}k triangles${live && mates.link ? `\n${live.stats.lead} ahead, ${live.stats.spare} spare\n${live.stats.fix.toFixed(2)} m fix\n${mates.link.delay} ms added` : ""}`;
   }
+}
+
+/** Everything before the first tap: the way in from space, then the race on the telly. */
+interface Intro {
+  space: Space | null; // until he's down
+  show: ShowRace;
+  reel: Reel;
+  root: HTMLElement;
+  veil: HTMLElement;
+  white: number;
+}
+let intro: Intro | null = null;
+
+function raise(): void {
+  const root = document.querySelector<HTMLElement>("#intro")!;
+  const show = new ShowRace(road);
+  const reel = new Reel(road, () => {
+    show.skip(4);
+    before = show.state.karts;
+    owed = 0;
+  });
+  const otto = lineUp(road, ["me"]).karts[0]!;
+  intro = { space: new Space({ ...otto, x: 0, y: 0, s: 0, heading: 0 }, "Otto"), show, reel, root, veil: root.querySelector<HTMLElement>("i")!, white: 0 };
+  mode = "intro";
+  root.hidden = false;
+  root.addEventListener("click", lower);
+  addEventListener("keydown", lower, { capture: true });
+}
+
+/** A tap or a key, whenever it comes, goes to the home screen. */
+function lower(e: Event): void {
+  if (!intro) return;
+  if (e instanceof KeyboardEvent && (e.ctrlKey || e.metaKey || e.altKey || e.key === "Shift")) return;
+  e.preventDefault();
+  e.stopImmediatePropagation(); // or it would press a button on the way through
+  removeEventListener("keydown", lower, { capture: true });
+  intro.space?.dispose();
+  intro.root.hidden = true;
+  intro = null;
+  document.documentElement.classList.remove("intro", "landed");
+  sound.wake();
+  sound.blip(true);
+  above.drift("sunny", 0, Infinity);
+  puffs.update(9);
+  toTitle("[data-home]");
+}
+
+/** Out in space, and down through the clouds. */
+function spaceFrame(on: Intro, space: Space, elapsed: number, dt: number): void {
+  const { width, height } = renderer.domElement;
+  const down = space.update(dt, width / height, Math.min(width, height), scenery !== null);
+  on.veil.style.opacity = String(space.veil);
+  if (scenery) pace(elapsed); // building the town is slow on anything
+  picture.draw(space.scene, space.camera);
+  if (!down) return;
+  space.dispose();
+  on.space = null;
+  on.white = 1;
+  show(on.show, BOTS.map(({ name }, slot) => ({ id: botId(BOTS[slot]!), name, slot })));
+  document.documentElement.classList.add("landed");
 }
 
 let last = 0;
@@ -577,12 +650,21 @@ function frame(now: number): void {
   const dt = Math.min(0.1, Math.max(0, elapsed));
   clock += dt;
   howls.hidden = !mates.link || !(playing || mode === "race");
+  if (intro?.space) return spaceFrame(intro, intro.space, elapsed, dt);
   if (!scenery || (mode === "title" && lobby)) return yardFrame(elapsed, dt);
   stand(null);
   if (mode !== "title" && !frozen) {
     owed += Math.min(live ? 0.5 : 0.1, elapsed) * race.pace; // the server won't wait for a slow frame
-    for (; owed >= DT; owed -= DT) tick();
+    for (; owed >= DT; owed -= DT) {
+      if (!intro) tick();
+      else {
+        before = race.state.karts;
+        race.step(controls);
+      }
+    }
   }
+  const wasUp = intro && !intro.reel.landed;
+  intro?.reel.advance(dt, race.state);
   shown = race.state.karts.map((kart) => {
     const was = before.find((k) => k.id === kart.id);
     return was ? blend(was, kart, owed / DT) : kart;
@@ -591,6 +673,12 @@ function frame(now: number): void {
   if (mode === "title") {
     chase.showOff(kart, shown.find((k) => k !== kart) ?? null, clock, cover);
     sound.rest();
+  } else if (intro) {
+    intro.reel.update(chase.camera, shown, dt);
+    chase.rush = 0;
+    intro.veil.style.opacity = String((intro.white = Math.max(0, intro.white - dt * 2.2)));
+    for (const each of shown) trails(each, dt);
+    if (wasUp && intro.reel.landed) thump(kart);
   } else {
     // Once we're knocked out there's nothing to see at our end, so watch the leader.
     const leader = kart.outTick >= 0 ? shown.find((k) => k.id === placings(road, race.state)[0]!.id)! : kart;
@@ -603,7 +691,8 @@ function frame(now: number): void {
     hud.party(kart, cut && { room: cut.at - progress(road, kart), keep: cut.keep, safe: place <= cut.keep });
     hud.update({ ...race.state, karts: shown }, kart, course.laps, place, road.raceLength - progress(road, kart));
   }
-  field.update(shown, race.myId, controls.steer, chase.camera.position, clock, dt);
+  field.update(shown, race.myId, controls.steer, chase.camera.position, clock, dt, intro === null);
+  if (intro) field.lift(race.myId, intro.reel.lift);
   pace(elapsed); // before drawing, because a change of sharpness wipes the canvas
   boxes.update(shown, chase.camera.position, dt);
   party.update(race.state, clock, dt);
@@ -835,6 +924,7 @@ async function open(): Promise<void> {
   last = performance.now();
   renderer.setAnimationLoop(frame);
   const asked = canRaceMates ? invitation() : null;
+  if (document.documentElement.classList.contains("intro")) raise();
   void moveIn();
   document.documentElement.classList.remove("arriving");
   if (!asked) return canBuild ? next.resume() : undefined;
@@ -883,6 +973,8 @@ Object.assign(window, {
       above.drift(kind, 0, Infinity);
       above.hold(flash);
     },
+    intro: () => intro,
+    frame,
     renderer,
     draws: () => ({ ...renderer.info.render }),
   },

@@ -511,7 +511,12 @@ export function banner(road: Road, s: number, text: string): THREE.Mesh {
     g.textBaseline = "middle";
     g.fillText(text, 512, 68, 420);
   });
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map }));
+  // The same again from behind, or it'd read backwards to a camera up the road.
+  const behind = new THREE.Mesh(geo, mesh.material);
+  behind.rotation.y = Math.PI;
+  behind.castShadow = true;
+  mesh.add(behind);
   mesh.position.copy(toWorld(frame.x, frame.y, rise(s) + 5.5));
   mesh.rotation.y = frame.heading - Math.PI / 2; // reads the right way to a driver arriving
   mesh.castShadow = true;

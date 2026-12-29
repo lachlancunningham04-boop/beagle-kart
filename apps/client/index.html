@@ -13,6 +13,9 @@
         classList.add("arriving");
         setTimeout(() => classList.remove("arriving"), 15000); // in case the town never turns up
       }
+      // Anyone turning up at the front door gets the introduction, unless they've only been to another page of ours.
+      const back = document.referrer.startsWith(location.origin) && performance.getEntriesByType("navigation")[0]?.type !== "reload";
+      if (!location.hash && !/[?&]town=/.test(location.search) && !back && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("intro");
     </script>
   </head>
   <body>
@@ -182,6 +185,12 @@
         <button type="button" class="go" data-ready-too>I'm ready</button>
       </div>
     </main>
+
+    <button type="button" id="intro" aria-label="Go to the menu" hidden>
+      <i></i>
+      <span class="skip">Skip</span>
+      <span class="begin"><span class="tap">Tap to start</span><span class="press">Press any key</span></span>
+    </button>
 
     <section id="result" class="panel" hidden aria-live="polite">
       <header class="bar"><b data-verdict></b></header>

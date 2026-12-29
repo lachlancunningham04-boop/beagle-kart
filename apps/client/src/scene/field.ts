@@ -84,8 +84,8 @@ export class Field {
     this.said.delete(id);
   }
 
-  /** `steer` is ours; everyone else's wheels follow the way they turn. */
-  update(karts: KartState[], myId: string, steer: number, eye: THREE.Vector3, time: number, dt: number): void {
+  /** `steer` is ours; everyone else's wheels follow the way they turn. `named` puts names over the rivals. */
+  update(karts: KartState[], myId: string, steer: number, eye: THREE.Vector3, time: number, dt: number, named = true): void {
     for (const [id, { model, tag }] of this.entries) {
       model.root.visible = karts.some((k) => k.id === id);
       if (tag) tag.visible = model.root.visible;
@@ -115,7 +115,7 @@ export class Field {
       entry.tag.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 3.5));
       // Grows a little with distance, so a name up the road can still be read.
       const away = eye.distanceTo(entry.tag.position);
-      entry.tag.visible = away > 4 && !hidden; // a kart right behind us would fill the screen with its name
+      entry.tag.visible = named && away > 4 && !hidden; // a kart right behind us would fill the screen with its name
       const size = 0.62 + Math.min(80, away) * 0.028;
       entry.tag.scale.set(size * 4, size, 1);
     }
