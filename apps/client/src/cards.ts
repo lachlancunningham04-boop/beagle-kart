@@ -34,23 +34,27 @@ const NOTES = [
   "Would have weed on it. No time.",
 ];
 
+/** A town's own big thing has the town in its id. The real ones don't. */
+const madeUp = (id: string) => id === "goldenbone" || id.includes(" ");
+
 /** The front of one. It's drawn to whatever width it's given. */
 export function front({ id, name, town, picture }: Omit<Card, "on">): HTMLElement {
   const luck = luckOf(id);
   const image = new Image();
   image.src = picture;
   image.alt = "";
-  const card = put("div", "holiday", put("i", "sun"), put("i", "land"), image, put("span", "greeting", GREETINGS[luck % GREETINGS.length]!), put("b", "from", proper(town)), put("span", "what", name));
+  const truth = madeUp(id) ? put("small", "truth", "Otto made it up") : put("small", "truth real", "Real landmark");
+  const card = put("div", "holiday", put("i", "sun"), put("i", "land"), image, put("span", "greeting", GREETINGS[luck % GREETINGS.length]!), put("b", "from", proper(town)), put("span", "what", name, truth));
   card.dataset.view = String((luck >> 3) % 5);
   return card;
 }
 
 /** And the back, with a stamp and a line from Otto. */
-export function back({ id, name, on }: Card): HTMLElement {
+export function back({ id, name, on, moved }: Card): HTMLElement {
   const paw = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="21" rx="7" ry="6"/><ellipse cx="6.5" cy="14" rx="3" ry="4"/><ellipse cx="12.5" cy="8" rx="3" ry="4.2"/><ellipse cx="19.5" cy="8" rx="3" ry="4.2"/><ellipse cx="25.5" cy="14" rx="3" ry="4"/></svg>';
   const [stamp, mark] = [put("i", "stamp"), put("span", "mark", dayOf(on))];
   stamp.innerHTML = paw;
-  return put("div", "holiday behind", put("p", "note", NOTES[luckOf(id) % NOTES.length]!, put("b", "", "Otto")), put("p", "to", name), stamp, mark);
+  return put("div", "holiday behind", put("p", "note", NOTES[luckOf(id) % NOTES.length]!, put("b", "", "Otto")), put("p", "to", name), ...(moved ? [put("p", "aside", "The real one's further out. We moved it closer.")] : []), stamp, mark);
 }
 
 /** What's been collected on this device, and the tapping that does it. */
@@ -136,7 +140,7 @@ export class Cards {
   }
 
   private win(view: View): void {
-    const card: Card = { id: view.id, name: view.name, town: this.town, picture: this.pictureOf(view), on: Date.now() };
+    const card: Card = { id: view.id, name: view.name, town: this.town, picture: this.pictureOf(view), on: Date.now(), ...(view.moved && { moved: true }) };
     this.have.set(card.id, card);
     void stick(card).catch(() => undefined);
     this.count();

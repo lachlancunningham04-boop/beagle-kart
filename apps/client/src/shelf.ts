@@ -50,6 +50,7 @@ export interface Card {
   name: string;
   town: string; // where it was seen from
   picture: string;
+  moved?: boolean; // the real one was further out of town
   on: number; // when, in milliseconds
 }
 

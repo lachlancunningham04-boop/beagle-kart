@@ -10,8 +10,14 @@ const CLOSE = 60; // metres. They get moved a little to keep them off the road
 const FURTHEST = 25_000;
 const SWING = 0.45; // radians. One on the skyline is lined up from the middle of the lap, not the middle of the town
 
+export interface Pointed {
+  id: string;
+  name: string;
+  moved?: boolean; // the real one's further out, and this one stands in for it by the track
+}
+
 /** The same one has the same id whichever town it's seen from. A town's own big thing is only ever that town's. */
-export function pointedAt(where: TownFile["where"], town: string, [what, x, y]: NonNullable<TownFile["landmarks"]>[number]): { id: string; name: string } {
+export function pointedAt(where: TownFile["where"], town: string, [what, x, y]: NonNullable<TownFile["landmarks"]>[number]): Pointed {
   if (Object.hasOwn(LANDMARKS, what)) return { id: what, name: known(what as Famed).name };
   const as = figure(what);
   const flat = new Flat(...where);
@@ -21,9 +27,14 @@ export function pointedAt(where: TownFile["where"], town: string, [what, x, y]: 
     if (!one.as || !as) continue;
     const [a, b] = flat.xy(one.at[1], one.at[0]);
     if (Math.hypot(a, b) > FURTHEST) continue;
-    if (one.name === titleOf(as)) return { id, name: one.name }; // Coffs Harbour's only got the one Big Banana
-    if (!one.as.startsWith(`${as.model}${as.look}`)) continue; // what it stands on is different on the skyline
     const turn = Math.atan2(a * y - b * x, a * x + b * y);
+    const alike = one.as.startsWith(`${as.model}${as.look}`); // what it stands on is different on the skyline
+    if (one.name.startsWith("The Big ") && figure(`${one.as}1`)?.model === as.model) {
+      // Coffs Harbour's only got the one Big Banana, and Tamworth the one guitar
+      const there = Math.hypot(a - x, b - y) < CLOSE || (alike && Math.hypot(a, b) > 1500 && Math.abs(turn) < SWING && Math.hypot(x, y) > 700);
+      return { id, name: one.name, ...(!there && { moved: true }) };
+    }
+    if (!alike) continue;
     const off = Math.hypot(a - x, b - y) < CLOSE ? -1 : Math.hypot(a, b) > 1500 ? Math.abs(turn) : Infinity;
     if (off < SWING && (!best || off < best[1])) best = [id, off];
   }

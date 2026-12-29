@@ -25,6 +25,13 @@ test("a town's own big thing belongs to that town", () => {
   expect(one("Tamworth").id).not.toBe(one("Nundle").id);
 });
 
+test("a stand-in by the track counts as the real one out of town", () => {
+  const near = (where: [number, number], what: string) => pointedAt(where, "Somewhere", [what, 40, 60, 0, 0]);
+  expect(near([-31.09, 150.93], "guitar21311")).toEqual({ id: "guitar", name: "The Big Golden Guitar", moved: true });
+  expect(near([-34.752, 149.72], "sheep21311")).toEqual({ id: "merino", name: "The Big Merino", moved: true });
+  expect(near([-33.87, 151.2], "guitar21311").id).not.toBe("guitar");
+});
+
 test("the parts of the coast go in the order the landmarks do", () => {
   const starts = PARTS.map(([, from]) => all.indexOf(from));
   expect(starts[0]).toBe(0);

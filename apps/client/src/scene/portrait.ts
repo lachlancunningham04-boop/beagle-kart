@@ -10,6 +10,7 @@ import { painted } from "./skins";
 export interface View {
   id: string; // the same one has the same id wherever it's seen from
   name: string;
+  moved?: boolean; // see Pointed
   at: THREE.Vector3;
   reach: number;
   mesh: THREE.Mesh;
