@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { AREAS, ELSEWHERE, LANDMARKS, SPREAD, figure, known, type Famed } from "@beagle/town";
+import { AREAS, ELSEWHERE, LANDMARKS, OWN, SPREAD, figure, known, type Famed } from "@beagle/town";
 import { expect, test } from "vitest";
 import { Batch } from "../src/scene/kit";
 import { MODELS, modelOf } from "../src/scene/landmarks";
@@ -24,7 +24,7 @@ test.each(Object.keys(MODELS) as Famed[])("%s is about as tall as the real one, 
 
 type Any = { as?: string; high: number; feet: Array<[number, number, number, number]> };
 const shared = Object.entries(LANDMARKS as unknown as Record<string, Any>).flatMap(([name, { as, high, feet }]) => (as ? [[name, `${as}${Math.round(high)}`, feet.length === 1 ? feet[0]!.slice(2) : undefined, !feet.length] as const] : []));
-const invented = [...AREAS.flatMap(([, , , , coast, inland = ""]) => [coast, inland]), ...Object.values(ELSEWHERE)].flatMap((names) => names.split(" ")).filter(Boolean);
+const invented = [...AREAS.flatMap(([, , , , coast, inland = ""]) => [coast, inland]), ...Object.values(ELSEWHERE), ...OWN.map(([, , , model]) => model)].flatMap((names) => names.split(" ")).filter(Boolean);
 
 test.each([...shared, ...[...new Set(invented)].map((name) => [name, `${name}01211`, undefined, false] as const)])("%s fits where the town puts it", (_, what, feet, skyline) => {
   const { model, high } = figure(what)!;

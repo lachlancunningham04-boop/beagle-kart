@@ -120,11 +120,64 @@ export const ELSEWHERE: Record<string, string> = {
   snow: "beanie trout horse cheese mushroom teapot gnome",
 };
 
+/** Towns with one thing nobody would argue about. The middle of town is where it counts from. */
+export const OWN: Array<[name: string, lat: number, lon: number, model: string]> = [
+  ["Cooktown", -15.473, 145.253, "boat"], ["Mossman", -16.461, 145.373, "cane"], ["Port Douglas", -16.485, 145.464, "marlin"],
+  ["Mareeba", -16.993, 145.422, "coffee"], ["Tolga", -17.223, 145.479, "peanut"], ["Atherton", -17.267, 145.477, "avocado"],
+  ["Malanda", -17.353, 145.596, "cow"], ["Mission Beach", -17.867, 146.107, "cassowary"], ["Wongaling Beach", -17.899, 146.092, "cassowary"],
+  ["Tully", -17.934, 145.923, "gumboot"], ["Innisfail", -17.524, 146.031, "banana"], ["Cardwell", -18.268, 146.030, "crab"],
+  ["Ingham", -18.648, 146.160, "cane"], ["Bowen", -20.012, 148.246, "mango"], ["Airlie Beach", -20.269, 148.718, "boat"],
+  ["Sarina", -21.419, 149.218, "frog"], ["Yeppoon", -23.135, 150.744, "pineapple"], ["Rockhampton", -23.378, 150.513, "bull"],
+  ["Biloela", -24.400, 150.514, "orange"], ["Bundaberg", -24.865, 152.352, "barrel"], ["Gayndah", -25.625, 151.608, "orange"],
+  ["Kingaroy", -26.541, 151.839, "peanut"], ["Gympie", -26.190, 152.660, "pineapple"], ["Hervey Bay", -25.299, 152.854, "whale"],
+  ["Noosaville", -26.398, 153.062, "pelican"], ["Yandina", -26.561, 152.958, "ginger"], ["Buderim", -26.686, 153.051, "ginger"],
+  ["Nambour", -26.626, 152.960, "pineapple"], ["Woombye", -26.661, 152.964, "pineapple"], ["Laidley", -27.631, 152.394, "pumpkin"],
+  ["Gatton", -27.562, 152.279, "potato"], ["Toowoomba", -27.561, 151.953, "rose"], ["Stanthorpe", -28.656, 151.934, "apple"],
+  ["Goondiwindi", -28.547, 150.307, "cotton"], ["Winton", -22.385, 143.036, "dinosaur"], ["Hughenden", -20.842, 144.200, "dinosaur"],
+  ["Longreach", -23.438, 144.259, "hat"], ["Blackall", -24.423, 145.465, "sheep"], ["Kalbar", -27.939, 152.624, "carrot"],
+  ["Charters Towers", -20.071, 146.271, "nugget"], ["Mount Isa", -20.729, 139.493, "minecart"], ["Ballina", -28.866, 153.566, "prawn"],
+  ["Byron Bay", -28.648, 153.618, "surfboard"], ["Mullumbimby", -28.548, 153.501, "macadamia"], ["Murwillumbah", -28.327, 153.397, "cane"],
+  ["Coffs Harbour", -30.296, 153.114, "banana"], ["Grafton", -29.691, 152.933, "rose"], ["Taree", -31.913, 152.461, "oyster"],
+  ["Wauchope", -31.456, 152.735, "bull"], ["Port Macquarie", -31.430, 152.910, "koala"], ["Nelson Bay", -32.722, 152.144, "dolphin"],
+  ["Tea Gardens", -32.662, 152.156, "pelican"], ["Tamworth", -31.090, 150.929, "guitar"], ["Gunnedah", -30.977, 150.251, "koala"],
+  ["Guyra", -30.218, 151.671, "potato"], ["Narrabri", -30.330, 149.781, "cotton"], ["Moree", -29.462, 149.841, "cotton"],
+  ["Scone", -32.050, 150.868, "horse"], ["Pokolbin", -32.779, 151.298, "grapes"], ["Robertson", -34.590, 150.593, "potato"],
+  ["Goulburn", -34.752, 149.720, "sheep"], ["Bowral", -34.482, 150.418, "cricketbat"], ["Batlow", -35.523, 148.145, "apple"],
+  ["Young", -34.313, 148.296, "cherry"], ["Griffith", -34.287, 146.055, "orange"], ["Barellan", -34.287, 146.574, "tennisball"],
+  ["Orange", -33.282, 149.097, "apple"], ["Mudgee", -32.598, 149.589, "grapes"], ["Adaminaby", -35.996, 148.775, "trout"],
+  ["Jindabyne", -36.417, 148.620, "trout"], ["Cooma", -36.236, 149.126, "horse"], ["Bega", -36.674, 149.842, "cheese"],
+  ["Bodalla", -36.091, 150.049, "cheese"], ["Eden", -37.064, 149.904, "whale"], ["Merimbula", -36.888, 149.910, "oyster"],
+  ["Batemans Bay", -35.707, 150.178, "oyster"], ["Berry", -34.775, 150.698, "doughnut"], ["Broken Hill", -31.965, 141.451, "minecart"],
+  ["Deniliquin", -35.529, 144.963, "hat"], ["Lightning Ridge", -29.429, 147.978, "emu"], ["Parkes", -33.137, 148.175, "guitar"],
+  ["Tathra", -36.728, 149.985, "lobster"], ["Tumut", -35.302, 148.223, "trout"], ["Tocumwal", -35.811, 145.565, "cod"],
+  ["Forster", -32.182, 152.513, "dolphin"], ["Cowes", -38.450, 145.239, "penguin"], ["Ballarat", -37.562, 143.861, "nugget"],
+  ["Bendigo", -36.759, 144.283, "nugget"], ["Glenrowan", -36.462, 146.226, "bushranger"], ["Shepparton", -36.383, 145.399, "cow"],
+  ["Swan Hill", -35.339, 143.559, "cod"], ["Lakes Entrance", -37.878, 147.994, "octopus"], ["Korumburra", -38.432, 145.824, "worm"],
+  ["Torquay", -38.327, 144.313, "surfboard"], ["Warrnambool", -38.383, 142.481, "whale"], ["Portland", -38.346, 141.604, "whale"],
+  ["Beechworth", -36.359, 146.687, "bee"], ["Echuca", -36.128, 144.752, "boat"], ["Maldon", -36.996, 144.069, "nugget"],
+  ["Castlemaine", -37.066, 144.220, "nugget"], ["Thorpdale", -38.288, 146.176, "potato"], ["Queenscliff", -38.267, 144.661, "seahorse"],
+  ["Nhill", -36.333, 141.649, "koala"], ["Mansfield", -37.052, 146.088, "horse"], ["Red Hill", -38.368, 145.021, "cherry"],
+  ["Penguin", -41.115, 146.072, "penguin"], ["Latrobe", -41.235, 146.410, "platypus"], ["Mole Creek", -41.557, 146.408, "devil"],
+  ["Huonville", -43.030, 147.049, "apple"], ["Spreyton", -41.222, 146.347, "apple"], ["Bicheno", -41.875, 148.304, "penguin"],
+  ["St Helens", -41.324, 148.249, "tuna"], ["Scottsdale", -41.160, 147.515, "potato"], ["Ross", -42.030, 147.493, "sheep"],
+  ["Cradle Mountain", -41.592, 145.934, "wombat"], ["Triabunna", -42.504, 147.914, "scallop"], ["Bridport", -41.002, 147.393, "scallop"],
+  ["Dover", -43.314, 147.017, "seal"], ["Wynyard", -40.988, 145.728, "rose"], ["Smithton", -40.842, 145.128, "octopus"],
+  ["Deloraine", -41.525, 146.660, "teapot"], ["Cygnet", -43.161, 147.076, "cherry"], ["Strahan", -42.153, 145.328, "boat"],
+  ["Warwick", -28.214, 152.034, "horse"], ["Bribie Island", -27.08, 153.16, "pelican"], ["Cobram", -35.92, 145.65, "peach"],
+  ["Mildura", -34.187, 142.159, "orange"],
+];
+
 const KM = 111.2;
+const TOWN = 2.5; // kilometres from the middle that still count as that town
+const PATCH = 1.1; // about how far apart the suburbs are where they're closest together
+
+const apart = ([lat, lon]: Facts["where"], y: number, x: number) => Math.hypot(lat - y, (lon - x) * Math.cos((lat * Math.PI) / 180)) * KM;
 
 /** What the country round here is known for. */
-export function knownFor([lat, lon]: Facts["where"], sea: boolean, environment: string): string[] {
-  const near = AREAS.filter(([, y, x, km]) => Math.hypot(lat - y, (lon - x) * Math.cos((lat * Math.PI) / 180)) * KM < km).sort((a, b) => a[3] - b[3])[0];
+export function knownFor(where: Facts["where"], sea: boolean, environment: string): string[] {
+  const own = OWN.map(([, y, x, model]) => ({ model, off: apart(where, y, x) })).sort((a, b) => a.off - b.off)[0]!;
+  if (own.off < TOWN) return [own.model];
+  const near = AREAS.filter(([, y, x, km]) => apart(where, y, x) < km).sort((a, b) => a[3] - b[3])[0];
   const list = near ? (sea || !near[5] ? near[4] : near[5]) : (ELSEWHERE[environment] ?? ELSEWHERE.bush!);
   return list.split(" ");
 }
@@ -140,15 +193,20 @@ function scramble(...parts: number[]): number {
   return (h ^ (h >>> 13)) >>> 0;
 }
 
+/** How close the same shape gets to itself, in patches, stepping n along the list for each one north. */
+const spread = (n: number, length: number) =>
+  Math.min(...[0, 1, 2, 3, 4].flatMap((r) => [-4, -3, -2, -1, 0, 1, 2, 3, 4].filter((c) => (r || c) && (((r * n + c) % length) + length) % length === 0).map((c) => Math.hypot(r, c))), 9);
+
 /** The one big thing that belongs to this spot, whichever lap gets raced there. */
 export function bigThing(where: Facts["where"], sea: boolean, environment: string, high = 11): Figure {
   const [lat, lon] = where;
   const list = knownFor(where, sea, environment);
-  // Suburbs are a couple of kilometres across, and stepping through the list this way means no two side by side match.
-  const [row, column] = [Math.floor(lat * 45), Math.floor(lon * 45)];
+  // Going a bit under halfway round the list for every step north keeps the same shape well away from itself.
+  const [row, column] = [Math.floor((lat * KM) / PATCH), Math.floor((lon * KM * 0.83) / PATCH)];
+  const skip = [2, 3, 4, 5].map((n) => ({ n, best: spread(n, list.length) })).sort((a, b) => b.best - a.best)[0]!.n;
   const roll = scramble(Math.round(lat * 1e4), Math.round(lon * 1e4));
   return {
-    model: list[(((row * 3 + column) % list.length) + list.length) % list.length]!,
+    model: list[(((row * skip + column) % list.length) + list.length) % list.length]!,
     look: roll % LOOKS,
     base: 1 + (Math.floor(roll / 10) % (BASES - 1)),
     hat: Math.floor(roll / 90) % HATS,

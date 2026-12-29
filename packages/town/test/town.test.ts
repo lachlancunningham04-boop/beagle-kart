@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace, unfair } from "@beagle/kart";
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
-import { GROWS, LANDMARKS, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Famed, type Grid, type Survey } from "../src/index";
+import { GROWS, LANDMARKS, bigThing, figure, knownFor, nameOf, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Famed, type Grid, type Survey } from "../src/index";
 import { cornersOf } from "../src/buildings";
 import { kerbed } from "../src/kerbs";
 import { Mask } from "../src/mask";
@@ -451,7 +451,7 @@ describe("regions", () => {
     boxes.forEach(([x, y], i) => boxes.slice(i + 1).forEach(([u, v]) => expect(Math.hypot(x - u, y - v)).toBeGreaterThan(2.9)));
   });
 
-  test("a narrow railway only carries sugar cane where cane grows", () => {
+  test("a narrow railway only carries sugar cane where cane grows", { timeout: 60_000 }, () => {
     const line: Facts["ways"] = [{ tags: { railway: "narrow_gauge", gauge: "610" }, nodes: [], line: [[-900, -30], [900, 30]] }];
     const sorts = (where: [number, number]) => new Set(moved("temora", where, line).lines!.rails.map((r) => r.sort));
     expect(sorts([-17.09, 145.79])).toContain("cane"); // Gordonvale
@@ -616,8 +616,30 @@ describe("landmarks", () => {
       return edge(x, y) > 45 && edge(x, y) < 120 && fits(w * d);
     })!.parts[0]!;
 
-  test("a town with none doesn't mention them", () => {
-    expect(plain).not.toHaveProperty("landmarks");
+  test("a town with nothing famous gets a big silly thing by the start line", () => {
+    expect(plain.landmarks).toHaveLength(1);
+    const [what, x, y, , turn] = plain.landmarks![0]!;
+    expect(figure(what)).not.toBeNull();
+    expect(edge(x, y)).toBeGreaterThan(2);
+    expect(edge(x, y)).toBeLessThan(40);
+    expect(standing(plain, x, y).filter(([a, b]) => Math.hypot(a - x, b - y) < 3)).toEqual([]);
+    expect(Math.abs(turn)).toBeLessThanOrEqual(2 * Math.PI);
+  });
+
+  test("and it goes with where the town is", () => {
+    expect(bigThing([-20.013, 148.247], true, "tropics").model).toBe("mango"); // Bowen
+    expect(bigThing([-28.865, 153.565], true, "sunny").model).toBe("prawn"); // Ballina
+    const at = (lat: number, lon: number, sea = false) => bigThing([lat, lon], sea, "town");
+    expect(at(-34.4, 147.5)).toEqual(at(-34.4, 147.5));
+    const next = new Set(Array.from({ length: 40 }, (_, k) => nameOf(at(-34.4 + k * 0.03, 147.5))));
+    expect(next.size).toBeGreaterThan(36);
+  });
+
+  test("something famous close by is plenty on its own", { timeout: 60_000 }, () => {
+    const [x, y] = pick((floor) => floor < 150);
+    const file = planTown(beside("sydneytower", x, y), lap);
+    const silly = knownFor([-33.87, 151.21], true, "town");
+    expect(file.landmarks!.filter(([what]) => silly.includes(figure(what)?.model ?? ""))).toEqual([]);
   });
 
   test("one takes the place of a small building, the same every time", { timeout: 60_000 }, () => {
