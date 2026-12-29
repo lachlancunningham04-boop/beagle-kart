@@ -15,6 +15,7 @@ import { Land, TOWN, away } from "./land";
 import { Lump } from "./lowpoly";
 import type { Models } from "./models";
 import { planted, type Spot } from "./planted";
+import type { Sight } from "./portrait";
 import { rise } from "./relief";
 import { SEA_LEVEL, buildSea } from "./sea";
 import { CHIPS, signs, wires, type Sign } from "./signs";
@@ -25,6 +26,8 @@ import * as town from "./town";
 
 export interface Scenery {
   root: THREE.Group;
+  /** What everybody knows the place by. */
+  sight?: Sight;
   /** `everything` is for a frame when the shadows are drawn: nothing may be left out. */
   update(time: number, eye: THREE.Vector3, everything: boolean): void;
 }
@@ -104,8 +107,10 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
     ...models.detail.map((mesh) => ({ mesh, far: SMALL_THINGS })),
     ...[...models.blocks, ...(blocks.children as THREE.Mesh[])].map((mesh) => ({ mesh, far: BUILDINGS })),
   ]);
+  const [ix, iy, ir] = around.island;
   return {
     root,
+    sight: { name: "The Golden Bone", at: new THREE.Vector3(ix, land.height(ix, iy) + 4, -iy), reach: 5, others: [], draw: (batch) => town.goldenBone(batch, ir) },
     update(time, eye, everything) {
       sea.update(time);
       dogs.update(time, eye);

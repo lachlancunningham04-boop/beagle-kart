@@ -22,6 +22,13 @@ export function figure(what: string): Figure | null {
 }
 export const nameOf = ({ model, look, base, hat, high }: Figure) => `${model}${look}${base}${hat}${clamp(Math.round(high), 1, 9999)}`;
 
+const WORDS: Record<string, string> = {
+  icecream: "Ice Cream", cricketbat: "Cricket Bat", tennisball: "Tennis Ball", beachball: "Beach Ball", minecart: "Mine Cart", cane: "Sugar Cane", cod: "Murray Cod", devil: "Tassie Devil",
+  termite: "Termite Mound", pie: "Meat Pie", grapes: "Bunch of Grapes",
+};
+/** What the locals would call it: "The Big Prawn". */
+export const titleOf = ({ model }: Figure) => `The Big ${WORDS[model] ?? model[0]!.toUpperCase() + model.slice(1)}`;
+
 export const LOOKS = 10;
 /** 0 is only a slab. The rest are a drum, bricks, a timber deck, rocks, a grassy knob, a dog bowl, a striped tin, a flower bed and tyres. */
 export const BASES = 10;
@@ -173,10 +180,16 @@ const PATCH = 1.1; // about how far apart the suburbs are where they're closest 
 
 const apart = ([lat, lon]: Facts["where"], y: number, x: number) => Math.hypot(lat - y, (lon - x) * Math.cos((lat * Math.PI) / 180)) * KM;
 
+/** The one thing everybody would pick for this town, if there is one. */
+export function obvious(where: Facts["where"]): string | null {
+  const own = OWN.map(([, y, x, model]) => ({ model, off: apart(where, y, x) })).sort((a, b) => a.off - b.off)[0]!;
+  return own.off < TOWN ? own.model : null;
+}
+
 /** What the country round here is known for. */
 export function knownFor(where: Facts["where"], sea: boolean, environment: string): string[] {
-  const own = OWN.map(([, y, x, model]) => ({ model, off: apart(where, y, x) })).sort((a, b) => a.off - b.off)[0]!;
-  if (own.off < TOWN) return [own.model];
+  const own = obvious(where);
+  if (own) return [own];
   const near = AREAS.filter(([, y, x, km]) => apart(where, y, x) < km).sort((a, b) => a[3] - b[3])[0];
   const list = near ? (sea || !near[5] ? near[4] : near[5]) : (ELSEWHERE[environment] ?? ELSEWHERE.bush!);
   return list.split(" ");

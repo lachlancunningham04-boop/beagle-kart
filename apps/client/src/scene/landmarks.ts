@@ -13,6 +13,7 @@ import { LANDS } from "./lands";
 import { Drum } from "./lowpoly";
 import { OLD } from "./oldplaces";
 import { CONCRETE, DEEP, GRANITE, SIDES, at, bar, block, deck, flag, oval, pot, skin4, stack, steps, truss, type Coat, type Room, type Spot } from "./parts";
+import type { Sight, View } from "./portrait";
 import { painted } from "./skins";
 import { Toy } from "./toy";
 
@@ -405,7 +406,7 @@ export function modelOf(what: string): Model | null {
 
 const EDGE = 860; // just inside as far as the camera sees
 const SHADOWS = 260; // metres from the road
-const HAZE = 0.62; // the most a clear day hides of one
+const HAZE = 0.3; // the most a clear day hides of one
 
 /** Something this big shows through the haze, until the weather comes in. */
 function standout(): THREE.MeshLambertMaterial {
@@ -423,8 +424,9 @@ function standout(): THREE.MeshLambertMaterial {
 }
 
 /** Call `update` every frame: the far ones are kept where the camera can see them. */
-export function landmarks(road: Road, put: NonNullable<TownFile["landmarks"]>): { root: THREE.Group; update(eye: THREE.Vector3): void } {
+export function landmarks(road: Road, put: NonNullable<TownFile["landmarks"]>): { root: THREE.Group; update(eye: THREE.Vector3): void; sight(names: NonNullable<TownFile["famous"]>): Sight | null } {
   const root = new THREE.Group();
+  root.name = "landmarks";
   const material = standout();
   const all = put.filter(([what]) => modelOf(what)).map(([what, x, y, up, turn], i) => {
     const batch = new Batch(41 + i);
@@ -447,6 +449,14 @@ export function landmarks(road: Road, put: NonNullable<TownFile["landmarks"]>): 
   const pull = new THREE.Matrix4();
   return {
     root,
+    /** The one it's known for, by whatever it's called on the map. */
+    sight(names) {
+      const [main, ...others] = all.map(({ mesh, middle, radius, stood }): View & { what: string } => {
+        const [x, y] = [stood.elements[12]!, -stood.elements[14]!];
+        return { what: mesh.name, name: names.find(([, a, b]) => Math.hypot(a - x, b - y) < 1)?.[0] ?? "", at: middle, reach: radius };
+      });
+      return main ? { ...main, others, draw: (batch) => modelOf(main.what)!(batch, () => true) } : null;
+    },
     update(eye) {
       for (const { mesh, stood, middle, radius } of all) {
         // Half the size at half the distance looks just the same, and the camera only sees so far.

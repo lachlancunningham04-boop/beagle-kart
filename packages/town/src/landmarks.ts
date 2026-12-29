@@ -2,7 +2,7 @@
 // start line of everywhere that hasn't got one right there. All a town keeps is which ones they
 // are, where they stand and which way they face.
 
-import { placeBigThing } from "./bigthings";
+import { obvious, placeBigThing } from "./bigthings";
 import { Flat, area, clamp, inside, middle, round, walk } from "./geo";
 import { LANDMARKS, known, type Famed, type Known } from "./icons";
 import type { Site } from "./site";
@@ -15,10 +15,15 @@ const FURTHEST = 2300;
 const SKYLINE = 2200; // where the ones too far off to be there get stood instead, the same way from town but a lot closer
 const FAR = 2300; // how far off most of them can be and still turn up
 const LOOM = 0.065; // how much taller each metre away makes one, so a lighthouse up the coast can still be picked out
+const LOCAL = 3000; // a lighthouse this close still belongs to the town
+const POSTCARD = 2400; // and one of these goes first from this far, however tall the towers are
 const REAL = 7; // how many can be there for real
 const SPARE = 2; // and how many more on the skyline
 const HEAD = 6.7; // over our road, for a camera that rides high. The same as any other bridge
 const SHIFT = 10; // metres one can be moved to get it off the road
+
+/** Whatever else is about, these are the ones on the tea towel. */
+const POSTCARDS = new Set<Famed>(["harbourbridge", "operahouse", "q1", "storybridge", "flindersstreet", "mcg", "tasmanbridge", "byronlight"]);
 
 type Where = [what: Famed, x: number, y: number, turn: number];
 type Put = NonNullable<TownFile["landmarks"]>[number];
@@ -106,12 +111,16 @@ export function famed(site: Site): Array<{ what: Famed | null; put: Put; shapes:
     // Where the map has a hole or runs out, this is what the ground ought to be. Out past the edge there's no headland under it, so that comes with the model.
     const up = deck ? flat : there ? clamp(site.ground(put[1], put[2]), flat - 12, flat + 12) : sky ? Math.min(flat, site.survey.sea ? 0 : 5) : flat;
     const model = as ? `${sky && !there && level > 25 && as.startsWith("lighthouse") ? as.replace(/.(.)$/, "5$1") : as}${Math.round(high)}` : what;
-    return [{ what, off, size: high / Math.max(40, off), put: [model, round(put[1], 2), round(put[2], 2), round(up, 2), round(turn, 4)] as Put, shapes: sky ? [] : footprints(put) }];
-  }).sort((a, b) => b.size - a.size);
+    return [{ what, off, size: ((as ? 1 : 2) * high) / Math.max(40, off), card: off < POSTCARD && POSTCARDS.has(what), put: [model, round(put[1], 2), round(put[2], 2), round(up, 2), round(turn, 4)] as Put, shapes: sky ? [] : footprints(put) }];
+  }).sort((a, b) => +b.card - +a.card || b.size - a.size);
   // One of the real ones is plenty when it's right there. A whole mountain or a bridge out the window counts from further off.
   const plenty = found.some(({ what, off }) => off < clamp(known(what).high * 2.5, 90, 380));
   const own = plenty ? null : placeBigThing(site, found.flatMap((f) => f.shapes));
-  return [...(own ? [{ what: null, ...own }] : []), ...found.map(({ what, put, shapes }) => ({ what, put, shapes }))];
+  const real = found.map(({ what, put, shapes }) => ({ what, put, shapes }));
+  if (!own) return real;
+  // A lighthouse out on the point is still what a place is known for, unless it's a town like Bowen where everybody would say the mango.
+  const first = found[0] && (found[0].card || (!obvious(site.survey.facts.where) && found[0].off < LOCAL)) ? 1 : 0;
+  return [...real.slice(0, first), { what: null, ...own }, ...real.slice(first)];
 }
 
 /** The survey with whatever the map had there taken out, so nothing gets built twice. */

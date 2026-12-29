@@ -33,6 +33,7 @@ import { aim, turnSun } from "./scene/sun";
 import { Picture, nextGrain, savedGrain } from "./scene/picture";
 import { Puffs } from "./scene/puffs";
 import { Reel } from "./scene/reel";
+import { portrait, type Sight, type View } from "./scene/portrait";
 import { layOut, stand, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
@@ -149,6 +150,9 @@ let coming: [Weather, Weather] = ["sunny", "sunny"];
 let park: Park | null = null; // where everyone waits
 let lobby = false; // rather than the home screen
 let playing = false; // driving round the park, with the lobby folded away
+let greeted = false; // so we only get shown what the place is known for once
+let lookout: [view: View, from: THREE.Vector3] | null = null; // the best thing to look at before a race, and where it's in plain view from
+const trophies: string[] = []; // gold, silver and bronze, once somebody has won one
 let left = -1; // the green light of a race we've walked away from, so it doesn't pull us back in
 let told = 0; // seconds since the others heard where our dog is
 let freshly: "town" | "park" | null = null; // whichever was drawn last
@@ -179,6 +183,12 @@ function begin(next: RaceSource, drivers: Driver[]): void {
   hud.hush();
   input.release();
   chase.cut();
+  if (lookout && !greeted) {
+    greeted = true;
+    const [{ name, at, reach }, from] = lookout;
+    chase.open(at, reach, from);
+    hud.shout(name || course.name);
+  }
 }
 
 function drive(): void {
@@ -351,6 +361,14 @@ function standings(): void {
     ? over ? `Waiting for ${mates.waitingFor ?? "the lights"}` : "Waiting for the finish"
     : info?.cup?.over ? "Another road trip" : then ? `Next town: ${then.name}` : "Go again";
   hud.standings(verdict, results, go, ready);
+  const at = cup ? mine : place;
+  trophy(cup || (results[mine]?.seconds != null && !results[mine].out) ? at : -1);
+}
+
+/** Whatever the place is known for in gold, silver or bronze. Any further back and there isn't one. */
+function trophy(place: number): void {
+  const sight = scenery?.sight;
+  hud.trophy(sight && place >= 0 && place < 3 ? (trophies[place] ??= portrait(renderer, sight, place)) : null);
 }
 
 /** One tick of the race, then react to whatever changed. */
@@ -414,6 +432,7 @@ function finished(): void {
     if (canBuild) next.put(hud.result, hud.result.querySelector(".small"));
     if (live) standings();
     else hud.finish(seconds, best);
+    if (!live) trophy(best === null || seconds < best ? 0 : -1);
     if (!live && onward) hud.onward(onward.course.name);
   }, 900);
 }
@@ -1012,9 +1031,50 @@ async function moveIn(): Promise<void> {
   scene.add(built.root);
   await renderer.compileAsync(scene, chase.camera);
   scenery = built;
+  if (built.sight) admire(built, built.sight);
   if (mode === "title" && !lobby) chase.cut();
   if (intro) void sound.load();
   arrive();
+}
+
+const SMALL = 30; // metres: anything under this is a dot from a few streets away
+
+/** Puts what the place is known for on its card, and works out where to see it from before a race. */
+function admire({ root }: Scenery, sight: Sight): void {
+  const { name } = sight;
+  document.querySelector("[data-sight]")!.textContent = name && `See ${name.replace(/^The /, "the ")}`;
+  const shot = document.querySelector<HTMLImageElement>("[data-shot]")!;
+  shot.src = portrait(renderer, sight);
+  shot.hidden = false;
+  const start = road.course.gates[0]!;
+  const { x, y } = road.at(start - 8);
+  const line = (up: number) => toWorld(x, y, under(x, y, start) + 4 + up);
+  /** Places to look at it from: over the start line, or for a small one off down the road, right in front of it. */
+  const eyes = ({ at, reach }: View): THREE.Vector3[] => {
+    const over = [3, 9, 18, 32, 55, 85, 130].map(line);
+    if (reach > SMALL || at.distanceTo(line(0)) < reach * 14) return over;
+    const facing = Math.atan2(line(0).z - at.z, line(0).x - at.x);
+    return [0.5, 1.4].flatMap((up) =>
+      [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, Math.PI].map((turn) => new THREE.Vector3(Math.cos(facing + turn) * 4, up, Math.sin(facing + turn) * 4).multiplyScalar(reach).add(at)),
+    );
+  };
+  const seen = ({ at, reach }: View, eye: THREE.Vector3) => {
+    const side = new THREE.Vector3(eye.z - at.z, 0, at.x - eye.x).normalize();
+    // Its top and its middle, and both sides of a small one, so there's never just an ear poking out from behind a pub.
+    const spots = [[0, 0.7], [0, 0.1], ...(reach > SMALL ? [] : [[0.35, 0.4], [-0.35, 0.4]])] as [number, number][];
+    return spots.every(([across, over]) => {
+      const spot = at.clone().addScaledVector(side, across * reach);
+      spot.y += over * reach;
+      const ray = new THREE.Raycaster(eye, spot.sub(eye).clone().normalize(), 1, THREE.MathUtils.clamp(spot.length() - reach * 1.05, 1, 800));
+      // The far ones are drawn closer than they are, so they'd be in their own way.
+      return ray.intersectObject(root).every(({ object }) => object.parent?.name === "landmarks");
+    });
+  };
+  root.updateMatrixWorld();
+  for (const view of [sight, ...sight.others]) {
+    const eye = eyes(view).find((eye) => seen(view, eye));
+    if (eye) return void (lookout = [view, eye]);
+  }
 }
 
 void open();

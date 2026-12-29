@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace, unfair } from "@beagle/kart";
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
-import { GROWS, LANDMARKS, bigThing, figure, knownFor, nameOf, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Famed, type Grid, type Survey } from "../src/index";
+import { GROWS, LANDMARKS, bigThing, figure, knownFor, nameOf, titleOf, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Famed, type Grid, type Survey } from "../src/index";
 import { cornersOf } from "../src/buildings";
 import { kerbed } from "../src/kerbs";
 import { Mask } from "../src/mask";
@@ -535,8 +535,8 @@ describe("bigger places", () => {
     const facts = { ...town.facts, famous: [{ name: "The Big Prawn", at: [px, py] as [number, number], height: 0, floors: 0, known: 9 }] };
     const again = survey(facts, "nelson-bay");
     expect(again.laps.some((l) => l.passes.includes("The Big Prawn"))).toBe(true);
-    expect(planTown({ ...town, facts }, town.laps[0]!).famous).toEqual([["The Big Prawn", expect.any(Number), expect.any(Number)]]);
-    expect(before.famous).toBeUndefined();
+    expect(planTown({ ...town, facts }, town.laps[0]!).famous).toContainEqual(["The Big Prawn", expect.any(Number), expect.any(Number)]);
+    expect(before.famous?.map(([name]) => name)).not.toContain("The Big Prawn");
   });
 });
 
@@ -620,6 +620,7 @@ describe("landmarks", () => {
     expect(plain.landmarks).toHaveLength(1);
     const [what, x, y, , turn] = plain.landmarks![0]!;
     expect(figure(what)).not.toBeNull();
+    expect(plain.famous![0]).toEqual([titleOf(figure(what)!), Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
     expect(edge(x, y)).toBeGreaterThan(2);
     expect(edge(x, y)).toBeLessThan(40);
     expect(standing(plain, x, y).filter(([a, b]) => Math.hypot(a - x, b - y) < 3)).toEqual([]);

@@ -195,8 +195,8 @@ export interface TownFile {
   gates: Array<[s: number, paint: string]>; // coloured posts over the road
   bunting: number[];
   names: Array<{ text: string; board: string }>; // all made up
-  famous?: Array<[name: string, x: number, y: number]>; // real, so only ever for the map and never for a sign
-  landmarks?: Array<[what: string, x: number, y: number, up: number, turn: number]>; // what everybody knows it by, the one that looks biggest first. See icons.ts and bigthings.ts
+  famous?: Array<[name: string, x: number, y: number]>; // real ones and our own big thing, only ever for the map and the menus and never for a sign
+  landmarks?: Array<[what: string, x: number, y: number, up: number, turn: number]>; // what everybody knows it by, the one it's best known for first. See icons.ts and bigthings.ts
   marks: number; // how good a lap it is, out of 100
   credits: string[];
 }

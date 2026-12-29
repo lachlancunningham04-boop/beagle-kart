@@ -269,6 +269,24 @@ kbd {
   stroke-width: 12;
 }
 
+.shot {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  width: 46%;
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff);
+}
+
+.sight:empty {
+  display: none;
+}
+
+.trophy {
+  width: 128px;
+  height: 128px;
+  margin: 2px 0 -8px;
+}
+
 .view > div {
   display: contents;
 }
@@ -1836,6 +1854,12 @@ body:has(#result:not([hidden])) .bag {
 
 /* Not much height, so the three other ways to play go side by side. */
 @media (orientation: landscape) and (max-height: 599px) {
+  .trophy {
+    width: 84px;
+    height: 84px;
+    margin: 0 0 -6px;
+  }
+
   .pair {
     grid-template-columns: repeat(3, 1fr);
     gap: 10px;
@@ -1853,6 +1877,26 @@ body:has(#result:not([hidden])) .bag {
 }
 
 @media (orientation: landscape) and (max-height: 479px) {
+  /* Beside the time instead of over it, or there's no room left for the buttons. */
+  #result:has(.trophy:not([hidden])) {
+    width: min(440px, calc(100% - 32px));
+    padding-left: 104px;
+  }
+
+  #result .trophy {
+    position: absolute;
+    left: 8px;
+    top: 48px;
+    width: 104px;
+    height: 104px;
+    margin: 0;
+  }
+
+  #result:has(.trophy:not([hidden])) .bar {
+    justify-self: end;
+    width: calc(100% + 104px);
+  }
+
   #result {
     top: 50%;
   }

@@ -190,6 +190,12 @@ export class Hud {
     this.result.hidden = false;
   }
 
+  trophy(picture: string | null): void {
+    const cup = find<HTMLImageElement>("[data-trophy]");
+    cup.hidden = !picture;
+    if (picture && cup.src !== picture) cup.src = picture;
+  }
+
   /** The big button goes to the next town, now it's built. */
   onward(town: string): void {
     this.set(find("[data-rematch]"), `Next town: ${town}`);

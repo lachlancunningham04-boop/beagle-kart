@@ -6,6 +6,7 @@ import { under } from "./relief";
 
 const FOLLOW = 0.18; // seconds it runs behind the kart into a corner
 const SETTLE = 0.12; // and over a bump
+const OPENING = 2.3; // seconds it takes over coming down to the start line, a second before the lights go green
 const LEAN = THREE.MathUtils.degToRad(3); // in a full drift
 
 /**
@@ -35,9 +36,16 @@ export class ChaseCamera {
   rush = 0;
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  private opening: { at: THREE.Vector3; reach: number; from: THREE.Vector3; left: number } | null = null;
+
+  /** Starts the race on something worth seeing, from a spot with a good view, before it comes down behind it. */
+  open(at: THREE.Vector3, reach: number, from: THREE.Vector3): void {
+    if (!this.calm) this.opening = { at, reach, from, left: OPENING };
+  }
+
   /** Jump straight to the kart next frame, for a restart. */
   cut(): void {
-    this.heading = null;
+    this.heading = this.opening = null;
     this.stretch = this.shake = this.pace = this.lean = 0;
   }
 
@@ -87,7 +95,28 @@ export class ChaseCamera {
     this.camera.lookAt(aim);
     if (!this.calm) this.camera.rotateZ(this.lean);
     this.camera.fov = fov;
+    if (this.opening) this.comeDown(this.opening, dt);
     this.camera.updateProjectionMatrix();
+  }
+
+  private comeDown(opening: NonNullable<ChaseCamera["opening"]>, dt: number): void {
+    opening.left -= dt;
+    if (opening.left <= 0) return void (this.opening = null);
+    const { camera } = this;
+    const done = 1 - opening.left / OPENING;
+    const down = THREE.MathUtils.smootherstep(done, 0.42, 1);
+    const [home, facing] = [camera.position.clone(), camera.quaternion.clone()];
+    camera.position.copy(opening.from);
+    camera.lookAt(opening.at.x, opening.at.y + opening.reach * 0.35, opening.at.z); // a bit low in the picture, so its name can go over the top
+    // Close enough to fill a good part of the picture, and creeping in while we look.
+    const wide = THREE.MathUtils.radToDeg(2 * Math.atan((opening.reach * 1.45) / camera.position.distanceTo(opening.at) / Math.min(1, camera.aspect)));
+    const fov = THREE.MathUtils.clamp(wide, 9, 62) * (1.12 - 0.12 * Math.min(1, done / 0.42));
+    const hop = Math.min(45, opening.from.distanceTo(home) * 0.15); // over the roofs on the way back
+    camera.position.lerp(home, down);
+    camera.position.y += Math.sin(Math.PI * down) * hop;
+    camera.quaternion.slerp(facing, down);
+    camera.fov = THREE.MathUtils.lerp(fov, camera.fov, down);
+    this.rush = 0;
   }
 
   /** The title view, with a mate in frame once one turns up: a slow look around the front of the van, in the part the menu leaves clear. */

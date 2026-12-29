@@ -148,8 +148,10 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     ...(blocks.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
     ...(skyline.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: TOWERS })),
   ]);
+  const sight = known?.sight(file.famous ?? []);
   return {
     root,
+    ...(sight && { sight }),
     update(time, eye, everything) {
       sea?.update(time);
       dogs.update(time, eye);
