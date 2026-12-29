@@ -89,6 +89,14 @@ function surface(of: Surface, lanes: number, { tar, paints }: Look): THREE.Textu
         g.fill();
       }
     }
+    // The gutter, tucked in under the kerb.
+    for (const [from, to] of [[0, 30], [WIDE, WIDE - 30]] as const) {
+      const gutter = g.createLinearGradient(from, 0, to, 0);
+      gutter.addColorStop(0, "rgba(34,34,66,.4)");
+      gutter.addColorStop(1, "rgba(30,30,66,0)");
+      g.fillStyle = gutter;
+      g.fillRect(Math.min(from, to), 0, 30, HIGH);
+    }
     if (!lanes) return; // nobody paints lines on a footpath
     g.fillStyle = PAINT.line;
     edges();

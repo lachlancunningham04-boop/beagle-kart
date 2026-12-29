@@ -36,6 +36,7 @@ export function ground({ near, far }: { near: Grid; far: Grid }, material: THREE
     const { across, cell, up } = grid;
     const down = up.length / across;
     const normals = slopes(grid);
+    const lit = hollows(grid);
     for (let row = 0; row < down - 1; row += PIECE) {
       for (let column = 0; column < across - 1; column += PIECE) {
         const wide = Math.min(PIECE + 1, across - column);
@@ -57,6 +58,7 @@ export function ground({ near, far }: { near: Grid; far: Grid }, material: THREE
           ),
         );
         geo.setAttribute("normal", new THREE.Float32BufferAttribute(cells.flatMap((c) => normals.slice(c * 3, c * 3 + 3)), 3));
+        geo.setAttribute("open", new THREE.Float32BufferAttribute(cells.map((c) => lit[c]!), 1));
         geo.setIndex(index);
         const mesh = new THREE.Mesh(geo, material);
         mesh.receiveShadow = true;
@@ -75,5 +77,22 @@ function slopes({ across, cell, up }: Grid): number[] {
   return up.flatMap((_, k) => {
     const [i, j] = [k % across, Math.floor(k / across)];
     return new THREE.Vector3(at(i - 1, j) - at(i + 1, j), 2 * cell, at(i, j + 1) - at(i, j - 1)).normalize().toArray();
+  });
+}
+
+/** How light the ground is for its lie: under 1 at the bottom of a gully, over it on a ridge. */
+function hollows({ across, cell, up }: Grid): number[] {
+  const down = up.length / across;
+  const at = (i: number, j: number) => up[Math.min(down - 1, Math.max(0, j)) * across + Math.min(across - 1, Math.max(0, i))]! / 100;
+  const reaches = [15, 60].map((metres) => Math.max(1, Math.round(metres / cell)));
+  return up.map((high, k) => {
+    const [i, j] = [k % across, Math.floor(k / across)];
+    let dip = 0;
+    for (const n of reaches) {
+      const d = Math.round(n * 0.7);
+      const round = at(i - n, j) + at(i + n, j) + at(i, j - n) + at(i, j + n) + at(i - d, j - d) + at(i + d, j - d) + at(i - d, j + d) + at(i + d, j + d);
+      dip += (round / 8 - high / 100) / (n * cell);
+    }
+    return THREE.MathUtils.clamp(1 - dip * 2.6, 0.62, 1.16);
   });
 }

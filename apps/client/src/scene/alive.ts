@@ -1,6 +1,7 @@
 // Things that move on their own: the crowd, the gulls and the blimp.
 
 import * as THREE from "three";
+import { underneath } from "./contact";
 import { Batch, PAINT } from "./kit";
 import { Cone, Lump } from "./lowpoly";
 import { glossy } from "./skins";
@@ -25,6 +26,13 @@ export function crowd(knots: THREE.Matrix4[][]) {
     root.add(mesh);
     return mesh;
   });
+  const frames = knots.flat();
+  const { shape, material: dark } = underneath("dog");
+  const shadows = new THREE.InstancedMesh(shape, dark, Math.max(1, frames.length));
+  shadows.count = frames.length;
+  frames.forEach((frame, i) => shadows.setMatrixAt(i, frame.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.05, 0))));
+  shadows.receiveShadow = shadows.userData.moves = true;
+  root.add(shadows);
   const hop = new THREE.Matrix4();
   return {
     root,

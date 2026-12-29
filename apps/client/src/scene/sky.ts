@@ -76,7 +76,7 @@ function night(cold: number): THREE.Material["onBeforeCompile"] {
        vec3 early = mix(mix(vec3(1.0, 0.66, 0.4), vec3(0.95, 0.52, 0.56), smoothstep(0.02, 0.2, up)), vec3(0.26, 0.44, 0.88), smoothstep(0.12, 0.55, up));
        vec3 lit = mix(late, early, max(dawn, ${(cold * 0.5).toFixed(2)}));
        diffuseColor.rgb = mix(diffuseColor.rgb, lit + cloud * mix(vec3(0.42, 0.2, 0.1), vec3(0.34, 0.26, 0.24), dawn), gold * 0.85);
-       vec3 sun = normalize(vec3(moon.x, mix(mix(moon.y, 0.12, gold), -0.3, smoothstep(0.2, 0.7, dusk)), moon.z));
+       vec3 sun = normalize(vec3(moon.x, mix(mix(moon.y, 0.3, gold), -0.3, smoothstep(0.2, 0.7, dusk)), moon.z));
        float from = acos(clamp(dot(way, sun), -1.0, 1.0));
        diffuseColor.rgb += mix(vec3(0.5, 0.45, 0.3), vec3(0.8, 0.36, 0.1), gold) * exp(-from * 5.0);
        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.7, 1.6, 1.2), vec3(1.7, 0.95, 0.4), gold), 1.0 - smoothstep(0.0, 0.007, from - mix(0.05, 0.1, gold)));

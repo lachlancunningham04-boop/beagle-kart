@@ -59,7 +59,7 @@ export class Boxes {
     const material = outdoors(new THREE.MeshLambertMaterial({ map: cardboard() }), 0.1);
     this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(SIZE, SIZE, SIZE), material, Math.max(1, this.stacks.length * PILE.length));
     this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
+    this.mesh.receiveShadow = this.mesh.userData.moves = true;
     const tint = new THREE.Color();
     this.stacks.forEach((_, i) => PILE.forEach((_, j) => this.mesh.setColorAt(i * PILE.length + j, tint.setScalar(0.82 + random() * 0.18))));
     this.stacks.forEach((stack, i) => this.place(stack, i));

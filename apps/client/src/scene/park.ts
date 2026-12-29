@@ -12,6 +12,7 @@ import type { Look } from "./looks";
 import { Ball, Cone, Drum } from "./lowpoly";
 import { Puffs } from "./puffs";
 import { stand } from "./relief";
+import { shady } from "./shade";
 import { sky } from "./sky";
 import { bush, deckChair, flowers, gumTree, house, picnicTable, tree, tuft, umbrella } from "./town";
 
@@ -49,6 +50,10 @@ interface Dog {
   wet: number; // seconds of dripping left
 }
 
+/** The park and its fence, for working out the shade. */
+const ROOM = YARD_SIZE + 14;
+export const YARD_BOX = [-ROOM, -ROOM, ROOM * 2, ROOM * 2] as const;
+
 export class Park {
   readonly scene = new THREE.Scene();
   private readonly dogs = new Map<string, Dog>();
@@ -81,8 +86,7 @@ export class Park {
     sun.shadow.normalBias = 0.1;
     sun.shadow.radius = 1.7;
     sun.shadow.intensity = 0.78;
-    const wide = YARD_SIZE + 14;
-    Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 150, far: 480 });
+    Object.assign(sun.shadow.camera, { left: -ROOM, right: ROOM, top: ROOM, bottom: -ROOM, near: 150, far: 480 });
     this.field = new Field((at) => this.puffs.puff(at, new THREE.Vector3(0, 1.4, 0), DROP, 0.3, 0.1, 0.5, 0.85));
 
     const ball = new Batch(3);
@@ -410,12 +414,15 @@ function grounds(look: Look): THREE.Group {
     // Mown in rings, and worn through where everyone does laps.
     const worn = Math.max(0, 1 - Math.abs(out - 21 - Math.sin(Math.atan2(y, x) * 3) * 2) / 1.7) * 0.75;
     c.copy(Math.floor(out / 4.2) % 2 ? light : dark).lerp(bare, worn);
+    // Darker in the dips and paler on the humps.
+    const round = (lawn(x + 2.5, y) + lawn(x - 2.5, y) + lawn(x, y + 2.5) + lawn(x, y - 2.5)) / 4;
+    c.multiplyScalar(THREE.MathUtils.clamp(1 - (round - lawn(x, y)) * 1.1, 0.7, 1.12));
     colours.set([c.r, c.g, c.b], i * 3);
   }
   shape.setAttribute("color", new THREE.BufferAttribute(colours, 3));
   shape.computeVertexNormals();
-  const inside = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const outside = new THREE.Mesh(new THREE.CircleGeometry(520, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: look.edge }));
+  const inside = new THREE.Mesh(shape, shady(new THREE.MeshLambertMaterial({ vertexColors: true })));
+  const outside = new THREE.Mesh(new THREE.CircleGeometry(520, 48).rotateX(-Math.PI / 2), shady(new THREE.MeshLambertMaterial({ color: look.edge })));
   outside.position.y = -0.06;
   inside.receiveShadow = outside.receiveShadow = true;
   root.add(inside, outside);

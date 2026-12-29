@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { hour } from "./hours";
 import { air, outdoors } from "./weather";
 import { SUN, picked, seeded } from "./kit";
+import { shaded } from "./shade";
 import type { Look } from "./looks";
 import tilesUrl from "../../../../art/kit/tiles.webp?url";
 
@@ -408,10 +409,15 @@ const SHEEN = /* glsl */ `
   vec3 above = mix(horizon, mix(vec3(0.16, 0.42, 0.95), vec3(0.03, 0.05, 0.2), dusk), smoothstep(0.05, 0.75, dot(bounce, up)));
   outgoingLight = mix(outgoingLight, above, gleam * (0.1 + 0.55 * graze) * smoothstep(-0.25, 0.1, dot(bounce, up)));
   #if NUM_DIR_LIGHTS > 0
-    outgoingLight += directionalLights[0].color * gleam * 0.16 * pow(max(dot(bounce, directionalLights[0].direction), 0.0), 40.0);
+    // Nothing gleams in the shade, so see how much of the sun got through.
+    vec3 due = directionalLights[0].color * diffuseColor.rgb * RECIPROCAL_PI * max(dot(normal, directionalLights[0].direction), 0.0);
+    float through = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(due, vec3(1.0)), 0.0001), 0.0, 1.0);
+    float spot = max(dot(bounce, directionalLights[0].direction), 0.0);
+    outgoingLight += directionalLights[0].color * gleam * through * (0.13 * pow(spot, 18.0) + 0.5 * gleam * pow(spot, 160.0));
   #endif`;
 
 function wear(shader: Shader, shine?: number): void {
+  shaded(shader);
   shader.uniforms.skins = { value: skins() };
   shader.vertexShader = `attribute vec3 skin;\nvarying vec3 vSkin;\n${shader.vertexShader}`.replace(
     "#include <begin_vertex>",
@@ -518,6 +524,7 @@ export function glossy(shine: number): THREE.MeshLambertMaterial {
 export function polished(map: THREE.Texture, shine: number): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ map });
   material.onBeforeCompile = (shader) => {
+    shaded(shader);
     shader.uniforms.dusk = hour.dusk;
     shader.uniforms.horizon = air.far;
     shader.fragmentShader = `uniform float dusk;\nuniform vec3 horizon;\n${shader.fragmentShader}`.replace(
@@ -546,9 +553,9 @@ export function painting(
     shader.uniforms.skins = { value: skins() };
     shader.uniforms.picture = { value: map };
     shader.uniforms.bush = { value: new THREE.Color(look?.edge ?? "#45b04c") };
-    shader.vertexShader = `varying vec2 vGround;\n${shader.vertexShader}`.replace(
+    shader.vertexShader = `attribute float open;\nvarying float vOpen;\nvarying vec2 vGround;\n${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
-      "#include <begin_vertex>\nvGround = position.xz;",
+      "#include <begin_vertex>\nvGround = position.xz;\nvOpen = open;",
     );
     const layer = (skin: Skin, metres = skinMetres(skin)) =>
       `texture(skins, vec3(vGround / ${metres.toFixed(1)}, ${skinLayer(skin)}.0)).rgb`;
@@ -558,7 +565,7 @@ export function painting(
       ? [any(look.grassy), any(look.gritty)]
       : ["smoothstep(0.06, 0.2, paint.g - max(paint.r, paint.b))", "smoothstep(0.12, 0.26, paint.r - paint.b) * (1.0 - turf) * smoothstep(0.6, 0.75, paint.g)"];
     shader.fragmentShader =
-      `float like(vec3 a, vec3 b) { return 1.0 - smoothstep(0.02, 0.07, distance(a, b)); }\nuniform sampler2DArray skins;\nuniform sampler2D picture;\nuniform vec3 bush;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace(
+      `float like(vec3 a, vec3 b) { return 1.0 - smoothstep(0.02, 0.07, distance(a, b)); }\nuniform sampler2DArray skins;\nuniform sampler2D picture;\nuniform vec3 bush;\nvarying float vOpen;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace(
         "#include <color_fragment>",
         `#include <color_fragment>
          vec2 spot = vec2(vGround.x - ${west.toFixed(1)}, -vGround.y - ${south.toFixed(1)}) / vec2(${(east - west).toFixed(1)}, ${(north - south).toFixed(1)});
@@ -574,7 +581,9 @@ export function painting(
          paint = mix(paint, vec3(0.78, 0.6, 0.3), bare * turf);
          paint *= mix(vec3(1.0), lawn, turf) * mix(vec3(1.0), ${layer("sand")}, beach);
          vec2 edge = min(spot, 1.0 - spot);
-         diffuseColor.rgb = mix(bush * ${layer(look?.wilds ?? "meadow")}, paint, smoothstep(0.0, 0.004, min(edge.x, edge.y)));`,
+         diffuseColor.rgb = mix(bush * ${layer(look?.wilds ?? "meadow")}, paint, smoothstep(0.0, 0.004, min(edge.x, edge.y)));
+         // Gullies are dark and a bit blue, ridges are pale.
+         diffuseColor.rgb *= vec3(vOpen, vOpen, mix(vOpen, 1.0, 0.25));`,
       );
   };
   return outdoors(material, 0.25);

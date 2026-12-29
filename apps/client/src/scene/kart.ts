@@ -6,6 +6,7 @@ import { FEEL, spinning, wrapAngle } from "@beagle/kart";
 import { Bath } from "./bath";
 import * as beagle from "./beagle";
 import { Ear } from "./ears";
+import { underneath } from "./contact";
 import { Batch, PAINT, paintedTexture, toWorld } from "./kit";
 import type { Livery } from "./livery";
 import { Drum } from "./lowpoly";
@@ -39,8 +40,9 @@ function dress(livery: Livery) {
   beagle.ear(m, livery, "lower");
   const { parts, material } = m.finish();
   const paintwork = polished(material.map!, 0.95);
-  for (const m of [material, paintwork]) m.userData.shared = true;
-  const [car, tyre, dog, tail, head, upper, lower] = parts.map((part, i) => () => new THREE.Mesh(part, i < 2 ? paintwork : material)) as Array<() => THREE.Mesh>;
+  const coat = polished(material.map!, 0.34); // a well brushed dog
+  for (const m of [coat, paintwork]) m.userData.shared = true;
+  const [car, tyre, dog, tail, head, upper, lower] = parts.map((part, i) => () => new THREE.Mesh(part, i < 2 ? paintwork : coat)) as Array<() => THREE.Mesh>;
   return { car: car!, tyre: tyre!, dog: dog!, tail: tail!, head: head!, upper: upper!, lower: lower! };
 }
 
@@ -87,7 +89,11 @@ export class KartModel {
     this.addWheels(made);
     this.addDog(made);
     this.root.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.castShadow = false; // the soft blob stands in, it is cheaper
+      if (o instanceof THREE.Mesh) {
+        o.castShadow = false; // see contact.ts, it is cheaper
+        o.receiveShadow = true;
+        o.userData.moves = true;
+      }
     });
   }
 
@@ -246,19 +252,8 @@ function plate(name: string): THREE.Mesh {
 }
 
 function shadow(): THREE.Mesh {
-  const map = paintedTexture(128, 128, (g) => {
-    const fade = g.createRadialGradient(64, 64, 12, 64, 64, 64);
-    fade.addColorStop(0, "rgba(30,40,80,.6)");
-    fade.addColorStop(0.6, "rgba(30,40,80,.38)");
-    fade.addColorStop(1, "rgba(30,40,80,0)");
-    g.fillStyle = fade;
-    g.fillRect(0, 0, 128, 128);
-  });
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.7, 2.5),
-    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
-  );
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(0, 0.04, 0);
+  const { shape, material } = underneath("kart");
+  const mesh = new THREE.Mesh(shape, material);
+  mesh.position.y = 0.04;
   return mesh;
 }

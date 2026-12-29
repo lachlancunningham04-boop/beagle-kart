@@ -120,6 +120,14 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
   };
 }
 
+/** The lap from above with room for the buildings along it, for working out the shade. */
+export function lapBox(road: Road): [number, number, number, number] {
+  const box = new THREE.Box3();
+  for (let s = 0; s < road.length; s += 10) box.expandByPoint(toWorld(road.at(s).x, road.at(s).y, 0));
+  const { min, max } = box.expandByScalar(60);
+  return [min.x, min.z, max.x - min.x, max.z - min.z];
+}
+
 /**
  * One shadow map for the whole lap. It is long and thin like the course, and lined up with
  * it, so every texel lands on something worth shading.

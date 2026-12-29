@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import type { Look } from "./looks";
+import { shaded } from "./shade";
 
 export const SKIES = ["sunny", "cloudy", "rain", "storm", "fog", "snow", "snowstorm", "dust storm"] as const;
 export type Weather = (typeof SKIES)[number];
@@ -134,6 +135,7 @@ export function outdoors<M extends THREE.Material>(material: M, shine: number): 
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
+    shaded(shader);
     const { wet, white, rain, time, far } = air;
     Object.assign(shader.uniforms, { wet, white, rain, now: time, far, shine: { value: shine } });
     shader.vertexShader = `varying vec3 vSpot;\n${shader.vertexShader}`.replace(

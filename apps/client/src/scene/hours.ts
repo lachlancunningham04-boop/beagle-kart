@@ -96,9 +96,11 @@ const mood = (haze: THREE.ColorRepresentation, above: string, below: string, sof
 /** Moves the lights and the haze through the day. The moon shines from where the sun was, so the shadows stay put. */
 export function lighting(fog: THREE.Fog, sky: THREE.HemisphereLight, sun: THREE.DirectionalLight, look: Look) {
   const frosty = look.cold > 0.5;
-  const day = mood(look.haze, frosty ? "#bcdcff" : "#cfe4ff", look.bounce, 1.95, frosty ? "#f2f6ff" : "#fff1d2", frosty ? 2.5 : 3.1);
-  const evening = mood(frosty ? "#e3bfdc" : "#f8b888", frosty ? "#c9c2ff" : "#d8c6ee", look.bounce, 1.85, frosty ? "#ffc4d2" : "#ffb068", 2.7);
-  const morning = mood("#fbd8d2", "#cdd6ff", look.bounce, 1.9, "#ffd3b8", 2.3);
+  // What comes back up is the colour of the ground with the sun on it, and warm wherever it isn't snow.
+  const bounce = frosty ? look.bounce : `#${new THREE.Color(look.bounce).lerp(new THREE.Color("#ffb873"), 0.45).getHexString()}`;
+  const day = mood(look.haze, frosty ? "#bcdcff" : "#a6cdff", bounce, 1.95, frosty ? "#f2f6ff" : "#fff1d2", frosty ? 2.5 : 3.1);
+  const evening = mood(frosty ? "#e3bfdc" : "#f8b888", frosty ? "#c9c2ff" : "#c3b8f2", bounce, 1.85, frosty ? "#ffc4d2" : "#ffb068", 2.7);
+  const morning = mood("#fbd8d2", "#b9c8ff", bounce, 1.9, "#ffd3b8", 2.3);
   const night = mood(nightAir(look.cold), "#8aa2ff", "#4b569c", 1.9, "#b4ccff", 1.05);
   const [cloudy, stormy, dusty, blind] = ["#b9c5d3", "#5d6b84", "#e0935c", "#dbe4ea"].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color];
   const low = new THREE.Color();

@@ -16,7 +16,7 @@ import { SoloRace } from "./race/solo";
 import type { RaceSource } from "./race/source";
 import { fetchTown, findRace, isKey } from "./race/towns";
 import { Boxes } from "./scene/boxes";
-import { buildBay, sunlight, type Scenery } from "./scene/bay";
+import { buildBay, lapBox, sunlight, type Scenery } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
 import { falling } from "./scene/falling";
 import { Field, type Driver } from "./scene/field";
@@ -24,8 +24,9 @@ import { lighting, nextHours, savedHours, timeOf, type Light } from "./scene/hou
 import { PAINT, seeded, toWorld } from "./scene/kit";
 import { lookOf } from "./scene/looks";
 import { loadKit, loadModels } from "./scene/models";
-import { Park, strays } from "./scene/park";
+import { Park, YARD_BOX, strays } from "./scene/park";
 import { Party } from "./scene/party";
+import { bake, shadeWith, type Shade } from "./scene/shade";
 import { Picture, nextGrain, savedGrain } from "./scene/picture";
 import { Puffs } from "./scene/puffs";
 import { layOut, stand, under } from "./scene/relief";
@@ -546,10 +547,15 @@ function yardFrame(elapsed: number, dt: number): void {
   picture.draw(park.scene, chase.camera);
 }
 
+const shades: { town?: Shade; park?: Shade } = {};
+
 /** Neither place moves, so shadows are drawn once each time we turn up. */
 function shadows(where: "town" | "park"): void {
-  if (freshly !== where) renderer.shadowMap.needsUpdate = true;
+  if (freshly === where) return;
   freshly = where;
+  renderer.shadowMap.needsUpdate = true;
+  shades[where] ??= where === "park" ? bake(renderer, park!.scene, YARD_BOX) : bake(renderer, scene, lapBox(road));
+  shadeWith(shades[where]);
 }
 
 function frame(now: number): void {
