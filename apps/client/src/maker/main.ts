@@ -77,7 +77,7 @@ function button(name: string, about: string, act: () => void): HTMLButtonElement
 
 /** "down Main Street and Bank Street, past the railway and the park". */
 function tour(along: string[], passes: string[]): string {
-  const [down, past] = [listed(along), listed(passes.flatMap((p) => SIGHTS[p] ?? p))];
+  const [down, past] = [listed(along), listed(passes.flatMap((p) => SIGHTS[p] ?? p.replace(/^The /, "the ")))];
   return [down && `down ${down}`, past && `past ${past}`].filter(Boolean).join(", ");
 }
 

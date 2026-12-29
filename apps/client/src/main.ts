@@ -34,7 +34,7 @@ import { Picture, nextGrain, savedGrain } from "./scene/picture";
 import { Puffs } from "./scene/puffs";
 import { Reel } from "./scene/reel";
 import { portrait, type Sight, type View } from "./scene/portrait";
-import { layOut, stand, under } from "./scene/relief";
+import { layOut, rise, stand, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
 import { keep, take } from "./shelf";
@@ -1048,18 +1048,22 @@ function admire({ root }: Scenery, sight: Sight): void {
   shot.hidden = false;
   const start = road.course.gates[0]!;
   const { x, y } = road.at(start - 8);
-  const line = (up: number) => toWorld(x, y, under(x, y, start) + 4 + up);
+  const line = (up: number) => toWorld(x, y, rise(start - 8) + 4 + up); // not under(), which is the park's floor while you wait there
   /** Places to look at it from, best first: just over the start line, then right in front of it, then way up over the roofs. */
   const eyes = ({ at, reach }: View): THREE.Vector3[] => {
     const small = reach < SMALL;
     const facing = Math.atan2(line(0).z - at.z, line(0).x - at.x);
-    const near = [0.5, 1.2].flatMap((up) =>
-      [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, Math.PI].map((turn) =>
-        new THREE.Vector3(Math.cos(facing + turn), up / 4, Math.sin(facing + turn)).multiplyScalar(reach * (small ? 4 : 2.2)).add(at)),
+    const near = [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, Math.PI].flatMap((turn) =>
+      [0.5, 1.2, 2].map((up) => new THREE.Vector3(Math.cos(facing + turn), up / 4, Math.sin(facing + turn)).multiplyScalar(reach * (small ? 4 : 2.2)).add(at)),
     );
     const town = ({ x, z }: THREE.Vector3) => Math.max(Math.abs(x), Math.abs(z)) < 950; // there's nothing much to stand on outside it
     const plain = small && at.distanceTo(line(0)) > reach * 14 ? [] : (small ? [3, 9, 18] : [3, 9, 18, 32]).map(line);
-    return [...plain, ...(town(at) ? near.filter(town) : []), ...[32, 55, 85, 130].map(line)];
+    return [...plain, ...(town(at) ? near.filter((eye) => town(eye) && outside(eye)) : []), ...[32, 55, 85, 130].map(line)];
+  };
+  /** Not down a hole or inside a shop. */
+  const outside = (eye: THREE.Vector3) => {
+    const top = new THREE.Raycaster(eye.clone().setY(eye.y + 300), new THREE.Vector3(0, -1, 0)).intersectObject(root)[0];
+    return !top || top.point.y < eye.y - 2;
   };
   const seen = ({ at, reach }: View, eye: THREE.Vector3) => {
     const side = new THREE.Vector3(eye.z - at.z, 0, at.x - eye.x).normalize();
