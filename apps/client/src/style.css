@@ -292,27 +292,13 @@ kbd {
 }
 
 .credit {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  padding: 2px 6px;
   font-size: 10px;
   line-height: 1.1;
-  text-align: right;
-  background: rgb(255 255 255 / 80%);
-  border-radius: 6px 0 0;
+  text-align: center;
 }
 
 .made .view {
   background: #7fdc5e;
-}
-
-.made .card > .credit {
-  position: static;
-  grid-column: 1 / -1;
-  text-align: left;
-  background: none;
-  padding: 0;
 }
 
 .view .land {
@@ -468,24 +454,9 @@ kbd {
   stroke: none;
 }
 
-.tile[data-controls][aria-pressed="true"] {
-  background: linear-gradient(#fff8d8, #ffe58a);
-}
-
 [aria-pressed="true"] .off,
 [aria-pressed="false"] .on {
   display: none;
-}
-
-.go.mates {
-  color: #8a3b06;
-  background: linear-gradient(#fff6cf, #ffe07a 48%, #ffcb3d 52%, #ffd968);
-  border-color: #b86a16;
-  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 5px 0 #c98221;
-}
-
-.go.mates:active {
-  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 1px 0 #c98221;
 }
 
 .small {
@@ -517,6 +488,202 @@ a.small {
 .small:active {
   transform: translateY(2px);
   box-shadow: 0 1px 0 #a6afc0;
+}
+
+/* The home screen's a ring of glass coins, and it's always the bottom half. */
+
+.deck[data-home] {
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  align-content: stretch;
+  gap: 4px;
+  padding: 6px 0 calc(6px + var(--bottom));
+  overflow: hidden;
+}
+
+#title:has([data-home]:not([hidden])) {
+  grid-template: auto minmax(0, 1fr) 50% / 100%;
+}
+
+.wheel {
+  position: relative;
+  min-height: 0;
+  touch-action: none; /* a swipe spins it */
+  cursor: grab;
+}
+
+.wheel.held {
+  cursor: grabbing;
+}
+
+/* What they stand on: a little race track. */
+.wheel::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: var(--floor);
+  width: calc(var(--wide) * 2);
+  height: var(--deep);
+  transform: translate(-50%, -100%);
+  border: 10px solid #cfd6e2;
+  outline: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 2px 0 #b4bdcd, inset 0 2px 0 #b4bdcd;
+}
+
+.coin {
+  position: absolute;
+  left: 50%;
+  top: var(--floor);
+  width: var(--coin);
+  height: var(--coin);
+  margin: calc(var(--coin) * -1) 0 0 calc(var(--coin) / -2);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transform-origin: 50% 100%;
+  cursor: pointer;
+  -webkit-user-drag: none;
+}
+
+.coin:focus-visible {
+  outline: none;
+}
+
+/* Glass lets some colour through, so its shadow has some in it. */
+.coin::before {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -5%;
+  height: 14%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 65%, #34406a), transparent);
+  opacity: 0.55;
+}
+
+.coin > span {
+  position: absolute;
+  inset: 0;
+  transform: perspective(520px) rotateY(var(--turn, 0deg));
+  transform-style: preserve-3d;
+}
+
+/* How thick it is: the same circle a few times over, one behind the other. */
+.coin i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: calc(var(--coin) * 0.05) solid color-mix(in srgb, var(--tint) 78%, #27408c);
+}
+
+.coin i:first-child {
+  background: color-mix(in srgb, var(--tint) 45%, transparent);
+}
+
+.coin .face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: calc(var(--coin) * 0.035) solid color-mix(in srgb, var(--tint) 45%, #fff);
+  background:
+    radial-gradient(90% 60% at 50% 104%, rgb(255 255 255 / 0.85), transparent 70%),
+    radial-gradient(circle at 50% 42%, rgb(255 255 255 / 0.5) 30%, color-mix(in srgb, var(--tint) 60%, transparent) 78%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 70%, #27408c), 0 0 0 1px color-mix(in srgb, var(--tint) 60%, #27408c);
+}
+
+.coin svg {
+  width: 76%;
+  fill: none;
+}
+
+/* The shine goes over the picture, because the picture's inside the glass. */
+.coin .face::after {
+  content: "";
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 4%;
+  height: 46%;
+  border-radius: 50% 50% 46% 46% / 72% 72% 28% 28%;
+  background: linear-gradient(rgb(255 255 255 / 0.92), rgb(255 255 255 / 0.12));
+  opacity: 0.75;
+}
+
+.coin b {
+  position: absolute;
+  z-index: 1;
+  right: -4%;
+  top: 0;
+  min-width: 28px;
+  padding: 2px 6px;
+  text-align: center;
+  color: #fff;
+  background: var(--red);
+  border: 2px solid #fff;
+  border-radius: 16px;
+}
+
+.coin b:empty {
+  display: none;
+}
+
+.coin.on > span {
+  animation: sway 3.2s ease-in-out infinite;
+}
+
+.coin.on:active > span {
+  animation: none;
+  transform: perspective(520px) translateY(3%) scale(0.95);
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: perspective(520px) rotateY(calc(var(--turn) - 16deg));
+  }
+  50% {
+    transform: perspective(520px) rotateY(calc(var(--turn) + 16deg));
+  }
+}
+
+.label {
+  display: grid;
+  justify-items: center;
+  padding-inline: 12px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.label b {
+  font-size: 32px;
+  color: var(--navy);
+}
+
+.label span {
+  min-height: 1.2em;
+}
+
+/* One of them opened up, over the ring. */
+[data-home].opened > :is(.wheel, .label) {
+  display: none;
+}
+
+[data-home] > .card {
+  align-self: center;
+  justify-self: center;
+  width: min(680px, 100% - 28px - var(--left) - var(--right));
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.shut {
+  justify-self: center;
+  padding-inline: 28px;
+  margin: 4px 0 6px;
 }
 
 /* Lobby */
@@ -715,10 +882,6 @@ input::placeholder {
   user-select: text;
 }
 
-[data-home] {
-  grid-auto-rows: max-content;
-}
-
 [data-lobby] {
   grid-auto-rows: max-content;
   max-height: 100%;
@@ -760,7 +923,7 @@ input::placeholder {
   outline: none;
 }
 
-[data-pick].on::after {
+[data-pick].on:not(.coin)::after {
   --c: var(--navy);
   content: "";
   position: absolute;
@@ -1472,20 +1635,6 @@ input::placeholder {
 
 /* And the book they go in */
 
-.extras {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 16px;
-}
-
-[data-cards] b:not(:empty) {
-  margin-left: 4px;
-  padding: 0 7px;
-  color: #fff;
-  background: var(--red);
-  border-radius: 10px;
-}
-
 #book {
   width: min(880px, 100%);
   height: min(640px, 100%);
@@ -1683,48 +1832,6 @@ input::placeholder {
 
 #result li.mine {
   background: #ffeeaa;
-}
-
-.go.trip {
-  color: #8d1f4a;
-  background: linear-gradient(#ffe6ef, #ffb9cf 48%, #ff97b8 52%, #ffabc5);
-  border-color: #b8446f;
-  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 5px 0 #c9517c;
-}
-
-.go.trip:active {
-  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 1px 0 #c9517c;
-}
-
-.go.solo {
-  color: #1c4f86;
-  background: linear-gradient(#e4f4ff, #b5defd 48%, #92cdf8 52%, #a8d8fb);
-  border-color: #3f77a8;
-  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 5px 0 #4b86b8;
-}
-
-.go.solo:active {
-  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.75), 0 1px 0 #4b86b8;
-}
-
-.pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.pair .go {
-  font-size: 20px;
-  padding-inline: 8px;
-}
-
-.pair .trip {
-  grid-column: 1 / -1;
-  font-size: 28px;
-}
-
-.pair:has(> [hidden]) {
-  grid-template-columns: 1fr;
 }
 
 /* The cup's road: a stop for each town, joined by a dotted line. */
@@ -2251,7 +2358,17 @@ body:has(#result:not([hidden])) .bag {
     font-size: clamp(36px, min(8.4vw, 13vh), 104px);
   }
 
-  .deck {
+  #title:has([data-home]:not([hidden])) > * {
+    grid-column: 1;
+  }
+
+  /* Otto's in the middle, so the name goes beside him. */
+  #title:has([data-home]:not([hidden])) h1 {
+    justify-self: start;
+    margin-left: calc(3vw + var(--left));
+  }
+
+  [data-lobby] {
     grid-area: 2 / 1;
     padding-right: 18px;
     border-top: 0;
@@ -2260,47 +2377,11 @@ body:has(#result:not([hidden])) .bag {
   }
 }
 
-@media (orientation: landscape) and (min-height: 480px) {
-  .card[data-course] {
-    grid-template-columns: 1fr;
-  }
-
-  .card[data-keys] {
-    gap: 14px;
-    min-height: 240px;
-  }
-
-  .view {
-    min-height: 0;
-    height: clamp(90px, calc(100vh - 512px), 300px);
-  }
-
-  .about {
-    padding: 0 4px 4px;
-  }
-}
-
-/* Not much height, so the three other ways to play go side by side. */
 @media (orientation: landscape) and (max-height: 599px) {
   .trophy {
     width: 84px;
     height: 84px;
     margin: 0 0 -6px;
-  }
-
-  .pair {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-  }
-
-  .pair .go {
-    grid-column: auto;
-    padding: 6px 4px;
-    font-size: 16px;
-  }
-
-  .view {
-    height: clamp(80px, calc(100vh - 400px), 200px);
   }
 }
 
@@ -2370,37 +2451,16 @@ body:has(#result:not([hidden])) .bag {
     grid-template-columns: 64px 64px 1fr;
   }
 
-  [data-home] {
-    gap: 9px;
+  /* Every bit of height goes to the coins. */
+  .label {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 14px;
   }
 
-  [data-home] .card {
-    padding: 8px;
-    min-height: 0;
-  }
-
-  [data-home] .card p {
-    font-size: 14px;
-    white-space: nowrap;
-    letter-spacing: -0.03em;
-  }
-
-  [data-home] .view {
-    height: auto;
-    min-height: 80px;
-  }
-
-  .made .card[data-course] {
-    row-gap: 6px;
-  }
-
-  .made .card .view {
-    min-height: 74px; /* leaves room for the longer credit underneath */
-  }
-
-  /* The controls need the whole column, so the other two buttons wait until they are shut. */
-  [data-home]:has([data-keys]:not([hidden])) > :is(.pair, .extras) {
-    display: none;
+  [data-credit] {
+    padding-inline: 12px;
   }
 
   .card .tip {
@@ -2460,29 +2520,8 @@ body:has(#result:not([hidden])) .bag {
     padding-block: 8px calc(10px + var(--bottom));
   }
 
-  [data-home] {
-    gap: 8px;
-  }
-
-  [data-home] .card p {
-    display: none;
-  }
-
-  [data-home] .view,
-  .made .card .view {
-    min-height: 54px;
-  }
-
-  .extras .small {
-    padding-block: 3px;
-  }
-
   .row button {
     height: 52px;
-  }
-
-  .pair .go {
-    font-size: 15px;
   }
 }
 
@@ -2496,6 +2535,7 @@ body:has(#result:not([hidden])) .bag {
   }
 
   [data-pick].on::after,
+  .coin.on > span,
   .ring::before,
   .view .lap,
   #result {

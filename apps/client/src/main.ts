@@ -3,7 +3,7 @@ import { HOWLS, type FromServer, type KartState, type RaceState, type Yard } fro
 import type { TownFile } from "@beagle/town";
 import * as THREE from "three";
 import "./style.css";
-import { Cards } from "./cards";
+import { Cards, proper } from "./cards";
 import { Input } from "./controls";
 import { nelsonBay, surroundings } from "./courses";
 import { Hud, ordinal, showTime } from "./hud";
@@ -589,6 +589,7 @@ hear.addEventListener("pointerdown", (e) => e.stopPropagation()); // or it's alr
 
 function hush(quiet: boolean): void {
   for (const each of document.querySelectorAll("[data-mute]")) each.setAttribute("aria-pressed", String(!quiet));
+  menu.name();
   sound.mute(quiet);
 }
 
@@ -878,11 +879,7 @@ function listen(): void {
     tap();
     if (import.meta.env.MODE !== "single") void import("./book").then(({ openBook }) => openBook(cards, (chosen) => sound.blip(chosen)));
   });
-  click("[data-controls]", () => {
-    sound.wake();
-    sound.blip(true);
-    cover = menu.cover();
-  });
+  for (const button of document.querySelectorAll("[data-open], [data-back]")) button.addEventListener("click", tap);
   const views = document.querySelector<HTMLElement>("[data-picture]")!;
   views.textContent = `Picture: ${grain}`;
   views.addEventListener("click", () => {
@@ -941,7 +938,11 @@ function listen(): void {
     if (e.code !== "Enter" || onButton || mode === "race") return;
     if (mode === "done") rematch();
     else if (playing) mates.press();
-    else document.querySelector<HTMLElement>(".deck:not([hidden]) [data-first]")!.click();
+    else if (lobby) document.querySelector<HTMLElement>("[data-lobby] [data-first]")!.click();
+    else {
+      e.preventDefault(); // or it'd carry on into whatever that opens
+      menu.press();
+    }
   });
   addEventListener("resize", resize);
   addEventListener("hashchange", () => invitation() && location.reload()); // someone pasted a mate's link over ours
@@ -991,11 +992,12 @@ function describe(): void {
   document.querySelector("[data-view]")!.innerHTML = roadMap(road, made ? undefined : surroundings.coast[0]);
   if (made) {
     document.querySelector("[data-town]")!.textContent = course.name;
-    const credit = document.querySelector("[data-credit]")!;
-    credit.textContent = made.credits.join(", ");
-    document.querySelector("[data-course]")!.append(credit); // a longer one, so it gets its own line
+    document.querySelector("[data-credit]")!.textContent = made.credits.join(", ");
     document.body.classList.add("made");
   }
+  const coin = document.querySelector<HTMLElement>("[data-open='course']")!;
+  coin.setAttribute("aria-label", proper(course.name));
+  coin.dataset.hint = "The map and your best time";
   document.querySelector("[data-length]")!.textContent = course.closed ? `${course.laps} laps, ${(road.length / 1000).toFixed(1)} km each` : `One way, ${(road.raceLength / 1000).toFixed(1)} km`;
   hud.drawMap(roadMap(road));
   try {
@@ -1010,9 +1012,9 @@ async function open(): Promise<void> {
   describe();
   const button = (name: string) => document.querySelector<HTMLElement>(`[data-${name}]`)!;
   for (const name of ["mates", "quick", "trip"]) button(name).hidden = !canRaceMates;
-  if (!canRaceMates) button("quick").removeAttribute("data-first");
-  button("drive").toggleAttribute("data-first", !canRaceMates);
-  document.querySelector<HTMLElement>(".extras")!.hidden = import.meta.env.MODE === "single";
+  for (const name of ["cards", "maker"]) button(name).hidden = import.meta.env.MODE === "single";
+  menu.wheel.lay();
+  menu.name();
   await lettering();
   park = new Park(look, { splash: () => playing && sound.splash(), boing: (speed) => playing && sound.boing(speed) });
   gather();
