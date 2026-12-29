@@ -34,6 +34,14 @@ function dabs(g: CanvasRenderingContext2D, random: () => number, count: number, 
 }
 
 /** `metres` is how much of the world one tile covers. */
+/** Square blots on a grid of their own size, so the paint looks like pixels and not like dots. */
+function speckle(g: CanvasRenderingContext2D, random: () => number, count: number, paints: string[], w: number, h = w): void {
+  for (let i = 0; i < count; i++) {
+    g.fillStyle = paints[Math.floor(random() * paints.length)]!;
+    g.fillRect(Math.floor((random() * SIZE) / w) * w, Math.floor((random() * SIZE) / h) * h, w, h);
+  }
+}
+
 const SKINS = {
   plain: { metres: 4, draw: (g) => fill(g, "#fff") },
   plaster: {
@@ -87,11 +95,13 @@ const SKINS = {
     },
   },
   leaf: {
-    metres: 2.1,
+    metres: 4.2,
     draw(g, random) {
-      fill(g, "#c3d6bd");
-      dabs(g, random, 60, ["#a3c4a6", "#b2cfae"], 5, 4);
-      dabs(g, random, 80, ["#ffffff", "#f3ffd6", "#e2f5c6"], 3.4, 2.4);
+      // Dark gaps, then clumps, then the leaves that catch the sun.
+      fill(g, "#7f9a78");
+      speckle(g, random, 300, ["#5f7d5e", "#98b48a", "#a9c497"], 4);
+      speckle(g, random, 420, ["#b9d3a0", "#8fae84", "#d3e6b2"], 2);
+      speckle(g, random, 130, ["#f2ffc8", "#e4f5b8"], 2);
     },
   },
   bark: {
@@ -109,9 +119,16 @@ const SKINS = {
   rock: {
     metres: 13,
     draw(g, random) {
-      fill(g, "#e9e2da");
-      dabs(g, random, 34, ["#c9bdb4", "#d8cdc4", "#ffffff"], 9, 3);
-      dabs(g, random, 26, ["#a99a93", "#f8f2ea"], 2, 8);
+      // Beds of stone, each with its own shadow under it.
+      for (let y = 0; y < SIZE; ) {
+        const deep = 4 + Math.floor(random() * 3) * 2;
+        g.fillStyle = ["#e6d9cf", "#d2c0b8", "#f3e9dd", "#c6b3b0"][Math.floor(random() * 4)]!;
+        g.fillRect(0, y, SIZE, deep);
+        g.fillStyle = "#9b8684";
+        for (let x = 0; x < SIZE; x += 4) if (random() < 0.7) g.fillRect(x, y, 4, 2);
+        y += deep;
+      }
+      speckle(g, random, 150, ["#b29f9a", "#fbf3e8", "#c9b7b0"], 2, 6);
     },
   },
   meadow: {
@@ -127,17 +144,17 @@ const SKINS = {
   grass: {
     metres: 3.6,
     draw(g, random) {
-      fill(g, "#dcebc4");
-      dabs(g, random, 190, ["#b4d79c", "#c6e2a8", "#a2cb90"], 1.1, 3.6);
-      dabs(g, random, 110, ["#ffffd8", "#f1ffc9"], 0.9, 3);
+      fill(g, "#d3e4b8");
+      speckle(g, random, 170, ["#b4cf98", "#c6dca6", "#dfeab9"], 4);
+      speckle(g, random, 330, ["#a3c08a", "#c0d89f", "#efeebb"], 2);
     },
   },
   sand: {
     metres: 4.6,
     draw(g, random) {
       fill(g, "#faf5ea");
-      dabs(g, random, 26, ["#fffdf4", "#f0e6d3"], 9, 4);
-      dabs(g, random, 90, ["#dfceb0", "#fffef8", "#e9dcc4"], 0.9);
+      speckle(g, random, 60, ["#fffdf4", "#f0e6d3"], 4);
+      speckle(g, random, 90, ["#dfceb0", "#fffef8", "#e9dcc4"], 2);
     },
   },
   paver: {
@@ -424,7 +441,7 @@ function skins(): THREE.DataArrayTexture {
   stack = new THREE.DataArrayTexture(data, SIZE, SIZE, names.length);
   stack.colorSpace = THREE.SRGBColorSpace;
   stack.wrapS = stack.wrapT = THREE.RepeatWrapping;
-  stack.magFilter = THREE.LinearFilter;
+  stack.magFilter = THREE.NearestFilter; // chunky up close
   stack.minFilter = THREE.LinearMipmapLinearFilter;
   stack.generateMipmaps = true;
   stack.anisotropy = 4;
@@ -470,7 +487,7 @@ function snowy(shader: Shader): void {
 
 /** Painted and matt: buildings, trees, timber. */
 export function painted(): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   material.onBeforeCompile = (shader) => {
     wear(shader);
     snowy(shader);
@@ -480,7 +497,7 @@ export function painted(): THREE.MeshLambertMaterial {
 
 /** The same for trees, with their tops moving in the breeze. `time` is shared with whoever keeps the clock. */
 export function leafy(time: { value: number }): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   material.onBeforeCompile = (shader) => {
     wear(shader);
     snowy(shader);
@@ -526,12 +543,13 @@ export function dappled(): THREE.MeshDepthMaterial {
   return material;
 }
 
-/** Shiny toy finish: a hard band of sky across the top of every curve and a pale rim. */
+/** A bit of a shine, one flat side at a time. */
 export function glossy(shine: number): THREE.MeshPhongMaterial {
   const material = new THREE.MeshPhongMaterial({
     vertexColors: true,
-    shininess: 60,
-    specular: new THREE.Color("#ffffff").multiplyScalar(shine * 0.45),
+    flatShading: true,
+    shininess: 24,
+    specular: new THREE.Color("#ffffff").multiplyScalar(shine * 0.2),
   });
   material.onBeforeCompile = (shader) => {
     wear(shader);
@@ -542,7 +560,7 @@ export function glossy(shine: number): THREE.MeshPhongMaterial {
        vec3 eye = normalize(vViewPosition);
        float rim = pow(1.0 - max(dot(normal, eye), 0.0), 3.0) * (0.55 + 0.45 * dot(normal, up));
        float sky = dot(reflect(-eye, normal), up);
-       outgoingLight += vec3(0.75, 0.9, 1.0) * (1.0 - 0.72 * dusk) * (rim * (0.16 + 0.3 * shine) + smoothstep(0.66, 0.74, sky) * 0.13 * shine);
+       outgoingLight += vec3(0.75, 0.9, 1.0) * (1.0 - 0.72 * dusk) * (rim * 0.12 + smoothstep(0.66, 0.74, sky) * 0.07 * shine);
        #include <opaque_fragment>`,
     );
   };

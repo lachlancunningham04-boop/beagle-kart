@@ -3,10 +3,11 @@
 
 import * as THREE from "three";
 import { PAINT, type Batch } from "./kit";
+import { Ball, Cone, Drum, Hoop, Lump, Pill } from "./lowpoly";
 
 const cylinder = (top: number, bottom: number, h: number, sides = 10) =>
-  new THREE.CylinderGeometry(top, bottom, h, sides);
-const blob = (r: number, detail = 1) => new THREE.IcosahedronGeometry(r, detail);
+  new Drum(top, bottom, h, sides);
+const blob = (r: number, detail = 1) => new Lump(r, detail);
 
 /** A gable roof, ridge along x, edges puffed out. */
 function gable(w: number, h: number, d: number): THREE.BufferGeometry {
@@ -17,7 +18,7 @@ function gable(w: number, h: number, d: number): THREE.BufferGeometry {
     depth: w - puff * 2,
     bevelThickness: puff,
     bevelSize: puff,
-    bevelSegments: 2,
+    bevelSegments: 1,
   });
   return geo.translate(0, 0, puff - w / 2).rotateY(Math.PI / 2);
 }
@@ -90,7 +91,7 @@ export function norfolkPine(batch: Batch, h: number): void {
   for (let i = 0; i < tiers; i++) {
     const t = i / tiers;
     const r = (1 - t) * h * 0.2 + 0.4;
-    batch.add(new THREE.SphereGeometry(1, 10, 6), i % 2 ? PAINT.pine : "#2cb066", {
+    batch.add(new Ball(1, 10, 6), i % 2 ? PAINT.pine : "#2cb066", {
       at: [0, h * (0.22 + 0.8 * t) + 0.3, 0],
       turn: [0, i * 0.7, 0],
       scale: [r, 0.46 + r * 0.08, r],
@@ -113,7 +114,7 @@ export function gumTree(batch: Batch, h: number, leaf: string = PAINT.scrub): vo
 
 /** One fat palm leaf from the crown, along +x and drooping. */
 function frond(reach: number): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(1, 7, 5);
+  const geo = new Ball(1, 7, 5);
   const position = geo.getAttribute("position");
   for (let i = 0; i < position.count; i++) {
     const t = (position.getX(i) + 1) / 2;
@@ -157,7 +158,7 @@ export function bush(batch: Batch, r: number, leaf: string = PAINT.grassDark): v
 
 export function tuft(batch: Batch, r: number, [light, dark]: readonly [string, string] = [PAINT.grass, PAINT.grassDark]): void {
   for (let i = 0; i < 4; i++) {
-    batch.add(new THREE.ConeGeometry(0.1, r, 4), i % 2 ? light : dark, {
+    batch.add(new Cone(0.1, r, 4), i % 2 ? light : dark, {
       at: [Math.cos(i * 1.7) * 0.15, r * 0.42, Math.sin(i * 1.7) * 0.15],
       turn: [Math.sin(i * 1.7) * 0.45, 0, -Math.cos(i * 1.7) * 0.45],
     });
@@ -169,16 +170,16 @@ export function fern(batch: Batch, r: number, leaf: string): void {
   for (let i = 0; i < 7; i++) {
     const a = i * 0.9;
     batch.within({ turn: [0, a, 0] }, () => {
-      batch.add(new THREE.ConeGeometry(0.2 * r, 1.1 * r, 4), leaf, { at: [0.36 * r, 0.42 * r, 0], turn: [0, 0, -0.75], scale: [1, 1, 0.45], skin: "leaf" });
-      batch.add(new THREE.ConeGeometry(0.2 * r, 0.7 * r, 4), leaf, { at: [0.98 * r, 0.62 * r, 0], turn: [0, 0, -1.95], scale: [1, 1, 0.45], skin: "leaf" });
+      batch.add(new Cone(0.2 * r, 1.1 * r, 4), leaf, { at: [0.36 * r, 0.42 * r, 0], turn: [0, 0, -0.75], scale: [1, 1, 0.45], skin: "leaf" });
+      batch.add(new Cone(0.2 * r, 0.7 * r, 4), leaf, { at: [0.98 * r, 0.62 * r, 0], turn: [0, 0, -1.95], scale: [1, 1, 0.45], skin: "leaf" });
     });
   }
 }
 
 /** A couple of boulders, one leaning on the other. */
 export function stone(batch: Batch, r: number, rock: string): void {
-  batch.add(new THREE.IcosahedronGeometry(r * 0.6, 1), rock, { at: [0, r * 0.22, 0], scale: [1.2, 0.8, 1], turn: [0.3, 0.4, 0], skin: "rock" });
-  batch.add(new THREE.IcosahedronGeometry(r * 0.34, 1), rock, { at: [r * 0.7, r * 0.12, r * 0.25], scale: [1, 0.8, 1.1], turn: [0, 1, 0.2], skin: "rock" });
+  batch.add(new Lump(r * 0.6, 1), rock, { at: [0, r * 0.22, 0], scale: [1.2, 0.8, 1], turn: [0.3, 0.4, 0], skin: "rock" });
+  batch.add(new Lump(r * 0.34, 1), rock, { at: [r * 0.7, r * 0.12, r * 0.25], scale: [1, 0.8, 1.1], turn: [0, 1, 0.2], skin: "rock" });
 }
 
 /** Snow that somebody shovelled out of the way. */
@@ -194,7 +195,7 @@ export function flowers(batch: Batch, paint: string, random: () => number): void
     const r = 0.22 * Math.sqrt(i) + random() * 0.1;
     const up = 0.24 + random() * 0.16;
     batch.within({ at: [Math.cos(a) * r, up, Math.sin(a) * r], turn: [0.35, a, 0] }, () => {
-      batch.add(new THREE.ConeGeometry(0.17, 0.07, 6, 1, true).rotateX(Math.PI), paint);
+      batch.add(new Cone(0.17, 0.07, 6, 1, true).rotateX(Math.PI), paint);
       batch.add(new THREE.OctahedronGeometry(0.075), paint === PAINT.white ? PAINT.mustard : PAINT.white, { at: [0, 0.04, 0] });
     });
   }
@@ -204,7 +205,7 @@ export function umbrella(batch: Batch, paint: string, other: string = PAINT.whit
   batch.within({ turn: [0.12, 0, 0.1] }, () => {
     batch.add(cylinder(0.05, 0.05, 2.7, 6), PAINT.white, { at: [0, 1.3, 0] });
     for (let i = 0; i < 8; i++) {
-      batch.add(new THREE.SphereGeometry(1, 3, 5, (i * Math.PI) / 4, Math.PI / 4, 0, Math.PI * 0.46), i % 2 ? other : paint, {
+      batch.add(new Ball(1, 3, 5, (i * Math.PI) / 4, Math.PI / 4, 0, Math.PI * 0.46), i % 2 ? other : paint, {
         at: [0, 2, 0],
         scale: [1.75, 0.85, 1.75],
       });
@@ -233,14 +234,14 @@ export function towel(batch: Batch, paint: string): void {
 export function beachBall(batch: Batch): void {
   const paints = [PAINT.red, PAINT.white, PAINT.blue, PAINT.white, PAINT.mustard, PAINT.white];
   paints.forEach((paint, i) =>
-    batch.add(new THREE.SphereGeometry(0.42, 3, 8, (i * Math.PI) / 3, Math.PI / 3), paint, { at: [0, 0.4, 0], turn: [0.6, 0, 0.3] }),
+    batch.add(new Ball(0.42, 3, 8, (i * Math.PI) / 3, Math.PI / 3), paint, { at: [0, 0.4, 0], turn: [0.6, 0, 0.3] }),
   );
 }
 
 export function surfboard(batch: Batch, paint: string, stripe: string): void {
   batch.within({ at: [0, 1.25, 0], turn: [-0.16, 0, 0] }, () => {
-    batch.add(new THREE.SphereGeometry(1, 12, 10), paint, { scale: [0.36, 1.35, 0.09] });
-    batch.add(new THREE.SphereGeometry(1, 8, 10), stripe, { scale: [0.1, 1.28, 0.105] });
+    batch.add(new Ball(1, 12, 10), paint, { scale: [0.36, 1.35, 0.09] });
+    batch.add(new Ball(1, 8, 10), stripe, { scale: [0.1, 1.28, 0.105] });
   });
 }
 
@@ -290,7 +291,7 @@ export function lighthouse(batch: Batch): void {
   }
   batch.add(cylinder(2.9, 2.6, 0.7, 18), PAINT.white, { at: [0, 15.2, 0] });
   batch.add(cylinder(1.5, 1.5, 2.2, 14), PAINT.white, { at: [0, 16.5, 0], skin: "glass" });
-  batch.add(new THREE.SphereGeometry(2.1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), PAINT.red, { at: [0, 17.5, 0] });
+  batch.add(new Ball(2.1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), PAINT.red, { at: [0, 17.5, 0] });
   batch.add(blob(0.4), PAINT.red, { at: [0, 19.8, 0] });
   batch.soft(7, 3.2, 5, PAINT.white, { at: [7, 1.5, 0], skin: "board" }, 0.3);
   batch.add(gable(7.6, 2.2, 6), PAINT.terracotta, { at: [7, 3, 0], skin: "roof" });
@@ -298,7 +299,7 @@ export function lighthouse(batch: Batch): void {
 
 /** A toy yacht with two fat sails. */
 export function sailboat(batch: Batch, hull: string, sail: string = PAINT.white): void {
-  batch.add(new THREE.SphereGeometry(1, 14, 8), hull, { at: [0, 0.4, 0], scale: [3.1, 0.95, 1.15] });
+  batch.add(new Ball(1, 14, 8), hull, { at: [0, 0.4, 0], scale: [3.1, 0.95, 1.15] });
   batch.soft(4.6, 0.3, 1.5, PAINT.white, { at: [0, 0.95, 0] });
   batch.soft(1.7, 0.75, 1.05, PAINT.white, { at: [-0.7, 1.35, 0] }, 0.25);
   batch.add(cylinder(0.07, 0.09, 7.4, 6), PAINT.timber, { at: [0.4, 4.4, 0] });
@@ -327,12 +328,12 @@ export function jetty(batch: Batch, length: number): void {
 
 /** An inflatable bone, drifting over the bay. Lies along x. */
 export function boneBlimp(batch: Batch): void {
-  batch.add(new THREE.CapsuleGeometry(2.1, 8, 8, 18), PAINT.white, { turn: [0, 0, Math.PI / 2] });
+  batch.add(new Pill(2.1, 8, 8, 18), PAINT.white, { turn: [0, 0, Math.PI / 2] });
   for (const x of [-5.6, 5.6]) {
-    for (const y of [-1.7, 1.7]) batch.add(new THREE.SphereGeometry(2.5, 18, 14), PAINT.white, { at: [x, y, 0] });
+    for (const y of [-1.7, 1.7]) batch.add(new Ball(2.5, 18, 14), PAINT.white, { at: [x, y, 0] });
   }
   for (const x of [-2.4, 0, 2.4]) {
-    batch.add(new THREE.TorusGeometry(2.12, 0.16, 8, 24), PAINT.red, { at: [x, 0, 0], turn: [0, Math.PI / 2, 0] });
+    batch.add(new Hoop(2.12, 0.16, 8, 24), PAINT.red, { at: [x, 0, 0], turn: [0, Math.PI / 2, 0] });
   }
   batch.soft(3.4, 1.1, 1.4, PAINT.blue, { at: [0, -2.9, 0] }, 0.45);
   batch.soft(2.6, 0.45, 1.5, PAINT.white, { at: [0, -2.75, 0], skin: "glass" });
@@ -341,7 +342,7 @@ export function boneBlimp(batch: Batch): void {
 /** Simple onlooker for the fences. Painted pale so each one can be tinted its own colour. */
 export function onlooker(batch: Batch): void {
   const ball = (r: number, paint: string, x: number, y: number, z: number, scale: [number, number, number] = [1, 1, 1], turn = 0) =>
-    batch.add(new THREE.SphereGeometry(r, 9, 7), paint, { at: [x, y, z], scale, turn: [0, 0, turn] });
+    batch.add(new Ball(r, 9, 7), paint, { at: [x, y, z], scale, turn: [0, 0, turn] });
   ball(0.36, "#ffffff", 0, 0.5, 0, [1, 1.3, 0.9]);
   ball(0.44, "#ffffff", 0, 1.22, 0.04, [1.06, 0.96, 0.96]);
   ball(0.22, "#fff8ec", 0, 1.1, 0.4, [1.15, 0.8, 0.9]);
@@ -390,7 +391,7 @@ export function flats(batch: Batch, w: number, floors: number, wall: string, tri
 /** A house for the back streets, seen over the fence. */
 export function cottage(batch: Batch, w: number, wall: string, roof: string): void {
   batch.box(w, 3, 7, wall, { at: [0, 1.4, -3.5], skin: "board" });
-  batch.add(new THREE.CylinderGeometry(0.01, 1, 2.2, 4, 1).rotateY(Math.PI / 4), roof, {
+  batch.add(new Drum(0.01, 1, 2.2, 4, 1).rotateY(Math.PI / 4), roof, {
     at: [0, 3.9, -3.5],
     scale: [(w + 1) * 0.72, 1, 5.8],
     skin: "roof",
@@ -456,7 +457,7 @@ export function footprint(
 
 /** Tied up with the sails stowed. */
 export function mooredYacht(batch: Batch): void {
-  batch.add(new THREE.SphereGeometry(1, 10, 6), PAINT.white, { at: [0, 0.4, 0], scale: [3.2, 0.9, 1.05] });
+  batch.add(new Ball(1, 10, 6), PAINT.white, { at: [0, 0.4, 0], scale: [3.2, 0.9, 1.05] });
   batch.box(4.4, 0.22, 1.35, "#ffe9c8", { at: [-0.2, 0.98, 0] });
   batch.box(1.9, 0.6, 1, PAINT.white, { at: [0, 1.35, 0] });
   batch.add(cylinder(0.05, 0.08, 8, 5), PAINT.white, { at: [0.6, 5, 0] });
@@ -464,7 +465,7 @@ export function mooredYacht(batch: Batch): void {
 }
 
 export function cruiser(batch: Batch): void {
-  batch.add(new THREE.SphereGeometry(1, 10, 6), PAINT.white, { at: [0.2, 0.5, 0], scale: [3.3, 0.95, 1.3] });
+  batch.add(new Ball(1, 10, 6), PAINT.white, { at: [0.2, 0.5, 0], scale: [3.3, 0.95, 1.3] });
   batch.box(4.4, 0.5, 2, PAINT.white, { at: [-0.7, 0.95, 0] });
   batch.soft(2.6, 1.1, 1.7, PAINT.white, { at: [-0.5, 1.7, 0] }, 0.3);
   batch.box(2.64, 0.45, 1.5, PAINT.white, { at: [-0.5, 1.8, 0], skin: "glass" });
@@ -483,7 +484,7 @@ export function goldenBone(batch: Batch, r: number): void {
   batch.add(cylinder(1.5, 2, 1.5, 20), PAINT.white, { at: [0, 1, 0] });
   batch.add(cylinder(1.2, 1.4, 0.8, 20), PAINT.blue, { at: [0, 2.1, 0] });
   batch.within({ at: [0, 5.1, 0], turn: [0, 0, 1.1] }, () => {
-    batch.add(new THREE.CapsuleGeometry(0.7, 3.2, 6, 14), PAINT.mustard, { turn: [0, 0, Math.PI / 2] });
-    for (const x of [-2, 2]) for (const y of [-0.65, 0.65]) batch.add(new THREE.SphereGeometry(0.95, 14, 10), PAINT.mustard, { at: [x, y, 0] });
+    batch.add(new Pill(0.7, 3.2, 6, 14), PAINT.mustard, { turn: [0, 0, Math.PI / 2] });
+    for (const x of [-2, 2]) for (const y of [-0.65, 0.65]) batch.add(new Ball(0.95, 14, 10), PAINT.mustard, { at: [x, y, 0] });
   });
 }

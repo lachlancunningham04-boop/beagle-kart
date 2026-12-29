@@ -6,6 +6,7 @@ import type { Road } from "@beagle/kart";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { hour } from "./hours";
 import { Batch, PAINT, besideRoad, ribbon, seeded } from "./kit";
+import { Drum } from "./lowpoly";
 
 const APART = 26; // metres round the lap, one side and then the other
 const OUT = 3; // from the edge of the road, just behind the fence
@@ -38,8 +39,8 @@ export function lamps(road: Road, clear: Clear, taken: Taken, others: THREE.Vect
     if (found === undefined) continue;
     const frame = besideRoad(road, s, found * (half + OUT));
     posts.within(frame, () => {
-      posts.add(new THREE.CylinderGeometry(0.17, 0.22, 0.5, 8), PAINT.navy, { at: [0, 0.25, 0] });
-      posts.add(new THREE.CylinderGeometry(0.07, 0.11, TALL, 6), PAINT.navy, { at: [0, TALL / 2, 0] });
+      posts.add(new Drum(0.17, 0.22, 0.5, 8), PAINT.navy, { at: [0, 0.25, 0] });
+      posts.add(new Drum(0.07, 0.11, TALL, 6), PAINT.navy, { at: [0, TALL / 2, 0] });
       posts.box(0.1, 0.1, REACH, PAINT.navy, { at: [0, TALL + 0.12, REACH / 2 - 0.05], turn: [-0.09, 0, 0] });
       posts.soft(0.42, 0.2, 0.85, PAINT.navy, { at: [0, TALL + 0.24, REACH] });
       posts.soft(0.32, 0.12, 0.65, PAINT.lemon, { at: [0, TALL + 0.1, REACH] }, 0.05);

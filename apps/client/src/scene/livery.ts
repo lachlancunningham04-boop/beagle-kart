@@ -6,10 +6,10 @@ export interface Livery {
   coat: { tan: string; dark: string; ear: string };
 }
 
-const TRICOLOUR = { tan: "#ec9440", dark: "#5a4142", ear: "#c26a2c" };
-const LEMON = { tan: "#f7cf7e", dark: "#eab75c", ear: "#e3a548" };
-const CHOCOLATE = { tan: "#b0693c", dark: "#6b3d28", ear: "#7d4526" };
-const BLUE = { tan: "#e2a262", dark: "#6d7f9c", ear: "#7d8fae" };
+const TRICOLOUR = { tan: "#d08a4a", dark: "#3a2f2f", ear: "#5e3f2c" };
+const LEMON = { tan: "#e9c382", dark: "#cf9f55", ear: "#b9853f" };
+const CHOCOLATE = { tan: "#b5764a", dark: "#5a3626", ear: "#6b4029" };
+const BLUE = { tan: "#d3a06c", dark: "#56637a", ear: "#6a7288" };
 
 export const LIVERIES: readonly Livery[] = [
   { van: "#fffaea", trim: "#17b7ab", scarf: "#f4483f", coat: TRICOLOUR },

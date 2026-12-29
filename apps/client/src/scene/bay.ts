@@ -11,6 +11,7 @@ import { BUILDINGS, SMALL_THINGS, inView } from "./distant";
 import { Batch, PAINT, SUN, besideRoad, seeded, toWorld } from "./kit";
 import { lamps } from "./lamps";
 import { Land, TOWN, away } from "./land";
+import { Lump } from "./lowpoly";
 import type { Models } from "./models";
 import { planted, type Spot } from "./planted";
 import { rise } from "./relief";
@@ -391,7 +392,7 @@ function marina(land: Land): THREE.Group {
   edge(land.coast.filter(([x, y]) => x > -210 && x < 62 && y < 175), -0.3);
   edge(land.coast.filter(([x, y]) => x > 205 && x < 258 && y > 129 && y < 235), -0.2);
   const stone = new Batch(29);
-  stone.add(new THREE.IcosahedronGeometry(1, 0), "#cbbfae", { skin: "rock" });
+  stone.add(new Lump(1, 0), "#cbbfae", { skin: "rock" });
   group.add(instanced(stone.geometry(), rocks), decks.mesh(false));
   return group;
 }
@@ -406,7 +407,7 @@ export function instanced(geo: THREE.BufferGeometry, frames: THREE.Matrix4[]): T
 /** Across the water: the lighthouse, the headland, the islands and the boats out sailing. */
 function faraway(batch: Batch, land: Land): void {
   const mound = (x: number, y: number, sx: number, h: number, sy: number, paint: string, skin: Skin) =>
-    batch.add(new THREE.IcosahedronGeometry(1, 3), paint, { at: [x, SEA_LEVEL - 1, -y], scale: [sx, h, sy], skin });
+    batch.add(new Lump(1, 3), paint, { at: [x, SEA_LEVEL - 1, -y], scale: [sx, h, sy], skin });
   /** A green top on pale cliffs. */
   const island = (x: number, y: number, sx: number, h: number, sy: number, top: string = PAINT.grass) => {
     mound(x, y, sx, h * 0.72, sy, "#f2cfa0", "rock");

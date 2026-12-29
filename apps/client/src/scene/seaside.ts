@@ -3,9 +3,10 @@
 
 import * as THREE from "three";
 import { Batch, PAINT } from "./kit";
+import { Ball, Drum, Lump } from "./lowpoly";
 
 const BOXES = [["#e8463c", "#ffffff"], ["#2f7fd6", "#ffd23f"], ["#ffd23f", "#e8463c"], ["#19b8ac", "#ffffff"], ["#ff8fb0", "#7a4fc0"], ["#f08a2c", "#2f6fb0"], ["#62b94a", "#fff3cf"]] as const;
-const pole = (r: number, h: number) => new THREE.CylinderGeometry(r, r, h, 6);
+const pole = (r: number, h: number) => new Drum(r, r, h, 6);
 
 /** Brighton's painted huts: one room, a door, two shutters and a tin roof. */
 export function bathingbox(batch: Batch, _: string, tint: number): void {
@@ -28,7 +29,7 @@ export function bathingbox(batch: Batch, _: string, tint: number): void {
   if (look === 0) for (const x of [-0.84, -0.42, 0, 0.42, 0.84]) batch.box(0.21, h, 0.04, trim, { at: [x, up + h / 2, front] });
   if (look === 1) for (const y of [0.25, 0.8, 1.35, 1.9]) batch.box(w, 0.26, 0.04, trim, { at: [0, up + y, front] });
   if (look === 2) {
-    batch.add(new THREE.CylinderGeometry(0.36, 0.36, 0.05, 14).rotateX(Math.PI / 2), trim, { at: [0, up + h + 0.12, front] });
+    batch.add(new Drum(0.36, 0.36, 0.05, 14).rotateX(Math.PI / 2), trim, { at: [0, up + h + 0.12, front] });
     for (let i = 0; i < 8; i++) batch.box(0.09, 0.22, 0.05, trim, { at: [Math.cos(i * 0.785) * 0.52, up + h + 0.12 + Math.sin(i * 0.785) * 0.52, front], turn: [0, 0, i * 0.785 - Math.PI / 2] });
   }
   batch.box(0.95, 1.7, 0.08, look === 2 ? trim : PAINT.white, { at: [0, up + 0.87, front + 0.03], skin: "board" });
@@ -77,7 +78,7 @@ export function stingernet(batch: Batch): void {
   side(w / 2, d, w / 2, 0);
   for (const x of [-w / 2, w / 2]) for (const z of [0, d]) {
     batch.add(pole(0.14, 3), PAINT.white, { at: [x, 1, z] });
-    batch.add(new THREE.IcosahedronGeometry(0.32, 1), "#ff7a2c", { at: [x, 2.6, z] });
+    batch.add(new Lump(0.32, 1), "#ff7a2c", { at: [x, 2.6, z] });
   }
 }
 
@@ -85,7 +86,7 @@ export function stingernet(batch: Batch): void {
 export function stingersign(batch: Batch): void {
   for (const x of [-0.55, 0.55]) batch.box(0.1, 2, 0.1, PAINT.timberDark, { at: [x, 1, 0] });
   batch.box(1.5, 1.1, 0.08, "#ffd21f", { at: [0, 1.65, 0.06] });
-  batch.add(new THREE.SphereGeometry(0.26, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), PAINT.navy, { at: [0, 1.7, 0.1], scale: [1, 1, 0.2] });
+  batch.add(new Ball(0.26, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), PAINT.navy, { at: [0, 1.7, 0.1], scale: [1, 1, 0.2] });
   for (const x of [-0.18, -0.06, 0.06, 0.18]) batch.box(0.045, 0.36, 0.03, PAINT.navy, { at: [x, 1.52, 0.12], turn: [0, 0, x] });
   // Vinegar, for the stings.
   batch.box(0.3, 0.5, 0.2, PAINT.white, { at: [0.55, 0.85, 0.12] });

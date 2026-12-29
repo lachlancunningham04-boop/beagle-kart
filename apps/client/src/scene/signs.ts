@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { Road } from "@beagle/kart";
 import { dimmed } from "./hours";
 import { Batch, PAINT, besideRoad, paintedTexture } from "./kit";
+import { Drum } from "./lowpoly";
 
 /** Made-up shops: nobody real gets a sign without asking. */
 export const SHOPS = [
@@ -83,7 +84,7 @@ export function wires(road: Road, spots: number[]): THREE.Group {
   for (const s of spots) {
     const frame = besideRoad(road, s, road.at(s).width / 2 + 3.6);
     poles.within(frame, () => {
-      poles.add(new THREE.CylinderGeometry(0.15, 0.2, 8, 8), PAINT.timberDark, { at: [0, 4, 0], skin: "bark" });
+      poles.add(new Drum(0.15, 0.2, 8, 8), PAINT.timberDark, { at: [0, 4, 0], skin: "bark" });
       poles.box(0.14, 0.14, 2.2, PAINT.timberDark, { at: [0, 7.4, 0] });
     });
     const ends = [-0.95, 0.95].map((z) => new THREE.Vector3(0, 7.5, z).applyMatrix4(frame));

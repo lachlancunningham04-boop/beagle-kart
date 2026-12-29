@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { Batch, PAINT } from "./kit";
+import { Cone, Lump } from "./lowpoly";
 import { glossy } from "./skins";
 import * as town from "./town";
 
@@ -46,8 +47,8 @@ export function crowd(knots: THREE.Matrix4[][]) {
 export function gulls(x: number, y: number) {
   const count = 6;
   const batch = new Batch(9);
-  batch.add(new THREE.IcosahedronGeometry(0.22, 1), PAINT.white, { scale: [2.1, 0.8, 0.8] });
-  batch.add(new THREE.ConeGeometry(0.07, 0.24, 4), PAINT.mustard, { at: [0.52, 0, 0], turn: [0, 0, -Math.PI / 2] });
+  batch.add(new Lump(0.22, 1), PAINT.white, { scale: [2.1, 0.8, 0.8] });
+  batch.add(new Cone(0.07, 0.24, 4), PAINT.mustard, { at: [0.52, 0, 0], turn: [0, 0, -Math.PI / 2] });
   for (const side of [-1, 1]) {
     batch.box(0.34, 0.04, 0.8, PAINT.white, { at: [0, 0.05, side * 0.5] });
     batch.box(0.24, 0.04, 0.7, "#93a2bd", { at: [-0.05, 0.05, side * 1.2] });

@@ -6,6 +6,7 @@ import * as THREE from "three";
 import type { Road } from "@beagle/kart";
 import { LANDMARKS, deckAt, type Famed, type TownFile } from "@beagle/town";
 import { Batch, PAINT } from "./kit";
+import { Drum } from "./lowpoly";
 import { painted, type Skin } from "./skins";
 
 type Coat = [paint: string, skin: Skin];
@@ -373,11 +374,11 @@ function flindersStreet(batch: Batch): void {
   const arch = (x: number, y: number, turn: number, r: number) =>
     batch.within({ at: [x, 0, -y], turn: [0, turn, 0] }, () => {
       for (const [paint, k, out] of [[trim, 1.22, 0], [red, 1.1, 0.25], [dark, 0.95, 0.5]] as const) {
-        batch.add(new THREE.CylinderGeometry(r * k, r * k, 1, 20, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(0), paint[0], { at: [out, 8.4, 0], turn: [Math.PI / 2, 0, 0], skin: paint[1] });
+        batch.add(new Drum(r * k, r * k, 1, 20, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(0), paint[0], { at: [out, 8.4, 0], turn: [Math.PI / 2, 0, 0], skin: paint[1] });
         block(batch, out, 0, 1, r * k * 2, 0, 8.4, paint);
       }
       // The clocks that say when the trains go.
-      for (let i = -3; i <= 3; i++) batch.add(new THREE.CylinderGeometry(0.62, 0.62, 0.3, 12).rotateZ(Math.PI / 2), PAINT.white, { at: [1.3, 6.4, i * 1.6] });
+      for (let i = -3; i <= 3; i++) batch.add(new Drum(0.62, 0.62, 0.3, 12).rotateZ(Math.PI / 2), PAINT.white, { at: [1.3, 6.4, i * 1.6] });
       block(batch, 1.1, 0, 0.3, r * 1.8, 5.5, 7.3, red);
     });
   arch(11.6, 11.6, Math.PI / 4 + 0.05, 7);
@@ -401,8 +402,8 @@ function flindersStreet(batch: Batch): void {
   block(batch, x, y, 8.6, 9.6, 27, 34, wall);
   for (const side of SIDES) {
     block(batch, x, y + side * 6.2, 4, 0.5, 6, 16, dark);
-    batch.add(new THREE.CylinderGeometry(2.6, 2.6, 0.5, 20).rotateX(Math.PI / 2), PAINT.white, { at: [x, 23, -(y + side * 6.3)] });
-    batch.add(new THREE.CylinderGeometry(2.6, 2.6, 0.5, 20).rotateZ(Math.PI / 2), PAINT.white, { at: [x + side * 5.6, 23, -y] });
+    batch.add(new Drum(2.6, 2.6, 0.5, 20).rotateX(Math.PI / 2), PAINT.white, { at: [x, 23, -(y + side * 6.3)] });
+    batch.add(new Drum(2.6, 2.6, 0.5, 20).rotateZ(Math.PI / 2), PAINT.white, { at: [x + side * 5.6, 23, -y] });
     for (const [dx, dz, w, h] of [[0, 0.7, 0.35, 1.9], [0.6, 0, 1.5, 0.35]] as const) block(batch, x + dx, y + side * 6.6, w, 0.2, 23 + dz - h / 2, 23 + dz + h / 2, ["#2b2f3a", "plain"]);
   }
   pot(batch, [[5, 34.3], [4.6, 36.4], [3, 38.4], [0.9, 39.4], [0.9, 41], [0.2, 41.6], [0.15, 44], [0, 44]], copper, x, y, 12);

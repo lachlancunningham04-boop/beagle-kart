@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { flag } from "./flags";
 import { Batch, PAINT } from "./kit";
+import { Ball, Cone, Drum, Hoop, Lump } from "./lowpoly";
 import { bathingbox, guardtower, oceanpool, stingernet, stingersign, swimflags } from "./seaside";
 
 type Shape = (batch: Batch, paint: string, tint: number) => void;
@@ -12,8 +13,8 @@ const HALF = Math.PI / 2;
 const STEEL = "#aeb9cc";
 const CEMENT = "#dfe2ea";
 const BRICKWORK = "#d9785f";
-const cylinder = (top: number, bottom: number, h: number, sides = 10) => new THREE.CylinderGeometry(top, bottom, h, sides);
-const blob = (r: number, detail = 1) => new THREE.IcosahedronGeometry(r, detail);
+const cylinder = (top: number, bottom: number, h: number, sides = 10) => new Drum(top, bottom, h, sides);
+const blob = (r: number, detail = 1) => new Lump(r, detail);
 
 /** A straight round bar from one point to another. */
 function bar(batch: Batch, a: readonly number[], b: readonly number[], r: number, paint: string, sides = 5): void {
@@ -68,7 +69,7 @@ const hopper: Shape = (batch, paint) => {
   bogies(batch);
   batch.box(12.4, 1.7, 2.7, paint, { at: [0, 3.15, 0], skin: "metal" });
   // Narrower at the bottom, where the grain comes out.
-  batch.add(new THREE.CylinderGeometry(1.9, 1.1, 1.2, 4, 1).rotateY(Math.PI / 4), paint, { at: [0, 1.75, 0], scale: [4.4, 1, 0.98] });
+  batch.add(new Drum(1.9, 1.1, 1.2, 4, 1).rotateY(Math.PI / 4), paint, { at: [0, 1.75, 0], scale: [4.4, 1, 0.98] });
   for (let i = 0; i < 7; i++) for (const z of [-1.38, 1.38]) batch.box(0.16, 1.7, 0.1, PAINT.white, { at: [(i - 3) * 1.95, 3.15, z] });
   batch.box(12.6, 0.2, 2.85, PAINT.rubber, { at: [0, 4.05, 0] });
 };
@@ -176,10 +177,10 @@ const lights: Shape = (batch, _, side) => {
 const island: Shape = (batch, paint, r) => {
   batch.add(cylinder(r, r + 0.12, 0.6, 28), PAINT.white, { at: [0, 0, 0] });
   batch.add(cylinder(r - 0.3, r - 0.25, 0.7, 28), BRICKWORK, { at: [0, 0, 0] });
-  if (r < 2) return void batch.add(new THREE.SphereGeometry(r * 0.75, 16, 8), PAINT.white, { at: [0, 0.2, 0], scale: [1, 0.35, 1] });
+  if (r < 2) return void batch.add(new Ball(r * 0.75, 16, 8), PAINT.white, { at: [0, 0.2, 0], scale: [1, 0.35, 1] });
   const inner = r - Math.min(1.1, r * 0.3);
   const high = Math.min(1.5, 0.35 + r * 0.13);
-  batch.add(new THREE.SphereGeometry(inner, 22, 10), PAINT.scrub, { at: [0, 0.2, 0], scale: [1, high / inner, 1], skin: "leaf" });
+  batch.add(new Ball(inner, 22, 10), PAINT.scrub, { at: [0, 0.2, 0], scale: [1, high / inner, 1], skin: "leaf" });
   const count = Math.round(r * 2.6);
   for (let i = 0; i < count; i++) {
     const turn = (i / count) * Math.PI * 2;
@@ -202,7 +203,7 @@ const island: Shape = (batch, paint, r) => {
     batch.add(cylinder(0.75, 0.9, 0.35, 14), PAINT.mustard, { at: [0, 0.17, 0] });
     batch.add(cylinder(0.5, 0.55, 1.7, 14), PAINT.red, { at: [0, 1.15, 0] });
     batch.add(cylinder(0.66, 0.66, 0.2, 14), PAINT.mustard, { at: [0, 2, 0] });
-    batch.add(new THREE.SphereGeometry(0.55, 14, 8), PAINT.red, { at: [0, 2.08, 0] });
+    batch.add(new Ball(0.55, 14, 8), PAINT.red, { at: [0, 2.08, 0] });
     batch.add(cylinder(0.14, 0.18, 0.35, 8), PAINT.mustard, { at: [0, 2.7, 0] });
     for (const [x, z] of [[1, 0], [-1, 0], [0, 1]] as const) batch.add(cylinder(0.26, 0.26, 0.5, 12), PAINT.mustard, { at: [x * 0.62, 1.4, z * 0.62], turn: [z * HALF, 0, x * HALF] });
   });
@@ -427,9 +428,9 @@ const phonebox: Shape = (batch) => {
 
 const bikes: Shape = (batch, paint) => {
   for (const [i, x] of [-0.8, 0, 0.8].entries()) {
-    batch.add(new THREE.TorusGeometry(0.4, 0.04, 5, 14, Math.PI), STEEL, { at: [x + 0.25, 0.4, 0], turn: [0, HALF, 0] });
+    batch.add(new Hoop(0.4, 0.04, 5, 14, Math.PI), STEEL, { at: [x + 0.25, 0.4, 0], turn: [0, HALF, 0] });
     if (i === 1) continue;
-    for (const z of [-0.5, 0.5]) batch.add(new THREE.TorusGeometry(0.32, 0.05, 5, 14), PAINT.rubber, { at: [x, 0.36, z], turn: [0, HALF, 0] });
+    for (const z of [-0.5, 0.5]) batch.add(new Hoop(0.32, 0.05, 5, 14), PAINT.rubber, { at: [x, 0.36, z], turn: [0, HALF, 0] });
     bar(batch, [x, 0.36, -0.5], [x, 0.8, -0.2], 0.04, i ? PAINT.white : paint);
     bar(batch, [x, 0.8, -0.2], [x, 0.8, 0.35], 0.04, i ? PAINT.white : paint);
     bar(batch, [x, 0.36, 0], [x, 0.8, 0.35], 0.04, i ? PAINT.white : paint);
@@ -465,7 +466,7 @@ const playset: Shape = (batch, paint, tint) => {
   const other = tint > 0.5 ? PAINT.mustard : PAINT.teal;
   for (const x of [-1, 1]) for (const z of [-1, 1]) batch.add(cylinder(0.11, 0.11, 3.2, 8), paint, { at: [x, 1.6, z] });
   batch.box(2.1, 0.16, 2.1, PAINT.timber, { at: [0, 1.45, 0], skin: "plank" });
-  batch.add(new THREE.ConeGeometry(1.95, 1.3, 4).rotateY(Math.PI / 4), other, { at: [0, 3.8, 0] });
+  batch.add(new Cone(1.95, 1.3, 4).rotateY(Math.PI / 4), other, { at: [0, 3.8, 0] });
   for (const z of [-1, 1]) batch.box(1.9, 0.6, 0.1, other, { at: [0, 1.95, z] });
   // The slide, with a lip each side.
   batch.box(3.2, 0.1, 0.8, PAINT.mustard, { at: [2.35, 0.8, 0], turn: [0, 0, -0.5] });
@@ -507,7 +508,7 @@ const hoop: Shape = (batch) => {
   bar(batch, [0, 3.2, 0], [0, 3.4, 0.9], 0.06, PAINT.navy);
   batch.box(1.7, 1.1, 0.08, PAINT.white, { at: [0, 3.5, 0.95] });
   batch.box(0.6, 0.45, 0.04, PAINT.red, { at: [0, 3.35, 1.01] });
-  batch.add(new THREE.TorusGeometry(0.26, 0.04, 5, 14), PAINT.orange, { at: [0, 3.05, 1.3], turn: [HALF, 0, 0] });
+  batch.add(new Hoop(0.26, 0.04, 5, 14), PAINT.orange, { at: [0, 3.05, 1.3], turn: [HALF, 0, 0] });
 };
 
 const net: Shape = (batch) => {
@@ -519,16 +520,16 @@ const net: Shape = (batch) => {
 
 const memorial: Shape = (batch) => {
   for (const [w, y] of [[3, 0.2], [2.2, 0.55], [1.5, 1]] as const) batch.box(w, 0.42, w, CEMENT, { at: [0, y, 0] });
-  batch.add(new THREE.CylinderGeometry(0.42, 0.68, 4.6, 4).rotateY(Math.PI / 4), PAINT.cream, { at: [0, 3.5, 0] });
-  batch.add(new THREE.ConeGeometry(0.42, 0.6, 4).rotateY(Math.PI / 4), PAINT.cream, { at: [0, 6.1, 0] });
-  batch.add(new THREE.TorusGeometry(0.38, 0.12, 6, 12), PAINT.pine, { at: [0, 0.95, 1], turn: [-0.35, 0, 0] });
+  batch.add(new Drum(0.42, 0.68, 4.6, 4).rotateY(Math.PI / 4), PAINT.cream, { at: [0, 3.5, 0] });
+  batch.add(new Cone(0.42, 0.6, 4).rotateY(Math.PI / 4), PAINT.cream, { at: [0, 6.1, 0] });
+  batch.add(new Hoop(0.38, 0.12, 6, 12), PAINT.pine, { at: [0, 0.95, 1], turn: [-0.35, 0, 0] });
   for (const [x, y] of [[-0.3, 1.1], [0.3, 0.85], [0, 1.3]] as const) batch.add(blob(0.1), PAINT.red, { at: [x, y, 1.08] });
 };
 
 const cannon: Shape = (batch) => {
   bar(batch, [0, 1, -0.7], [0, 1.45, 1.5], 0.19, PAINT.navy, 10);
   for (const x of [-0.6, 0.6]) {
-    batch.add(new THREE.TorusGeometry(0.55, 0.09, 6, 14), PAINT.timberDark, { at: [x, 0.64, 0], turn: [0, HALF, 0] });
+    batch.add(new Hoop(0.55, 0.09, 6, 14), PAINT.timberDark, { at: [x, 0.64, 0], turn: [0, HALF, 0] });
     for (const turn of [0, 1.05, 2.1]) batch.box(0.07, 1.05, 0.07, PAINT.timber, { at: [x, 0.64, 0], turn: [turn, 0, 0] });
   }
   batch.box(0.35, 0.22, 2.1, PAINT.timberDark, { at: [0, 0.55, -0.9], turn: [-0.25, 0, 0] });
@@ -578,7 +579,7 @@ const forklift: Shape = (batch) => {
 };
 
 const skip: Shape = (batch, paint) => {
-  batch.add(new THREE.CylinderGeometry(Math.SQRT2 / 2, Math.SQRT2 / 2.9, 1.4, 4).rotateY(Math.PI / 4), paint, { at: [0, 0.75, 0], scale: [3.6, 1, 1.9] });
+  batch.add(new Drum(Math.SQRT2 / 2, Math.SQRT2 / 2.9, 1.4, 4).rotateY(Math.PI / 4), paint, { at: [0, 0.75, 0], scale: [3.6, 1, 1.9] });
   batch.box(3.3, 0.1, 1.6, PAINT.rubber, { at: [0, 1.42, 0] });
   for (const [x, z, r] of [[-0.8, 0.1, 0.5], [0.3, -0.2, 0.6], [1, 0.2, 0.4]] as const) batch.add(blob(r, 0), PAINT.timberDark, { at: [x, 1.4, z], scale: [1, 0.6, 1] });
 };
@@ -600,7 +601,7 @@ const reeds: Shape = (batch, _, tint) => {
   for (let i = 0; i < 7; i++) {
     const [turn, out] = [i * 2.4 + tint * 6, 0.12 + (i % 3) * 0.17];
     const [x, z, h] = [Math.cos(turn) * out, Math.sin(turn) * out, 1 + ((i * 5) % 7) * 0.1];
-    batch.add(new THREE.ConeGeometry(0.07, h, 4), i % 2 ? PAINT.scrub : PAINT.pine, { at: [x, h / 2, z], turn: [z * 0.6, 0, -x * 0.6], skin: "leaf" });
+    batch.add(new Cone(0.07, h, 4), i % 2 ? PAINT.scrub : PAINT.pine, { at: [x, h / 2, z], turn: [z * 0.6, 0, -x * 0.6], skin: "leaf" });
     if (i % 3 === 0) batch.add(cylinder(0.06, 0.06, 0.3, 6), PAINT.timberDark, { at: [x, h, z] });
   }
 };
@@ -610,7 +611,7 @@ const duck: Shape = (batch, _, tint) => {
   batch.add(blob(0.3), paint, { at: [0, 0.18, 0], scale: [0.85, 0.7, 1.3] });
   batch.add(blob(0.17), tint > 0.5 ? PAINT.white : PAINT.pine, { at: [0, 0.5, 0.28] });
   batch.box(0.12, 0.05, 0.17, PAINT.orange, { at: [0, 0.48, 0.47] });
-  batch.add(new THREE.ConeGeometry(0.12, 0.25, 5), paint, { at: [0, 0.3, -0.4], turn: [-0.9, 0, 0] });
+  batch.add(new Cone(0.12, 0.25, 5), paint, { at: [0, 0.3, -0.4], turn: [-0.9, 0, 0] });
 };
 
 /** Seen from a long way off. */

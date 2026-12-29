@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Road } from "@beagle/kart";
+import { Slab } from "./lowpoly";
 import { rise } from "./relief";
 import { painted, skinLayer, skinMetres, type Skin } from "./skins";
 import { lightUp } from "./windows";
 
-/** Bright seaside toy-box colours. The look is recorded in docs/decisions.md (26 Dec 2026). */
+/** Bright seaside colours. The look is recorded in docs/decisions.md (29 Dec 2026). */
 /** Where the sun is from anywhere in town: north-west, mid afternoon. */
 export const SUN = [-150, 200, -200] as const;
 
@@ -132,9 +132,9 @@ export class Batch {
     return this.add(new THREE.BoxGeometry(w, h, d), paint, place);
   }
 
-  /** A box with its corners rounded off, which is most of the look. */
+  /** A box with its corners planed off, which is most of the look. */
   soft(w: number, h: number, d: number, paint: string, place?: Place, r = 0.14): this {
-    return this.add(new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2, h / 2, d / 2)), paint, place);
+    return this.add(new Slab(w, h, d, Math.min(r, w / 2, h / 2, d / 2)), paint, place);
   }
 
   geometry(): THREE.BufferGeometry {
@@ -282,6 +282,7 @@ export function paintedTexture(
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.NearestFilter;
   texture.anisotropy = 8;
   return texture;
 }

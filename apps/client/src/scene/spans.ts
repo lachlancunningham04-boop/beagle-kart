@@ -7,6 +7,7 @@ import type { Road } from "@beagle/kart";
 import type { Build, Face, Span, TownFile } from "@beagle/town";
 import { PAINT, type Batch } from "./kit";
 import type { Look } from "./looks";
+import { Drum } from "./lowpoly";
 import { ground as height, rise } from "./relief";
 import type { Skin } from "./skins";
 
@@ -218,7 +219,7 @@ function leg(batch: Batch, run: Run, d: number, [frame, face]: Build, out: numbe
     for (const a of slim ? [0] : [-0.62, 0.62]) {
       const [top, low] = [run.at(d, [a, 0, deep]), run.at(d, [a, 0, foot(a)])];
       const r = slim ? 0.35 : 0.5;
-      batch.add(new THREE.CylinderGeometry(r, r, top.y - low.y, 10), wall[0], { at: [top.x, (top.y + low.y) / 2, top.z], skin: "plaster" });
+      batch.add(new Drum(r, r, top.y - low.y, 10), wall[0], { at: [top.x, (top.y + low.y) / 2, top.z], skin: "plaster" });
     }
     return;
   }

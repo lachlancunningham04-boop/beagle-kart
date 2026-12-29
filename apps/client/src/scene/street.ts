@@ -6,6 +6,7 @@ import type { Road } from "@beagle/kart";
 import type { Bump, Surface, TownFile } from "@beagle/town";
 import { dimmed } from "./hours";
 import { coast, type Look } from "./looks";
+import { Ball, Drum } from "./lowpoly";
 import { BUMPS, hop, rise } from "./relief";
 import { PAINT, brush, paintedTexture, ribbon, seeded, skirting, toWorld, type Batch } from "./kit";
 import { outdoors } from "./weather";
@@ -399,12 +400,12 @@ export function fences(batch: Batch, road: Road, bay: Bay, open: (s: number, sid
       const turn = Math.atan2(-(b.z - a.z), b.x - a.x);
       const tilt = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
       const white = bay(of(i).s, of(i).side);
-      batch.add(new THREE.CylinderGeometry(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, a.y + 0.45, a.z] });
-      batch.add(new THREE.SphereGeometry(0.22, 7, 4), white ? PAINT.blue : PAINT.mustard, { at: [a.x, a.y + 1.02, a.z] });
+      batch.add(new Drum(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, a.y + 0.45, a.z] });
+      batch.add(new Ball(0.22, 7, 4), white ? PAINT.blue : PAINT.mustard, { at: [a.x, a.y + 1.02, a.z] });
       if (gone(i)) continue;
       for (const y of white ? [0.36, 0.76] : [0.4, 0.78]) {
         const r = white ? 0.09 : 0.14;
-        const rail = new THREE.CylinderGeometry(r, r, a.distanceTo(b) + 0.05, 4, 1, true).rotateZ(Math.PI / 2);
+        const rail = new Drum(r, r, a.distanceTo(b) + 0.05, 4, 1, true).rotateZ(Math.PI / 2);
         batch.add(rail, white ? PAINT.white : PAINT.timber, {
           at: [middle.x, middle.y + y, middle.z],
           turn: [0, turn, tilt],
@@ -420,8 +421,8 @@ export function gateway(batch: Batch, road: Road, s: number, paint: string): voi
   for (const side of [1, -1]) {
     const p = road.beside(s, side * (half(s) + 1.8));
     const at = toWorld(p.x, p.y, rise(s) + 3.2);
-    batch.add(new THREE.CylinderGeometry(0.24, 0.3, 6.8, 12), PAINT.white, { at: [at.x, at.y, at.z] });
-    batch.add(new THREE.SphereGeometry(0.5, 14, 10), paint, { at: [at.x, at.y + 3.6, at.z] });
+    batch.add(new Drum(0.24, 0.3, 6.8, 12), PAINT.white, { at: [at.x, at.y, at.z] });
+    batch.add(new Ball(0.5, 14, 10), paint, { at: [at.x, at.y + 3.6, at.z] });
   }
 }
 

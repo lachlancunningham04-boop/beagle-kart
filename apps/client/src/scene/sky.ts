@@ -107,12 +107,13 @@ function night(cold: number): THREE.Material["onBeforeCompile"] {
   };
 }
 
-/** Draws at x and again a full turn away, so nothing is cut at the seam. */
+/** A chunk of cloud. Drawn at x and again a full turn away, so nothing is cut at the seam. */
 function round(g: CanvasRenderingContext2D, paint: string, x: number, y: number, rx: number, ry: number): void {
   g.fillStyle = paint;
   for (const wrap of [-WIDE, 0, WIDE]) {
     g.beginPath();
-    g.ellipse(x + wrap, y, rx, ry, 0, 0, 7);
+    // Six flat sides, tipped by where it is so they don't all match.
+    for (let k = 0; k < 6; k++) g.lineTo(x + wrap + Math.cos(k * 1.0472 + x) * rx * 1.08, y + Math.sin(k * 1.0472 + x) * ry * 1.08);
     g.fill();
   }
 }

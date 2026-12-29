@@ -15,6 +15,7 @@ import { lamps } from "./lamps";
 import { bridges, furniture, power, railways } from "./lines";
 import { Batch, PAINT, besideRoad, seeded } from "./kit";
 import { lookOf, type Look } from "./looks";
+import { Drum, Lump } from "./lowpoly";
 import type { Models } from "./models";
 import { planted, type Spot } from "./planted";
 import { ground as height, rise } from "./relief";
@@ -60,8 +61,8 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
       names.push({ row, frame: new THREE.Matrix4().makeRotationY(facing + Math.PI / 2).setPosition(x, up, -y), size: [width, Math.max(1, width / 6)], up: 0, out: 0.2 });
     }
     for (const { x, y, up, big: r } of pots) {
-      small.add(new THREE.CylinderGeometry(r * 0.75, r * 0.55, r * 1.1, 8), PAINT.terracotta, { at: [x, up + r * 0.5, -y] });
-      small.add(new THREE.IcosahedronGeometry(r, 1), look.leaves.at(-2) ?? look.leaves[0]!, { at: [x, up + r * 1.7, -y], skin: "leaf" });
+      small.add(new Drum(r * 0.75, r * 0.55, r * 1.1, 8), PAINT.terracotta, { at: [x, up + r * 0.5, -y] });
+      small.add(new Lump(r, 1), look.leaves.at(-2) ?? look.leaves[0]!, { at: [x, up + r * 1.7, -y], skin: "leaf" });
     }
     if (i % 120 === 119) await breathe();
   }
@@ -313,7 +314,7 @@ function marina({ piers, rocks }: TownFile, things: (kind: string) => Put[], { r
   );
   if (stones.length) {
     const stone = new Batch(29);
-    stone.add(new THREE.IcosahedronGeometry(1, 0), rock, { skin: "rock" });
+    stone.add(new Lump(1, 0), rock, { skin: "rock" });
     group.add(instanced(stone.geometry(), stones));
   }
   return group;
@@ -325,7 +326,7 @@ function horizon({ hills }: TownFile, things: (kind: string) => Put[], { hills: 
   const batch = new Batch(5);
   for (const [x, y, size, high] of hills) {
     const mound = (across: number, up: number, colour: string, skin: "rock" | Look["wilds"]) =>
-      batch.add(new THREE.IcosahedronGeometry(1, 3), colour, { at: [x, SEA_LEVEL - 1, -y], scale: [size * across, up, size * across * 0.7], skin });
+      batch.add(new Lump(1, 3), colour, { at: [x, SEA_LEVEL - 1, -y], scale: [size * across, up, size * across * 0.7], skin });
     mound(1, high * 0.72, paint.foot, "rock");
     mound(0.94, high, high > 50 ? paint.high : paint.low, wilds);
   }

@@ -6,6 +6,7 @@ import type { Road } from "@beagle/kart";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MOONLIT, hour } from "./hours";
 import { Batch, PAINT, besideRoad, toWorld } from "./kit";
+import { Drum } from "./lowpoly";
 import { ground } from "./relief";
 
 const MOST = 9;
@@ -60,7 +61,7 @@ function lines(frames: THREE.Matrix4[], time: { value: number }): THREE.Object3D
   frames.forEach((frame, n) => {
     posts.within(frame, () => {
       for (const x of [-2.9, 2.9]) {
-        posts.add(new THREE.CylinderGeometry(0.07, 0.09, 2.3, 6), PAINT.white, { at: [x, 1.15, 0] });
+        posts.add(new Drum(0.07, 0.09, 2.3, 6), PAINT.white, { at: [x, 1.15, 0] });
         posts.box(0.09, 0.09, 1.3, PAINT.white, { at: [x, 2.2, 0] });
       }
       for (const z of [-0.5, 0.5]) posts.box(5.8, 0.03, 0.03, PAINT.white, { at: [0, 2.22, z] });
@@ -96,8 +97,8 @@ function spray(frames: THREE.Matrix4[], time: { value: number }): THREE.Object3D
   const bows: THREE.BufferGeometry[] = [];
   for (const frame of frames) {
     taps.within(frame, () => {
-      taps.add(new THREE.CylinderGeometry(0.16, 0.24, 0.16, 8), PAINT.blue, { at: [0, 0.08, 0] });
-      taps.add(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 6), PAINT.mustard, { at: [0, 0.3, 0] });
+      taps.add(new Drum(0.16, 0.24, 0.16, 8), PAINT.blue, { at: [0, 0.08, 0] });
+      taps.add(new Drum(0.05, 0.05, 0.4, 6), PAINT.mustard, { at: [0, 0.3, 0] });
     });
     const at = new THREE.Vector3(0, 0.5, 0).applyMatrix4(frame);
     for (let i = 0; i < DROPS; i++) {

@@ -9,6 +9,7 @@ import { Field, type Driver } from "./field";
 import { lighting, type Light } from "./hours";
 import { Batch, PAINT, SUN, paintedTexture, seeded, toWorld } from "./kit";
 import type { Look } from "./looks";
+import { Ball, Cone, Drum } from "./lowpoly";
 import { Puffs } from "./puffs";
 import { stand } from "./relief";
 import { sky } from "./sky";
@@ -84,7 +85,7 @@ export class Park {
 
     const ball = new Batch(3);
     [PAINT.red, PAINT.white, PAINT.blue, PAINT.white, PAINT.mustard, PAINT.white].forEach((paint, i) =>
-      ball.add(new THREE.SphereGeometry(BALL, 5, 14, (i * Math.PI) / 3, Math.PI / 3), paint),
+      ball.add(new Ball(BALL, 5, 14, (i * Math.PI) / 3, Math.PI / 3), paint),
     );
     this.ballMesh = ball.mesh(false);
 
@@ -433,19 +434,19 @@ function furniture(look: Look): THREE.Mesh {
     ring(angle, YARD_SIZE + 0.4, () => {
       b.box(0.34, 1.25, 0.1, PAINT.white, { at: [-0.42, 0.62, 0] });
       b.box(0.34, 1.25, 0.1, PAINT.white, { at: [0.42, 0.62, 0] });
-      for (const x of [-0.42, 0.42]) b.add(new THREE.ConeGeometry(0.24, 0.26, 4), PAINT.white, { at: [x, 1.37, 0], turn: [0, Math.PI / 4, 0], scale: [1, 1, 0.4] });
+      for (const x of [-0.42, 0.42]) b.add(new Cone(0.24, 0.26, 4), PAINT.white, { at: [x, 1.37, 0], turn: [0, Math.PI / 4, 0], scale: [1, 1, 0.4] });
       b.box(1.66, 0.14, 0.12, PAINT.white, { at: [0, 0.4, -0.09] });
       b.box(1.66, 0.14, 0.12, PAINT.white, { at: [0, 0.95, -0.09] });
     });
   }
 
   // The hydrant. Dogs know what it's for.
-  b.add(new THREE.CylinderGeometry(0.75, 0.85, 0.22, 16), PAINT.white, { at: [0, 0.1, 0] });
-  b.add(new THREE.CylinderGeometry(0.44, 0.52, 1.1, 14), PAINT.red, { at: [0, 0.7, 0] });
-  b.add(new THREE.CylinderGeometry(0.58, 0.58, 0.16, 14), PAINT.mustard, { at: [0, 1.24, 0] });
-  b.add(new THREE.SphereGeometry(0.46, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), PAINT.red, { at: [0, 1.3, 0] });
-  b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 6), PAINT.mustard, { at: [0, 1.82, 0] });
-  for (const side of [-1, 1]) b.add(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 10), PAINT.mustard, { at: [side * 0.55, 0.85, 0], turn: [0, 0, Math.PI / 2] });
+  b.add(new Drum(0.75, 0.85, 0.22, 16), PAINT.white, { at: [0, 0.1, 0] });
+  b.add(new Drum(0.44, 0.52, 1.1, 14), PAINT.red, { at: [0, 0.7, 0] });
+  b.add(new Drum(0.58, 0.58, 0.16, 14), PAINT.mustard, { at: [0, 1.24, 0] });
+  b.add(new Ball(0.46, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), PAINT.red, { at: [0, 1.3, 0] });
+  b.add(new Drum(0.12, 0.12, 0.2, 6), PAINT.mustard, { at: [0, 1.82, 0] });
+  for (const side of [-1, 1]) b.add(new Drum(0.2, 0.2, 0.3, 10), PAINT.mustard, { at: [side * 0.55, 0.85, 0], turn: [0, 0, Math.PI / 2] });
 
   // A row of kennels looking in, and somewhere for the people to sit.
   const paints = [PAINT.red, PAINT.blue, PAINT.mustard, PAINT.teal, PAINT.lilac];
@@ -485,8 +486,8 @@ function furniture(look: Look): THREE.Mesh {
 function kennel(b: Batch, paint: string): void {
   b.soft(2.4, 1.6, 2.4, paint, { at: [0, 0.8, 0], skin: "board" }, 0.12);
   for (const side of [-1, 1]) b.box(1.75, 0.16, 2.8, PAINT.white, { at: [side * 0.68, 2.08, 0], turn: [0, 0, -side * 0.72] });
-  b.add(new THREE.ConeGeometry(1.45, 1.05, 4).rotateY(Math.PI / 4), paint, { at: [0, 2.05, 0], scale: [1.1, 1, 1.1] });
-  b.add(new THREE.CylinderGeometry(0.52, 0.52, 0.08, 16).rotateX(Math.PI / 2), PAINT.navy, { at: [0, 0.95, 1.2] });
+  b.add(new Cone(1.45, 1.05, 4).rotateY(Math.PI / 4), paint, { at: [0, 2.05, 0], scale: [1.1, 1, 1.1] });
+  b.add(new Drum(0.52, 0.52, 0.08, 16).rotateX(Math.PI / 2), PAINT.navy, { at: [0, 0.95, 1.2] });
   b.box(1.04, 0.95, 0.08, PAINT.navy, { at: [0, 0.48, 1.2] });
 }
 
@@ -496,7 +497,7 @@ function gate(sign: THREE.Texture): THREE.Group {
   const b = new Batch(22);
   for (const x of [-4.6, 4.6]) {
     b.soft(0.6, 6.4, 0.6, PAINT.timber, { at: [x, 3.2, 0], skin: "bark" });
-    b.add(new THREE.SphereGeometry(0.5, 12, 8), PAINT.mustard, { at: [x, 6.7, 0] });
+    b.add(new Ball(0.5, 12, 8), PAINT.mustard, { at: [x, 6.7, 0] });
   }
   b.box(9.6, 2.5, 0.2, PAINT.navy, { at: [0, 4.9, -0.12] });
   for (let i = 0; i < 9; i++) b.box(0.5, 1.5, 0.12, PAINT.mustard, { at: [-3.8 + i * 0.95, 0.75, 0] });

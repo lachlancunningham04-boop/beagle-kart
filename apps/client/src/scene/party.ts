@@ -6,6 +6,7 @@ import type { RaceState } from "@beagle/protocol";
 import * as THREE from "three";
 import { dimmed } from "./hours";
 import { Batch, PAINT, paintedTexture, toWorld } from "./kit";
+import { Ball, Hoop, Pill } from "./lowpoly";
 import { climb, under } from "./relief";
 import { glossy } from "./skins";
 
@@ -145,9 +146,9 @@ function sack(): THREE.BufferGeometry {
   b.soft(0.95, 1.05, 0.7, PAINT.red, { at: [0, 0, 0] }, 0.12);
   b.soft(1, 0.24, 0.74, PAINT.mustard, { at: [0, 0.52, 0] }, 0.08);
   for (const z of [-0.36, 0.36]) {
-    b.add(new THREE.CapsuleGeometry(0.09, 0.36, 4, 8), PAINT.white, { at: [0, -0.06, z], turn: [0, 0, Math.PI / 2], scale: [1, 1, 0.5] });
+    b.add(new Pill(0.09, 0.36, 4, 8), PAINT.white, { at: [0, -0.06, z], turn: [0, 0, Math.PI / 2], scale: [1, 1, 0.5] });
     for (const x of [-0.24, 0.24]) {
-      for (const y of [-0.15, 0.03]) b.add(new THREE.SphereGeometry(0.12, 10, 8), PAINT.white, { at: [x, y, z], scale: [1, 1, 0.4] });
+      for (const y of [-0.15, 0.03]) b.add(new Ball(0.12, 10, 8), PAINT.white, { at: [x, y, z], scale: [1, 1, 0.4] });
     }
   }
   return b.geometry();
@@ -155,9 +156,9 @@ function sack(): THREE.BufferGeometry {
 
 function tennis(): THREE.BufferGeometry {
   const b = new Batch(13);
-  b.add(new THREE.SphereGeometry(BALL, 18, 14), "#d7f03c");
+  b.add(new Ball(BALL, 18, 14), "#d7f03c");
   for (const side of [-1, 1]) {
-    b.add(new THREE.TorusGeometry(BALL * 0.78, 0.045, 6, 24), PAINT.white, { at: [0, 0, side * BALL * 0.66], turn: [side * 0.2, 0, 0] });
+    b.add(new Hoop(BALL * 0.78, 0.045, 6, 24), PAINT.white, { at: [0, 0, side * BALL * 0.66], turn: [side * 0.2, 0, 0] });
   }
   return b.geometry();
 }
