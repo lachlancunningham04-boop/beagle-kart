@@ -1,9 +1,10 @@
 // Reads the raw facts for what matters to a race: where the water is, where the shops are and
 // which laps are any good. One survey does for every lap somebody might pick.
 
-import { area, clamp, lengthOf, makeGrid, middle, readGrid } from "./geo";
+import { Flat, area, clamp, lengthOf, makeGrid, middle, readGrid } from "./geo";
 import { downtownOf, type Downtown } from "./downtown";
 import { environmentOf } from "./environment";
+import { LANDMARKS, type Known } from "./icons";
 import { bestLaps, type Landmark, type Lap, type Sights } from "./lap";
 import { Mask } from "./mask";
 import { shortCuts } from "./cuts";
@@ -75,7 +76,7 @@ export function survey(found: Facts, id: string): Survey {
     landmarks: [...(sea ? [{ what: "sea", worth: 9, near: (x: number, y: number) => seaward(x, y) > -90 }] : []), ...landmarks(facts, wet.filter((a) => !salt.at(...middle(a.rings[0]!))))],
   };
   const streets = outdoors(raceable(facts.ways, facts.areas), built);
-  sights.landmarks.push(...levels(facts.ways, streets));
+  sights.landmarks.push(...levels(facts.ways, streets), ...icons(facts));
   const ways = [...streets, ...shortCuts(facts, streets, water, built)];
   const closed = everyLap(ways, sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near), downtown.main);
   const [under, rounds] = [new Underfoot(ways), roundabouts(facts.ways)];
@@ -108,6 +109,17 @@ function landmarks({ ways, dots, areas, famous = [] }: Facts, lakes: Facts["area
     mark("park", 2, 15, () => false, zoned(/^land_use:(park|recreation_ground)$/, 3000)),
     mark("factories", 2, 10, () => false, zoned(/^land_use:industrial$/)),
   ];
+}
+
+/** The ones with a model of their own are worth going right past, or seeing down the street if they're huge. */
+function icons({ where }: Facts): Landmark[] {
+  const flat = new Flat(...where);
+  return Object.values(LANDMARKS).flatMap(({ name, at, high, near = 0 }: Known): Landmark[] => {
+    const [x, y] = flat.xy(at[1], at[0]);
+    const reach = clamp(high * 1.6, 70, 190);
+    if (near || Math.max(Math.abs(x), Math.abs(y)) > EDGE) return [];
+    return [{ what: name, worth: 9, near: (a, b) => Math.hypot(a - x, b - y) < reach }];
+  });
 }
 
 /** Bridges to go over or under, and tunnels short enough to go through. */

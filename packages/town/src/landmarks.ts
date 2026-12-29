@@ -1,69 +1,57 @@
-// The few things everybody knows a place by. Each one has a model of its own in the game, so all
-// a town keeps is which ones they are, where they stand and which way they face. Where every
-// number comes from is in docs/regions.
+// Puts the real things from icons.ts round a town, and a big silly one from bigthings.ts by the
+// start line of everywhere that hasn't got one right there. All a town keeps is which ones they
+// are, where they stand and which way they face.
 
+import { placeBigThing } from "./bigthings";
 import { Flat, area, clamp, inside, middle, round, walk } from "./geo";
+import { LANDMARKS, known, type Famed, type Known } from "./icons";
 import type { Site } from "./site";
 import { bridged } from "./spans";
 import { EDGE, type Survey } from "./survey";
-import type { Famed, Outline, Point, TownFile } from "./types";
-
-/** Its middle is 0, 0. Along is the way it faces, and across is to the left of that. */
-interface Known {
-  at: [lat: number, lon: number];
-  turn: number; // degrees anticlockwise from east
-  high: number; // to the very top
-  level: number; // metres above the sea it stands at, for when it's off the edge of the map
-  feet: Array<[along: number, across: number, long: number, wide: number]>; // where nobody can drive
-  deck?: { wide: number; thick: number; line: Array<[along: number, across: number, top: number]> }; // of a bridge, from the sea up
-}
-
-export const LANDMARKS: Record<Famed, Known> = {
-  harbourbridge: {
-    at: [-33.852287, 151.210699], turn: 62.3, high: 134, level: 0,
-    feet: [[-280, 0, 56, 62], [280, 0, 56, 62]],
-    deck: { wide: 48.8, thick: 4, line: [[-700, 0, 44], [-300, 0, 53], [0, 0, 57], [300, 0, 53], [430, 0, 50]] },
-  },
-  operahouse: { at: [-33.85712, 151.21516], turn: 0, high: 67, level: 4, feet: [[-4, 5, 112, 165]] },
-  sydneytower: { at: [-33.87049, 151.208941], turn: 0, high: 309, level: 20, feet: [[0, 0, 11, 11]] },
-  storybridge: {
-    at: [-27.463705, 153.03575], turn: 91.7, high: 74, level: 0,
-    feet: [[-141, 0, 16, 32], [141, 0, 16, 32], [-222, 0, 8, 28], [222, 0, 8, 28]],
-    deck: { wide: 24, thick: 2.4, line: [[-540, 0, 22], [-222, 0, 33], [0, 0, 35], [222, 0, 33], [290, 0, 31]] },
-  },
-  brisbanewheel: { at: [-27.475323, 153.020895], turn: 121, high: 60, level: 5, feet: [[0, 0, 32, 14]] },
-  q1: { at: [-28.006235, 153.429706], turn: 129, high: 322.5, level: 6, feet: [[0, 0, 49, 38]] },
-  flindersstreet: { at: [-37.817848, 144.967132], turn: 20.2, high: 45, level: 6, feet: [[-161, 9.3, 266, 13], [-7, 0, 45, 32]] },
-  artsspire: { at: [-37.821496, 144.968426], turn: 0, high: 162, level: 8, feet: [[0, 0, 44, 44]] },
-  mcg: { at: [-37.820017, 144.983347], turn: 90, high: 85, level: 10, feet: [[0, 0, 300, 290]] },
-  tasmanbridge: {
-    at: [-42.864885, 147.34381], turn: 6.7, high: 60.5, level: 0,
-    feet: [],
-    deck: {
-      wide: 17.5, thick: 2.6,
-      // Up over the ships and down again, then round to the left at the far end.
-      line: [[-520, 0, 15], [-475, 0, 18], [-300, 0, 36], [-150, 0, 46.5], [0, 0, 50], [150, 0, 46.5], [300, 0, 37], [475, 0, 25], [560, 9, 20], [650, 36, 15], [749, 89, 11]],
-    },
-  },
-  kiamalight: { at: [-34.671811, 150.862589], turn: 0, high: 15.5, level: 17, feet: [[0, 0, 9, 9]] },
-};
+import type { Outline, Point, TownFile } from "./types";
 
 const SEEN = 14; // times its own height away, and it's just a dot over the roofs
 const FURTHEST = 2300;
+const SKYLINE = 2200; // where the ones too far off to be there get stood instead, the same way from town but a lot closer
+const FAR = 2300; // how far off most of them can be and still turn up
+const LOOM = 0.065; // how much taller each metre away makes one, so a lighthouse up the coast can still be picked out
+const REAL = 7; // how many can be there for real
+const SPARE = 2; // and how many more on the skyline
 const HEAD = 6.7; // over our road, for a camera that rides high. The same as any other bridge
 const SHIFT = 10; // metres one can be moved to get it off the road
 
 type Where = [what: Famed, x: number, y: number, turn: number];
+type Put = NonNullable<TownFile["landmarks"]>[number];
+interface Seen {
+  where: Where;
+  high: number; // how tall to draw it
+  off: number; // metres from the lap
+  sky: boolean; // whether it's further away than it looks
+}
 
 /** Everything famous that could be seen from the lap, the same few whatever the map has drawn there. */
-function around({ facts }: Survey, line: readonly (readonly number[])[]): Where[] {
+function around({ facts }: Survey, line: readonly (readonly number[])[]): Seen[] {
   const flat = new Flat(...facts.where);
-  return (Object.keys(LANDMARKS) as Famed[]).flatMap((what): Where[] => {
-    const { at, turn, high } = LANDMARKS[what];
+  const [cx, cy] = [0, 1].map((k) => line.reduce((n, p) => n + p[k]!, 0) / line.length) as [number, number];
+  const all = (Object.keys(LANDMARKS) as Famed[]).flatMap((what): Array<Seen & { real: boolean; marks: number }> => {
+    const { at, turn, high, far = FAR, near = 0, as } = known(what);
     const [x, y] = flat.xy(at[1], at[0]);
-    const far = Math.min(...line.map(([a, b]) => Math.hypot(a! - x, b! - y)));
-    return far < Math.min(FURTHEST, Math.max(700, high * SEEN)) ? [[what, x, y, (turn * Math.PI) / 180]] : [];
+    if (Math.max(Math.abs(x), Math.abs(y)) > far + 1500) return [];
+    const off = Math.min(...line.map(([a, b]) => Math.hypot(a! - x, b! - y)));
+    if (off < near || off > Math.max(far, 700)) return [];
+    const facing = (turn * Math.PI) / 180;
+    const real = off < Math.min(FURTHEST - 100, Math.max(700, high * SEEN));
+    if (off < SKYLINE && Math.hypot(x, y) < SKYLINE + 60) {
+      // Only the ones that borrow a model come in more than one size.
+      const tall = as && off > high * SEEN ? high + LOOM * (off - high * SEEN) : high;
+      return real || as ? [{ where: [what, x, y, facing], high: tall, off, sky: !real, real, marks: high / Math.max(60, off) }] : [];
+    }
+    const way = Math.atan2(y - cy, x - cx);
+    const tall = as ? Math.min(Math.max(150, ((high * SKYLINE) / off) * 1.6), high + LOOM * SKYLINE) : high;
+    return [{ where: [what, SKYLINE * Math.cos(way), SKYLINE * Math.sin(way), facing], high: tall, off, sky: true, real: false, marks: 1 - off / far }];
   });
+  const best = (list: typeof all, count: number) => list.sort((a, b) => b.marks - a.marks).slice(0, count);
+  return [...best(all.filter((a) => a.real), REAL), ...best(all.filter((a) => !a.real), SPARE)];
 }
 
 const from = ([, x, y, turn]: Where, [px, py]: Point): Point => {
@@ -86,37 +74,44 @@ export function deckAt({ line }: NonNullable<Known["deck"]>, along: number): { a
 }
 
 const footprints = (where: Where): Point[][] =>
-  LANDMARKS[where[0]].feet.map(([a, b, long, wide]) =>
+  known(where[0]).feet.map(([a, b, long, wide]) =>
     ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => to(where, a + (i * long) / 2, b + (j * wide) / 2)));
 
 /** Nothing of it on the road, and plenty of room to drive under it. */
 function clear(site: Site, where: Where): boolean {
-  const { feet, deck } = LANDMARKS[where[0]];
+  const { feet, deck, level } = known(where[0]);
   return site.lap.course.centreline.every(([x, y, width]) => {
     const [along, across] = from(where, [x, y]);
     const room = width / 2 + 1.7;
     if (feet.some(([a, b, long, wide]) => Math.abs(along - a) < long / 2 + room && Math.abs(across - b) < wide / 2 + room)) return false;
     const here = deck && deckAt(deck, along);
     if (!here || Math.abs(across - here.across) > deck.wide / 2 + room) return true;
-    return here.top - deck.thick - site.base - site.up(site.gap(x, y).s) > HEAD;
+    return level + here.top - deck.thick - site.base - site.up(site.gap(x, y).s) > HEAD;
   });
 }
 
-/** The famous things in sight of a lap, each standing on the ground and out of the way. */
-export function famed(site: Site): Array<{ put: NonNullable<TownFile["landmarks"]>[number]; shapes: Point[][] }> {
-  return around(site.survey, site.lap.course.centreline).flatMap((where) => {
+/** Everything famous in sight of a lap, each standing on the ground and out of the way, and the town's own big thing if there's none close by. */
+export function famed(site: Site): Array<{ what: Famed | null; put: Put; shapes: Point[][] }> {
+  const { centreline } = site.lap.course;
+  const found = around(site.survey, centreline).flatMap(({ where, high, off, sky }) => {
     const [what, x, y, turn] = where;
-    const { deck, level } = LANDMARKS[what];
+    const { deck, level, as } = known(what);
     // A bridge has to meet both banks where it does. Anything else can budge up a little.
     const tries: Where[] = [where];
     for (let r = 2; r <= SHIFT && !deck; r += 2) for (let k = 0; k < 8; k++) tries.push([what, x + r * Math.cos((k * Math.PI) / 4), y + r * Math.sin((k * Math.PI) / 4), turn]);
-    const put = tries.find((t) => clear(site, t));
+    const put = sky ? where : tries.find((t) => clear(site, t));
     if (!put) return [];
     const flat = level - site.base;
-    // Where the map has a hole or runs out, this is what the ground ought to be.
-    const up = deck ? flat : Math.max(Math.abs(put[1]), Math.abs(put[2])) < EDGE ? clamp(site.ground(put[1], put[2]), flat - 12, flat + 12) : flat;
-    return [{ put: [what, round(put[1], 2), round(put[2], 2), round(up, 2), round(turn, 4)], shapes: footprints(put) }];
-  });
+    const there = Math.max(Math.abs(put[1]), Math.abs(put[2])) < EDGE;
+    // Where the map has a hole or runs out, this is what the ground ought to be. Out past the edge there's no headland under it, so that comes with the model.
+    const up = deck ? flat : there ? clamp(site.ground(put[1], put[2]), flat - 12, flat + 12) : sky ? Math.min(flat, site.survey.sea ? 0 : 5) : flat;
+    const model = as ? `${sky && !there && level > 25 && as.startsWith("lighthouse") ? as.replace(/.(.)$/, "5$1") : as}${Math.round(high)}` : what;
+    return [{ what, off, size: high / Math.max(40, off), put: [model, round(put[1], 2), round(put[2], 2), round(up, 2), round(turn, 4)] as Put, shapes: sky ? [] : footprints(put) }];
+  }).sort((a, b) => b.size - a.size);
+  // One of the real ones is plenty when it's right there. A whole mountain or a bridge out the window counts from further off.
+  const plenty = found.some(({ what, off }) => off < clamp(known(what).high * 2.5, 90, 380));
+  const own = plenty ? null : placeBigThing(site, found.flatMap((f) => f.shapes));
+  return [...(own ? [{ what: null, ...own }] : []), ...found.map(({ what, put, shapes }) => ({ what, put, shapes }))];
 }
 
 /** The survey with whatever the map had there taken out, so nothing gets built twice. */
@@ -127,8 +122,8 @@ export function without(survey: Survey, found: ReturnType<typeof famed>): Survey
     const at = middle(shape);
     return shapes.some((s) => inside(...at, s) || (inside(...middle(s), shape) && Math.abs(area(shape)) < 1.8 * Math.abs(area(s))));
   };
-  const decks = found.flatMap(({ put: [what, x, y, , turn] }): Array<(p: Point) => boolean> => {
-    const { deck } = LANDMARKS[what];
+  const decks = found.flatMap(({ what, put: [, x, y, , turn] }): Array<(p: Point) => boolean> => {
+    const deck = what && known(what).deck;
     if (!deck) return [];
     return [(p) => {
       const [along, across] = from([what, x, y, turn], p);

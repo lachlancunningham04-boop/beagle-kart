@@ -58,10 +58,10 @@ export function seeded(seed: number): () => number {
 }
 
 export interface Place {
-  at?: [number, number, number];
-  turn?: [number, number, number];
+  at?: [number, number, number] | undefined;
+  turn?: [number, number, number] | undefined;
   scale?: [number, number, number] | number;
-  skin?: Skin;
+  skin?: Skin | undefined;
 }
 
 function placeMatrix({ at = [0, 0, 0], turn = [0, 0, 0], scale = 1 }: Place): THREE.Matrix4 {

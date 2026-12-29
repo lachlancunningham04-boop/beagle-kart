@@ -1,12 +1,13 @@
 // Every regional building side by side, to look at while drawing them. Only there with
 // `npm run dev`, at /lineup.html?show=queenslander,fibro,terrace. It isn't in the build.
-// Landmarks work too, and `look=90` turns them round.
+// Landmarks work too, and `look=90` turns them round. Big things are named like `mango040012`,
+// for the shape, its look, base, hat and height, and `rows=5` stands them in rows.
 
 import * as THREE from "three";
-import { COATS, type Building, type Famed, type Kind, type Style } from "@beagle/town";
+import { COATS, figure, type Building, type Kind, type Style } from "@beagle/town";
 import { putUp } from "./scene/buildings";
 import { Batch } from "./scene/kit";
-import { MODELS } from "./scene/landmarks";
+import { modelOf } from "./scene/landmarks";
 import { LITTLE, TALL, pole } from "./scene/works";
 import { sky } from "./scene/sky";
 import { painted } from "./scene/skins";
@@ -65,9 +66,12 @@ const slab = (w: number, d: number, y: number, z: number, paint: string) => {
   scene.add(mesh);
 };
 slab(900, 900, 0, 0, "#62cf45");
-slab(900, 3, 0.03, 8, "#e9e2da");
-slab(900, 8, 0.02, 13.5, "#6a738c");
+if (!query.has("rows")) {
+  slab(900, 3, 0.03, 8, "#e9e2da");
+  slab(900, 8, 0.02, 13.5, "#6a738c");
+}
 
+const rows = Number(query.get("rows") ?? 1);
 let x = 0;
 let tall = 0;
 const spots: Array<[x: number, name: string]> = [];
@@ -75,9 +79,23 @@ const row = new THREE.Group();
 const material = painted();
 for (const [i, piece] of show.entries()) {
   const [what, paint] = piece.split("~");
-  if (Object.hasOwn(MODELS, what!)) {
+  if (rows > 1) {
     const batch = new Batch(i + 1);
-    MODELS[what as Famed](batch, () => true);
+    modelOf(what!)!(batch, () => true);
+    const model = batch.mesh();
+    const { high } = figure(what!)!;
+    const line = Math.ceil(show.length / rows);
+    model.rotation.y = (Number(query.get("look") ?? 20) * Math.PI) / 180;
+    model.position.set((i % line) * high * 1.15 + high / 2, 0, -Math.floor(i / line) * high * 2);
+    row.add(model);
+    spots.push([i, what!]);
+    x = line * high * 1.15 + 6;
+    tall = high;
+    continue;
+  }
+  if (modelOf(what!)) {
+    const batch = new Batch(i + 1);
+    modelOf(what!)!(batch, () => true);
     const model = batch.mesh();
     model.rotation.y = (Number(query.get("look") ?? 0) * Math.PI) / 180;
     const { min, max } = new THREE.Box3().setFromObject(model);
@@ -127,10 +145,19 @@ const back = Math.max(far, tall * 2.6);
 if (tall > 40) Object.assign(sun.shadow.camera, { left: -130, right: 130, top: 130, bottom: -90, far: 700 });
 camera.position.set(-back * 0.22, back * 0.2 + 1.5, back);
 camera.lookAt(0, Math.max(3.4, tall * 0.42), 0);
+if (rows > 1) {
+  const deep = (rows - 1) * tall * 2;
+  camera.position.set(0, deep * 0.5 + tall, tall * 1.5);
+  camera.lookAt(0, tall * 0.5, -deep * 0.62);
+  while (camera.updateMatrixWorld(), camera.updateProjectionMatrix(), Math.max(Math.abs(new THREE.Vector3(wide / 2, 0, tall / 2).project(camera).x), -new THREE.Vector3(0, 0, tall).project(camera).y) > 0.97) camera.position.add(new THREE.Vector3(0, tall * 0.03, tall * 0.05));
+  Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide });
+}
 camera.updateMatrixWorld();
 for (const [at, name] of spots) {
   const label = document.createElement("b");
-  const p = new THREE.Vector3(at - wide / 2, 0, 11).project(camera);
+  const big = rows > 1 ? row.children[at]!.position : null;
+  const p = (big ? new THREE.Vector3(big.x - wide / 2, 0, big.z + tall * 0.55) : new THREE.Vector3(at - wide / 2, 0, 11)).project(camera);
+  if (big) label.style.fontSize = "11px";
   label.style.left = `${((p.x + 1) / 2) * innerWidth}px`;
   label.style.top = `${((1 - p.y) / 2) * innerHeight}px`;
   label.textContent = name;

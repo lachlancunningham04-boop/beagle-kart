@@ -78,13 +78,6 @@ export type Style =
   | "carpark" | "exchange" | "substation" // halls: where the cars, the telephones and the power go
   | "chapel" | "timber" | "stone" | "mosque" | "gurdwara" | "temple"; // places of worship
 
-/** What people know a place by. Each has a model of its own, see landmarks.ts. */
-export type Famed =
-  | "harbourbridge" | "operahouse" | "sydneytower" // Sydney
-  | "storybridge" | "brisbanewheel" | "q1" // Brisbane and the Gold Coast
-  | "flindersstreet" | "artsspire" | "mcg" // Melbourne
-  | "tasmanbridge" | "kiamalight";
-
 /** Where in the world it is, and what that changes. */
 export interface Region {
   path: string[]; // the biggest first: australasia, australia, tasmania, hobart
@@ -203,7 +196,7 @@ export interface TownFile {
   bunting: number[];
   names: Array<{ text: string; board: string }>; // all made up
   famous?: Array<[name: string, x: number, y: number]>; // real, so only ever for the map and never for a sign
-  landmarks?: Array<[what: Famed, x: number, y: number, up: number, turn: number]>; // the ones with a model of their own, near or far
+  landmarks?: Array<[what: string, x: number, y: number, up: number, turn: number]>; // what everybody knows it by, the one that looks biggest first. See icons.ts and bigthings.ts
   marks: number; // how good a lap it is, out of 100
   credits: string[];
 }

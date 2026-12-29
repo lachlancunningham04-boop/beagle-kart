@@ -7,6 +7,7 @@ import { winterOf } from "./environment";
 import { Dice, holds, makeGrid, round } from "./geo";
 import { dress, grow, piersOf } from "./growth";
 import { lay } from "./infrastructure";
+import { LANDMARKS } from "./icons";
 import { famed, without } from "./landmarks";
 import type { Lap } from "./lap";
 import { Names } from "./names";
@@ -31,6 +32,10 @@ export function planTown(all: Survey, lap: Lap): TownFile {
   const edge = shores(site);
   const painting = paintTown(site, buildings, edge, laid);
   const things = grow(site, buildings, painting, edge, laid);
+  // The ones with a model come first, by the names people use for them.
+  const ours = known.flatMap(({ what, put: [, x, y] }) => (what ? [{ name: LANDMARKS[what].name, at: [x, y] as [number, number] }] : []));
+  const others = (survey.facts.famous ?? []).filter(({ at }) => !ours.some((o) => Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < 70));
+  const signposts = [...ours, ...others].filter(({ at }) => holds(site.box, ...at)).slice(0, 14).map(({ name, at }): [string, number, number] => [name, round(at[0]), round(at[1])]);
   return {
     version: 1,
     course: lap.course,
@@ -55,7 +60,7 @@ export function planTown(all: Survey, lap: Lap): TownFile {
     rocks: edge.stone,
     ...dress(site, buildings, laid),
     names: names.list,
-    ...(survey.facts.famous?.length && { famous: survey.facts.famous.filter(({ at }) => holds(site.box, ...at)).slice(0, 14).map(({ name, at }): [string, number, number] => [name, round(at[0]), round(at[1])]) }),
+    ...(signposts.length && { famous: signposts }),
     ...(known.length && { landmarks: known.map(({ put }) => put) }),
     marks: lap.marks,
     credits: survey.facts.credits,
