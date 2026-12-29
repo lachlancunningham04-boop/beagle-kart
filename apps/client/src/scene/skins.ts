@@ -5,8 +5,9 @@
 import * as THREE from "three";
 import { hour } from "./hours";
 import { air, outdoors } from "./weather";
-import { SUN, picked, seeded } from "./kit";
-import { shaded } from "./shade";
+import { sun } from "./sun";
+import { picked, seeded } from "./kit";
+import { racer, shaded } from "./shade";
 import type { Look } from "./looks";
 import tilesUrl from "../../../../art/kit/tiles.webp?url";
 
@@ -488,13 +489,13 @@ export function leafy(time: { value: number }): THREE.MeshLambertMaterial {
  */
 export function dappled(): THREE.MeshDepthMaterial {
   const material = new THREE.MeshDepthMaterial();
-  const [x, y, z] = SUN;
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = `varying vec3 vBeam;\n${shader.vertexShader}`.replace(
+    shader.uniforms.slide = sun.slide;
+    shader.vertexShader = `uniform vec2 slide;\nvarying vec3 vBeam;\n${shader.vertexShader}`.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
        vec3 stands = (modelMatrix * batchingMatrix * vec4(transformed, 1.0)).xyz;
-       vBeam = vec3(stands.xz - stands.y * vec2(${(x / y).toFixed(4)}, ${(z / y).toFixed(4)}), transformed.y);`,
+       vBeam = vec3(stands.xz + stands.y * slide, transformed.y);`,
     );
     shader.fragmentShader = `
       varying vec3 vBeam;
@@ -520,20 +521,20 @@ export function glossy(shine: number): THREE.MeshLambertMaterial {
   return material;
 }
 
-/** Car paint: the same shine over a picture of its own. */
-export function polished(map: THREE.Texture, shine: number): THREE.MeshLambertMaterial {
+/** A dog and his ute. The picture says how shiny each spot is, in the channel nobody else wants. */
+export function polished(map: THREE.Texture): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ map });
   material.onBeforeCompile = (shader) => {
-    shaded(shader);
+    racer(shader);
     shader.uniforms.dusk = hour.dusk;
     shader.uniforms.horizon = air.far;
     shader.fragmentShader = `uniform float dusk;\nuniform vec3 horizon;\n${shader.fragmentShader}`.replace(
       "#include <opaque_fragment>",
-      // Black tyres and trim are only half as shiny as the paint.
-      `float gleam = ${shine.toFixed(2)} * mix(0.4, 1.0, smoothstep(0.02, 0.2, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));\n${SHEEN}\n#include <opaque_fragment>`,
+      // All the way up is the light in his eye, which has to show in the shade as well.
+      `float gleam = diffuseColor.a;\n${SHEEN}\noutgoingLight += diffuseColor.rgb * smoothstep(0.985, 1.0, gleam) * (0.5 - 0.3 * dusk);\n#include <opaque_fragment>`,
     );
   };
-  material.customProgramCacheKey = () => `polished ${shine}`;
+  material.customProgramCacheKey = () => "polished";
   return material;
 }
 

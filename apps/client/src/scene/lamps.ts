@@ -132,6 +132,7 @@ function halos(bulbs: THREE.Vector3[]): THREE.Points {
       }`,
   });
   const points = new THREE.Points(new THREE.BufferGeometry().setFromPoints(bulbs), material);
+  points.userData.bulbs = bulbs; // shade.ts wants to know where the light falls
   points.onBeforeRender = (renderer) => (material.uniforms.tall!.value = renderer.domElement.height);
   return points;
 }

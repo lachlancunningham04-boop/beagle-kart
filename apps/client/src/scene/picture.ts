@@ -57,10 +57,10 @@ export class Picture {
   private readonly glow = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })) as [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
   private readonly small = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   private readonly steps = [
-    // Shrink it, keeping mostly what is bright. The sun is held back, or it would wash out everything.
+    // Shrink it, keeping only what is bright. The sun is held back, or it would wash out everything.
     { into: this.glow[0], wall: step(this.small, [1, 1], `
       vec3 c = min((at(vec2(-1, -1)) + at(vec2(1, -1)) + at(vec2(-1, 1)) + at(vec2(1, 1))) * 0.25, 2.0);
-      gl_FragColor = vec4(c * (0.06 + 0.94 * smoothstep(0.55, 1.15, max(c.r, max(c.g, c.b)))), 1.0);`) },
+      gl_FragColor = vec4(c * smoothstep(0.62, 1.15, max(c.r, max(c.g, c.b))), 1.0);`) },
     { into: this.glow[1], wall: step(this.glow[0], [1, 0], BLUR) },
     { into: this.glow[0], wall: step(this.glow[1], [0, 1], BLUR) },
     { into: this.glow[1], wall: step(this.glow[0], [2.4, 0], BLUR) },

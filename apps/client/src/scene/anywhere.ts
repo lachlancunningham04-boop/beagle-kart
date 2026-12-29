@@ -148,21 +148,19 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     ...(blocks.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
     ...(skyline.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: TOWERS })),
   ]);
-  let drawn = false; // everything shows in the first frame, which is when shadows are drawn
   return {
     root,
-    update(time, eye) {
+    update(time, eye, everything) {
       sea?.update(time);
       dogs.update(time, eye);
       for (const flock of flying) flock.update(time);
       bone.update(time);
-      blockwise(eye);
+      blockwise(eye, everything);
       known?.update(eye);
       summer.update(time);
       lit.update();
-      growing.update(time, eye, !drawn);
-      harbour.visible = !drawn || boats.length === 0 || boats.some(([x, y]) => Math.hypot(eye.x - x, eye.z + y) < BOATS * 0.7);
-      drawn = true;
+      growing.update(time, eye, everything);
+      harbour.visible = everything || boats.length === 0 || boats.some(([x, y]) => Math.hypot(eye.x - x, eye.z + y) < BOATS * 0.7);
     },
   };
 }

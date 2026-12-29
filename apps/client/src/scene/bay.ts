@@ -8,7 +8,8 @@ import { blimp, crowd, gulls } from "./alive";
 import { apartFrom, garden } from "./garden";
 import { ground } from "./ground";
 import { BUILDINGS, SMALL_THINGS, inView } from "./distant";
-import { Batch, PAINT, SUN, besideRoad, seeded, toWorld } from "./kit";
+import { aim } from "./sun";
+import { Batch, PAINT, besideRoad, seeded, toWorld } from "./kit";
 import { lamps } from "./lamps";
 import { Land, TOWN, away } from "./land";
 import { Lump } from "./lowpoly";
@@ -24,7 +25,8 @@ import * as town from "./town";
 
 export interface Scenery {
   root: THREE.Group;
-  update(time: number, eye: THREE.Vector3): void;
+  /** `everything` is for a frame when the shadows are drawn: nothing may be left out. */
+  update(time: number, eye: THREE.Vector3, everything: boolean): void;
 }
 
 export const BOATS = 290; // metres away that the marina stops being drawn, seen from its middle
@@ -102,20 +104,18 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
     ...models.detail.map((mesh) => ({ mesh, far: SMALL_THINGS })),
     ...[...models.blocks, ...(blocks.children as THREE.Mesh[])].map((mesh) => ({ mesh, far: BUILDINGS })),
   ]);
-  let drawn = false; // everything shows in the first frame, which is when shadows are drawn
   return {
     root,
-    update(time, eye) {
+    update(time, eye, everything) {
       sea.update(time);
       dogs.update(time, eye);
       for (const flock of birds) flock.update(time);
       bone.update(time);
-      blockwise(eye);
+      blockwise(eye, everything);
       summer.update(time);
       lit.update();
-      growing.update(time, eye, !drawn);
-      harbour.visible = !drawn || Math.hypot(eye.x - 20, eye.z + 120) < BOATS;
-      drawn = true;
+      growing.update(time, eye, everything);
+      harbour.visible = everything || Math.hypot(eye.x - 20, eye.z + 120) < BOATS;
     },
   };
 }
@@ -141,7 +141,7 @@ export function sunlight(road: Road, sun: THREE.DirectionalLight): void {
   const middle = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
   const long = points.reduce((far, p) => (p.distanceTo(middle) > far.distanceTo(middle) ? p : far)).clone().sub(middle).normalize();
   sun.target.position.copy(middle);
-  sun.position.set(...SUN).add(middle);
+  aim(sun);
   const { camera, mapSize } = sun.shadow;
   camera.up.crossVectors(sun.position.clone().sub(middle), long).normalize();
   camera.position.copy(sun.position);
@@ -154,9 +154,10 @@ export function sunlight(road: Road, sun: THREE.DirectionalLight): void {
     right: seen.max.x + room,
     bottom: seen.min.y - room,
     top: seen.max.y + room,
-    near: Math.max(1, -seen.max.z - 60),
+    near: -seen.max.z - 160, // towers a good way off reach the road when the sun is low
     far: -seen.min.z + 40,
   });
+  camera.updateProjectionMatrix(); // it only does this for itself the first time
   mapSize.set(4096, 2048);
 }
 

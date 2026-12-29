@@ -15,26 +15,25 @@ export interface Piece {
   far: number;
 }
 
-/** Call the answer every frame. The first time shows the lot, because that's when shadows are drawn. */
-export function inView(pieces: Piece[]): (eye: THREE.Vector3) => void {
+/** Call the answer every frame. `everything` shows the lot, for when the shadows are drawn. */
+export function inView(pieces: Piece[]): (eye: THREE.Vector3, everything: boolean) => void {
   const all = pieces.map(({ mesh, far }) => {
     mesh.geometry.computeBoundingSphere();
     return { mesh, far, near: mesh.geometry, plain: null as THREE.BufferGeometry | null };
   });
-  let drawn = false;
-  return (eye) => {
+  return (eye, everything) => {
     let busy = false;
     for (const piece of all) {
       const { center, radius } = piece.near.boundingSphere!;
       const away = center.distanceTo(eye);
-      piece.mesh.visible = !drawn || away < piece.far + radius / 2;
-      if (!drawn || piece.far < BUILDINGS) continue;
-      const rough = away > PLAIN + radius / 4;
+      piece.mesh.visible = everything || away < piece.far + radius / 2;
+      if (piece.far < BUILDINGS) continue;
+      // A little slack, so nothing flickers between the two on the line.
+      const rough = !everything && away > (PLAIN + radius / 4) * (piece.mesh.geometry === piece.plain ? 0.92 : 1);
       // One a frame, so nobody feels it.
       if (rough && !piece.plain && !busy && piece.mesh.visible) [piece.plain, busy] = [plainer(piece.near), true];
       piece.mesh.geometry = rough && piece.plain ? piece.plain : piece.near;
     }
-    drawn = true;
   };
 }
 

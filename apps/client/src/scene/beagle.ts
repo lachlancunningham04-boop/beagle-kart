@@ -9,6 +9,11 @@ const SHADE = "#dccdc2";
 const INK = "#1f1a20";
 const NOSE = "#2b2429";
 const PINK = "#d9808a";
+const GLINT = "#fefefe"; // the light in his eye
+
+/** How shiny each bit of him is: wet eyes and nose, soft ears, a brushed coat, and a scarf that isn't at all. */
+export const shine = (colour: string, { coat, scarf }: Livery): number =>
+  ({ [scarf]: 0.03, [coat.dark]: 0.24, [coat.tan]: 0.2, [coat.ear]: 0.3, [WHITE]: 0.14, [SHADE]: 0.1, [INK]: 0.4, [NOSE]: 0.8, "#5b4d55": 0.8, [PINK]: 0.5, [GLINT]: 1 })[colour] ?? 0.15;
 
 /** Sitting up in the tray, with his front paws on the back of the cab. */
 export function sitting(m: PixelModel, { coat, scarf }: Livery): void {
@@ -46,7 +51,7 @@ export function head(m: PixelModel, { coat }: Livery): void {
   const face: Paint = ({ x, y, z }) => {
     const out = Math.abs(z);
     if (x > 0.12 && near(y, out, 0.465, 0.205, 0.095, 0.072)) {
-      return near(y, z, 0.505, z > 0 ? 0.185 : -0.225, 0.026, 0.026) ? "#ffffff" : INK; // the light is off to one side for both
+      return near(y, z, 0.505, z > 0 ? 0.185 : -0.225, 0.026, 0.026) ? GLINT : INK; // the light is off to one side for both
     }
     if (x > 0.1 && near(y, out, 0.455, 0.215, 0.125, 0.105)) return coat.ear;
     if (x > 0.36 && Math.abs(y - (0.13 + Math.max(0, 0.5 - x) * 0.25)) < 0.016 && x < 0.62) return INK; // smile

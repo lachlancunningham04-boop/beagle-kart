@@ -2,6 +2,7 @@
 // to the right distance from the one before. Turning, braking and the wind all come for free.
 
 import * as THREE from "three";
+import { raced } from "./shade";
 import { air } from "./weather";
 
 const LINKS = 7;
@@ -39,7 +40,7 @@ export class Scarf {
     geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(LINKS * 24), 3));
     geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
     geo.setIndex(faces);
-    this.mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(geo, raced(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     this.mesh.frustumCulled = false;
   }
 

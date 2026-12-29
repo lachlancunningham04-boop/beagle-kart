@@ -3,6 +3,8 @@
 // work out how much sky each bit of ground can see. After that it costs one look at a small picture.
 
 import * as THREE from "three";
+import { hour } from "./hours";
+import { air } from "./weather";
 
 type Shader = Parameters<THREE.Material["onBeforeCompile"]>[0];
 type Box = readonly [west: number, north: number, wide: number, deep: number]; // in scene metres, x and z
@@ -13,7 +15,7 @@ const NOTHING = -999; // where there's no ground at all, like out at sea
 
 const nowhere = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
 nowhere.needsUpdate = true;
-/** The one everything is looking at: how open it is in red, and how high the ground is in green. */
+/** The one everything is looking at: how open it is in red, how high the ground is in green, and lamplight in blue. */
 const now = { map: { value: nowhere as THREE.Texture }, box: { value: new THREE.Vector4(0, 0, 0, 0) } };
 
 export interface Shade {
@@ -62,6 +64,15 @@ const openness = new THREE.ShaderMaterial({
     }`,
 });
 
+/** A round pool of lamplight. Has to match the ones lamps.ts lays on the road. */
+const pools = new THREE.ShaderMaterial({
+  blending: THREE.AdditiveBlending,
+  depthTest: false,
+  depthWrite: false,
+  vertexShader: "varying vec2 at;\nvoid main() { at = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }",
+  fragmentShader: "varying vec2 at;\nvoid main() { float near = max(0.0, 1.0 - length(at)); gl_FragColor = vec4(0.0, 0.0, near * near, 1.0); }",
+});
+
 /** Looks down on everything in `scene` that takes a shadow. What casts one too is standing on the rest. */
 export function bake(renderer: THREE.WebGLRenderer, scene: THREE.Scene, [west, north, wide, deep]: Box): Shade {
   scene.traverse((o) => {
@@ -101,6 +112,19 @@ export function bake(renderer: THREE.WebGLRenderer, scene: THREE.Scene, [west, n
   renderer.setRenderTarget(made);
   renderer.render(sheet, camera);
   sheet.geometry.dispose();
+  const bulbs: THREE.Vector3[] = [];
+  scene.traverse((o) => bulbs.push(...((o.userData.bulbs as THREE.Vector3[] | undefined) ?? [])));
+  if (bulbs.length) {
+    const lit = new THREE.InstancedMesh(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), pools, bulbs.length);
+    bulbs.forEach((bulb, i) => lit.setMatrixAt(i, new THREE.Matrix4().makeTranslation(bulb)));
+    lit.frustumCulled = false;
+    const clears = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.render(lit, camera);
+    renderer.autoClear = clears;
+    lit.geometry.dispose();
+    lit.dispose();
+  }
   ground.dispose();
   tops.dispose();
   renderer.setRenderTarget(was.target);
@@ -134,7 +158,8 @@ export function shaded(shader: Shader): void {
   );
   shader.fragmentShader = `uniform sampler2D shadeMap;\nuniform vec4 shadeBox;\nvarying vec3 vStands;\n${shader.fragmentShader}`.replace(
     "#include <aomap_fragment>",
-    `if (shadeBox.z > 0.0) {
+    `#include <aomap_fragment>
+     if (shadeBox.z > 0.0) {
        // A wall looks at the ground just in front of it, not at the floor inside.
        vec2 spot_ = (vStands.xz + inverseTransformDirection(normal, viewMatrix).xz * 1.1 - shadeBox.xy) / shadeBox.zw;
        vec2 rim_ = min(spot_, 1.0 - spot_);
@@ -150,5 +175,69 @@ export function shaded(shader: Shader): void {
 export function shady<M extends THREE.Material>(material: M): M {
   material.onBeforeCompile = shaded;
   material.customProgramCacheKey = () => "shady";
+  return material;
+}
+
+/**
+ * For whatever is racing. The shadow of a tree is full of holes, and picked out in spots on a dog and a ute
+ * it only looks dirty. So each part asks how much sun there is around the middle of it, a dozen looks in all,
+ * and mostly goes lighter and darker in one piece. Worked out per part, so karts can share their paint.
+ */
+export function racer(shader: Shader): void {
+  shaded(shader);
+  shader.uniforms.lampsOn = hour.lamps;
+  shader.uniforms.overcast = air.cover;
+  shader.vertexShader = `uniform sampler2D shadeMap;\nuniform vec4 shadeBox;\nvarying float vSun, vLamp;\n${shader.vertexShader}`
+    .replace(
+      "#include <shadowmap_pars_vertex>",
+      `#include <shadowmap_pars_vertex>
+       #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF) && NUM_DIR_LIGHT_SHADOWS > 0
+         uniform sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
+         float sunAt(vec3 at) {
+           vec4 on = directionalShadowMatrix[0] * vec4(at, 1.0);
+           vec3 p = on.xyz / on.w;
+           if (min(p.x, p.y) < 0.0 || max(p.x, max(p.y, p.z)) > 1.0) return 1.0;
+           return textureLod(directionalShadowMap[0], vec3(p.xy, p.z + directionalLightShadows[0].shadowBias), 0.0);
+         }
+       #endif`,
+    )
+    .replace(
+      "#include <shadowmap_vertex>",
+      `#include <shadowmap_vertex>
+       vec3 middle_ = modelMatrix[3].xyz;
+       vSun = 1.0;
+       #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF) && NUM_DIR_LIGHT_SHADOWS > 0
+         float got_ = 0.0;
+         for (int i = 0; i < 12; i++) {
+           float turn_ = float(i) * 2.4;
+           got_ += sunAt(middle_ + vec3(cos(turn_), 0.0, sin(turn_)) * 1.25 * sqrt((float(i) + 0.5) / 12.0) + vec3(0.0, 0.5, 0.0));
+         }
+         got_ /= 12.0;
+         vSun = mix(1.0, got_ * got_, directionalLightShadows[0].shadowIntensity); // squared, so thin leaves still count
+       #endif
+       vec2 pool_ = (middle_.xz - shadeBox.xy) / max(shadeBox.zw, 1.0);
+       vLamp = shadeBox.z > 0.0 ? min(1.0, textureLod(shadeMap, vec2(pool_.x, 1.0 - pool_.y), 0.0).b) : 0.0;`,
+    );
+  shader.fragmentShader = `uniform float lampsOn, overcast;\nvarying float vSun, vLamp;\n${shader.fragmentShader}`.replace(
+    "#include <aomap_fragment>",
+    `#if NUM_DIR_LIGHTS > 0
+       vec3 full_ = directionalLights[0].color * BRDF_Lambert(diffuseColor.rgb);
+       float side_ = dot(normal, directionalLights[0].direction);
+       vec3 flat_ = full_ * max(side_, 0.0);
+       float speck_ = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(flat_, vec3(1.0)), 0.0001), 0.0, 1.0);
+       // The light wraps round a little past where it should stop, which is what makes them look like toys.
+       reflectedLight.directDiffuse = full_ * max((side_ + 0.22) / 1.22, 0.0) * mix(vSun, speck_, side_ > 0.02 ? 0.25 : 0.0);
+     #endif
+     // Less light off the sky under a tree, and bluer.
+     reflectedLight.indirectDiffuse *= mix(vec3(1.0), mix(vec3(0.68, 0.8, 0.98), vec3(1.0), vSun), 1.0 - 0.7 * overcast);
+     reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.62, 0.24) * (vLamp * lampsOn * (0.6 + 1.3 * max(dot(normal, viewMatrix[1].xyz), 0.0)));
+     #include <aomap_fragment>`,
+  );
+}
+
+/** The same, for something with no shine to it. */
+export function raced<M extends THREE.Material>(material: M): M {
+  material.onBeforeCompile = racer;
+  material.customProgramCacheKey = () => "raced";
   return material;
 }

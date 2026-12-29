@@ -32,18 +32,19 @@ export function planted(models: Pick<Models, "kit">, spots: Spot[]) {
     const id = root.addInstance(near);
     root.setMatrixAt(id, frame);
     root.setColorAt(id, tint);
-    return { id, reach: CLOSE[kind] ?? USUALLY, near, far, close: true, shown: true, at: new THREE.Vector3().setFromMatrixPosition(frame) };
+    const reach = (CLOSE[kind] ?? USUALLY) * Math.max(1, frame.getMaxScaleOnAxis()); // a big one shows its corners from further away
+    return { id, reach, near, far, close: true, shown: true, at: new THREE.Vector3().setFromMatrixPosition(frame) };
   });
   return {
     root,
-    /** `everything` is for the one frame when the shadows are drawn. */
+    /** `everything` is for a frame when the shadows are drawn. */
     update(clock: number, eye: THREE.Vector3, everything: boolean) {
       time.value = clock;
       for (const one of all) {
         const away = one.at.distanceTo(eye);
         const shown = everything || away < GONE;
         // A little slack, so nothing flickers between the two on the line.
-        const close = everything || away < one.reach + (one.close ? 4 : 0);
+        const close = everything || away < one.reach * (one.close ? 1.12 : 1);
         if (shown !== one.shown) root.setVisibleAt(one.id, (one.shown = shown));
         if (close !== one.close) root.setGeometryIdAt(one.id, (one.close = close) ? one.near : one.far);
       }

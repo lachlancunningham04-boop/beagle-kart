@@ -12,12 +12,19 @@ import type { Livery } from "./livery";
 import { Drum } from "./lowpoly";
 import { PixelModel } from "./pixels";
 import { climb, hop, under } from "./relief";
+import { raced, racer } from "./shade";
 import { Scarf } from "./scarf";
 import { painted, polished } from "./skins";
-import { AXLES, TRACK, WHEEL, ute, wheel } from "./ute";
+import { AXLES, TRACK, WHEEL, shine, ute, wheel } from "./ute";
 
 const PIXEL = 0.024; // metres
 const plastic = painted();
+const worn = plastic.onBeforeCompile;
+plastic.onBeforeCompile = (shader, renderer) => {
+  worn(shader, renderer);
+  racer(shader);
+};
+plastic.customProgramCacheKey = () => "raced plastic";
 
 type Look = ReturnType<typeof dress>;
 const looks = new Map<Livery, Look>();
@@ -38,11 +45,10 @@ function dress(livery: Livery) {
   beagle.ear(m, livery, "upper");
   m.next();
   beagle.ear(m, livery, "lower");
-  const { parts, material } = m.finish();
-  const paintwork = polished(material.map!, 0.95);
-  const coat = polished(material.map!, 0.34); // a well brushed dog
-  for (const m of [coat, paintwork]) m.userData.shared = true;
-  const [car, tyre, dog, tail, head, upper, lower] = parts.map((part, i) => () => new THREE.Mesh(part, i < 2 ? paintwork : coat)) as Array<() => THREE.Mesh>;
+  const { parts, material } = m.finish((colour, part) => (part < 2 ? shine(colour) : beagle.shine(colour, livery)), [5, 6]); // the ears are the round ones
+  const paintwork = polished(material.map!);
+  paintwork.userData.shared = true;
+  const [car, tyre, dog, tail, head, upper, lower] = parts.map((part) => () => new THREE.Mesh(part, paintwork)) as Array<() => THREE.Mesh>;
   return { car: car!, tyre: tyre!, dog: dog!, tail: tail!, head: head!, upper: upper!, lower: lower! };
 }
 
@@ -53,6 +59,7 @@ function look(livery: Livery): Look {
 
 export class KartModel {
   readonly root = new THREE.Group(); // where it is
+  private readonly under = shadow();
   private readonly frame = new THREE.Group(); // which way it points
   private readonly body = new THREE.Group(); // leans and bounces
   private readonly head = new THREE.Group();
@@ -83,7 +90,7 @@ export class KartModel {
     this.bath = new Bath((x, y, z) => splash(this.body.localToWorld(new THREE.Vector3(x, y, z))));
     this.scarf = new Scarf(livery.scarf);
     this.root.add(this.frame, this.scarf.mesh);
-    this.frame.add(shadow(), this.body);
+    this.frame.add(this.under, this.body);
     const made = look(livery);
     this.body.add(made.car(), plate(name), this.bath.mesh);
     this.addWheels(made);
@@ -181,6 +188,9 @@ export class KartModel {
     const rattle = Math.sin(time * 31) * 0.008 * revving * Math.min(1, 0.4 + kart.speed / 20);
     this.body.position.y = this.hop + rattle;
     this.body.rotation.set(-this.lean, 0, this.pitch);
+    const off = Math.max(0, this.hop - 0.04); // the springs let the wheels stay down for the first bit
+    for (const wheel of this.wheels) wheel.position.y = off;
+    this.under.scale.y = 1 + off; // contact.ts reads this
 
     for (const wheel of this.wheels) wheel.rotation.z -= ((kart.rev > 0 ? 24 : kart.speed) / WHEEL) * dt;
     const lock = -steer * 0.42 - kart.slip * 0.8;
@@ -245,7 +255,7 @@ function plate(name: string): THREE.Mesh {
     g.textBaseline = "middle";
     g.fillText(name.toUpperCase(), 128, 52, 220);
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.21), new THREE.MeshLambertMaterial({ map }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.21), raced(new THREE.MeshLambertMaterial({ map })));
   mesh.position.set(-1.375, 0.98, 0);
   mesh.rotation.y = -Math.PI / 2;
   return mesh;

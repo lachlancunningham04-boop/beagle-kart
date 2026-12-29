@@ -27,6 +27,7 @@ import { loadKit, loadModels } from "./scene/models";
 import { Park, YARD_BOX, strays } from "./scene/park";
 import { Party } from "./scene/party";
 import { bake, shadeWith, type Shade } from "./scene/shade";
+import { aim, turnSun } from "./scene/sun";
 import { Picture, nextGrain, savedGrain } from "./scene/picture";
 import { Puffs } from "./scene/puffs";
 import { layOut, stand, under } from "./scene/relief";
@@ -147,7 +148,7 @@ let lobby = false; // rather than the home screen
 let playing = false; // driving round the park, with the lobby folded away
 let left = -1; // the green light of a race we've walked away from, so it doesn't pull us back in
 let told = 0; // seconds since the others heard where our dog is
-let freshly: "town" | "park" | null = null; // whichever was drawn last, because each needs its shadows done again
+let freshly: "town" | "park" | null = null; // whichever was drawn last
 
 function mine(karts: KartState[]): KartState {
   return karts.find((k) => k.id === race.myId)!;
@@ -524,7 +525,9 @@ function yardFrame(elapsed: number, dt: number): void {
     if (playing) controls = input.read(DT);
     park.step(playing ? controls : null, DT);
   }
-  park.update(clock, dt, chase.camera.position, timeOf(0, hours));
+  const time = timeOf(0, hours);
+  turn(time.gold, dt);
+  park.update(clock, dt, chase.camera.position, time);
   if (playing) {
     chase.update(park.me, clock, dt);
     sound.drive(park.me, clock);
@@ -549,13 +552,23 @@ function yardFrame(elapsed: number, dt: number): void {
 
 const shades: { town?: Shade; park?: Shade } = {};
 
-/** Neither place moves, so shadows are drawn once each time we turn up. */
+/** Neither place moves, so shadows are only drawn when we first turn up, and again if the sun has moved. */
+const stale = new Set(["town", "park"]);
+
+function turn(gold: number, dt: number): void {
+  if (!turnSun(gold, dt)) return;
+  sunlight(road, sun);
+  if (park) aim(park.sun);
+  stale.add("town").add("park");
+}
+
 function shadows(where: "town" | "park"): void {
-  if (freshly === where) return;
-  freshly = where;
-  renderer.shadowMap.needsUpdate = true;
+  const { shadow } = where === "park" ? park!.sun : sun;
+  shadow.autoUpdate = false;
   shades[where] ??= where === "park" ? bake(renderer, park!.scene, YARD_BOX) : bake(renderer, scene, lapBox(road));
-  shadeWith(shades[where]);
+  if (stale.delete(where)) shadow.needsUpdate = true;
+  if (freshly !== where) shadeWith(shades[where]);
+  freshly = where;
 }
 
 function frame(now: number): void {
@@ -600,8 +613,10 @@ function frame(now: number): void {
     const until = Math.max(0, ...race.state.hotScents.filter((h) => h.line === i).map((h) => h.untilTick));
     trail.update(Math.min(1, Math.max(0, (until - race.state.tick) / STEP_HZ)), clock, dt);
   });
-  scenery.update(clock, chase.camera.position);
   const done = mode === "title" ? 0 : progress(road, kart) / road.raceLength;
+  const time = held ?? timeOf(done, hours);
+  turn(time.gold, held ? Infinity : dt);
+  scenery.update(clock, chase.camera.position, stale.has("town"));
   if (!held) {
     // It changes gently on the way round, and straight away for a new race or a press of the button.
     const turned = done > 0.42;
@@ -610,7 +625,7 @@ function frame(now: number): void {
   }
   above.update(clock, dt, chase.camera);
   drops.update(dt, chase.camera.position);
-  daylight.drift(held ?? timeOf(done, hours), held ? Infinity : dt);
+  daylight.drift(time, held ? Infinity : dt);
   shadows("town");
   picture.draw(scene, chase.camera, chase.rush);
 }
@@ -815,7 +830,6 @@ async function open(): Promise<void> {
   park = new Park(look, { splash: () => playing && sound.splash(), boing: (speed) => playing && sound.boing(speed) });
   gather();
   resize();
-  renderer.shadowMap.autoUpdate = false;
   listen();
   if (new URLSearchParams(location.search).has("perf")) hud.perf.hidden = false;
   last = performance.now();
@@ -850,6 +864,7 @@ void open();
 Object.assign(window, {
   __bk: {
     state: () => race.state,
+    before: () => before,
     myId: () => race.myId,
     net: () => live && { ...live.stats, pace: live.pace, delay: mates.link?.delay },
     mode: () => mode,
@@ -868,6 +883,7 @@ Object.assign(window, {
       above.drift(kind, 0, Infinity);
       above.hold(flash);
     },
+    renderer,
     draws: () => ({ ...renderer.info.render }),
   },
 });

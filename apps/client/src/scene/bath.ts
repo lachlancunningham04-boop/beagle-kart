@@ -2,6 +2,7 @@
 // one next to it. That is enough for it to pile up in corners and slop over the side.
 
 import * as THREE from "three";
+import { raced } from "./shade";
 
 const N = 11; // columns each way
 const LONG = 1.32;
@@ -27,7 +28,7 @@ export class Bath {
   constructor(private readonly splash: (x: number, y: number, z: number) => void) {
     const geo = new THREE.PlaneGeometry(LONG, WIDE, N - 1, N - 1).rotateX(-Math.PI / 2);
     geo.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(N * N * 3), 3));
-    this.mesh = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: "#9fdcec" }));
+    this.mesh = new THREE.Mesh(geo, raced(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: "#9fdcec" })));
     this.mesh.position.set(-0.5, REST, 0);
     this.draw();
   }

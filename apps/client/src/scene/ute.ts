@@ -18,6 +18,10 @@ const AMBER = "#f58a2c";
 const STOP = "#d2342c";
 const STEEL = "#b9bcc4";
 
+/** Clean paint, cleaner glass, and rubber and plastic that hardly shine at all. */
+export const shine = (colour: string): number =>
+  ({ [PLASTIC]: 0.22, [DARK]: 0.12, [GLASS]: 0.98, [SHEEN]: 0.98, [SEATS]: 0.7, [STEEL]: 0.8, [STOP]: 0.9, [AMBER]: 0.9, [LAMP]: 0.95 })[colour] ?? 0.85;
+
 const BELT = 1.16; // where the paint stops and the glass starts
 const TRAY = 0.88;
 const RIM = 1.24;
@@ -73,8 +77,8 @@ export function ute(m: PixelModel, { van: paint, trim }: Livery): void {
 
   // The tray.
   const wall: Paint = ({ x, y, z }) => (y > RIM - 0.05 ? PLASTIC : x < BACK + 0.01 && Math.abs(z) > 0.52 ? (y > 1.08 ? AMBER : STOP) : paint);
-  for (const z of [-1, 1]) m.box([(BACK + 0.15) / 2, (TRAY + RIM) / 2, z * 0.68], [0.15 - BACK, RIM - TRAY, 0.12], wall);
-  m.box([BACK + 0.06, (TRAY + RIM) / 2, 0], [0.13, RIM - TRAY, 1.47], wall);
+  for (const z of [-1, 1]) m.chunk([(BACK + 0.15) / 2, (TRAY + RIM) / 2, z * 0.68], [0.15 - BACK, RIM - TRAY, 0.12], 0.035, wall);
+  m.chunk([BACK + 0.06, (TRAY + RIM) / 2, 0], [0.13, RIM - TRAY, 1.47], 0.035, wall);
 }
 
 /** One wheel, standing at the middle of its own axle, which runs along z. */

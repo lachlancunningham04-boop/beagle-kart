@@ -2,6 +2,7 @@
 // one shared picture, and each pixel is asked what colour it is from where it sits on the model.
 
 import * as THREE from "three";
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { seeded } from "./kit";
 
 export type Point = [x: number, y: number, z: number];
@@ -76,8 +77,17 @@ export class PixelModel {
     return this.loft([ring(-h / 2, 1), ring(h / 2, taper)], paint);
   }
 
-  /** Paints the lot. One shape for each part, all sharing the picture. */
-  finish(): { parts: THREE.BufferGeometry[]; material: THREE.MeshLambertMaterial } {
+  /** A box with its top edges planed off, so they catch the light. */
+  chunk([x, y, z]: Point, [w, h, d]: Point, edge: number, paint: Paint): this {
+    const ring = (up: number, less: number): Point[] => ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([a, b]) => [x + a * (w / 2 - less), y + up, z + b * (d / 2 - less)]);
+    return this.loft([ring(-h / 2, 0), ring(h / 2 - edge, 0), ring(h / 2, edge)], paint);
+  }
+
+  /**
+   * Paints the lot. One shape for each part, all sharing the picture. `gloss` is how shiny a colour is, from
+   * 0 to 1, and parts in `round` keep their corners but have the light roll across them.
+   */
+  finish(gloss: (colour: string, part: number) => number = () => 1, round: number[] = []): { parts: THREE.BufferGeometry[]; material: THREE.MeshLambertMaterial } {
     const at = new THREE.Vector3();
     const patches = this.sides.map((side) => {
       // Laid out flat, with the first edge along the bottom.
@@ -119,13 +129,14 @@ export class PixelModel {
           at.copy(side.corners[0]).addScaledVector(along, px).addScaledVector(up, from[1] + v * size[1]);
           const [left, right] = [THREE.MathUtils.lerp(start[0], startTop[0], v), THREE.MathUtils.lerp(end[0], endTop[0], v)];
           const u = THREE.MathUtils.clamp((px - left) / (right - left || 1), 0, 1);
-          colour.set(typeof side.paint === "string" ? side.paint : side.paint(at, u, v)).convertLinearToSRGB();
+          const paint = typeof side.paint === "string" ? side.paint : side.paint(at, u, v);
+          colour.set(paint).convertLinearToSRGB();
           // Brushed on in blocks, no two quite the same.
           const block = blocks[Math.floor(cj / 3) * (Math.ceil(w / 4) + 1) + Math.floor((ci + slide) / 4)]!;
           const k = 1 + (block - 0.5) * 0.04;
           const spot = ((y + j) * WIDE + x + i) * 4;
           data.set([colour.r * k * 255, colour.g * k * 255, colour.b * k * 255].map((v) => Math.min(255, v)), spot);
-          data[spot + 3] = 255;
+          data[spot + 3] = Math.round(gloss(paint, side.part) * 255);
         }
       }
       for (const k of [0, 1, 2, 0, 2, 3]) {
@@ -143,7 +154,7 @@ export class PixelModel {
       geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv[i]!, 2));
       geo.computeVertexNormals();
-      return geo;
+      return round.includes(i) ? toCreasedNormals(geo, 1.3) : geo;
     });
     return { parts, material: new THREE.MeshLambertMaterial({ map }) };
   }

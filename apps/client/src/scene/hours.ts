@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import type { Look } from "./looks";
+import { sun as shining } from "./sun";
 import { air } from "./weather";
 
 // Far things go pale and blue long before they disappear, even on a clear day.
@@ -129,7 +130,10 @@ export function lighting(fog: THREE.Fog, sky: THREE.HemisphereLight, sun: THREE.
     sky.intensity *= 1 + cover.value * 0.35 - gloom.value * 0.55 * (1 - dusk);
     sky.intensity += flash.value;
     sun.intensity *= 1 - cover.value * (0.72 + 0.2 * gloom.value) * (1 - 0.5 * dusk);
-    fog.near = 40 - 36 * murk.value;
+    // The bit of cloud that covers for the sun moving, see sun.ts.
+    sun.intensity *= 1 - 0.4 * shining.cloud.value;
+    sun.shadow.intensity = 0.78 * (1 - 0.9 * shining.cloud.value);
+    fog.near = 55 - 51 * murk.value;
     fog.far = 700 - 540 * Math.sqrt(murk.value);
     air.far.value.copy(fog.color);
     hour.lamps.value = Math.max(dusk, smoothstep(gloom.value, 0.4, 1) * 0.55, dust.value * 0.5);
