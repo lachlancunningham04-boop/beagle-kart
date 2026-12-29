@@ -37,7 +37,6 @@ import { layOut, stand, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
 import { keep, take } from "./shelf";
-import { Song } from "./song";
 import { Sound } from "./sound";
 
 const made = await whichTown();
@@ -50,7 +49,6 @@ if (made) layOut(road, made);
 const hud = new Hud();
 const input = new Input(hud.pad);
 const sound = new Sound();
-const song = new Song();
 const menu = new Menu(hud.title, () => sound.blip(false));
 let cover = menu.cover();
 const mates = new Mates(course, made, {
@@ -555,7 +553,6 @@ function raise(): void {
   mode = "intro";
   root.hidden = hear.hidden = false;
   sound.tryWake();
-  song.load();
   root.addEventListener("click", lower);
   addEventListener("keydown", lower, { capture: true });
 }
@@ -612,11 +609,11 @@ let twinkled = 0;
 function spaceSound(on: Intro, space: Space, dt: number): void {
   const { part, near, kart } = space;
   const falling = part === "fall";
-  sound.space(falling || !song.missing ? 0 : 1); // it's in the tune's key, not the song's
+  sound.space(falling ? 0 : 1);
   if (part === "spin") sound.rest();
   else sound.drive(kart, clock, near * 0.8, part === "leap" ? 2.4 - near * 1.4 : 1); // squeakier as he shrinks
   twinkled += dt;
-  if (!falling && song.missing && twinkled > 0.42) {
+  if (!falling && twinkled > 0.42) {
     twinkled = Math.random() * 0.25;
     sound.twinkle();
   }
@@ -642,11 +639,10 @@ function trackside(on: Intro, dt: number): void {
   Object.assign(ear, { id: kart.id, away, boost: kart.boostLeft });
 }
 
-/** The song goes all through the introduction and on to the home screen. If it can't, the tune does from the green light. */
-function music(dt: number): void {
-  const here = intro !== null || (mode === "title" && !lobby && !playing);
-  song.update(here, here && sound.on && !document.hidden ? (intro ? 0.7 : 0.4) : 0, dt, cover.bottom);
-  sound.music(!song.missing || !here ? 0 : !intro ? 0.3 : intro.gone && !intro.space ? 0.5 : 0);
+/** The tune plays from the green light in the introduction, and on through the home screen. */
+function tuneLoud(): number {
+  if (intro) return intro.gone && !intro.space ? 0.5 : 0;
+  return mode === "title" && !lobby && !playing ? 0.3 : 0;
 }
 
 let last = 0;
@@ -716,7 +712,7 @@ function frame(now: number): void {
   const dt = Math.min(0.1, Math.max(0, elapsed));
   clock += dt;
   howls.hidden = !mates.link || !(playing || mode === "race");
-  music(dt);
+  sound.music(tuneLoud());
   if (intro) hear.textContent = sound.on ? "Sound off" : "Sound on";
   if (intro?.space) return spaceFrame(intro, intro.space, elapsed, dt);
   if (!scenery || (mode === "title" && lobby)) return yardFrame(elapsed, dt);
@@ -919,10 +915,7 @@ function listen(): void {
   });
   addEventListener("resize", resize);
   addEventListener("hashchange", () => invitation() && location.reload()); // someone pasted a mate's link over ours
-  document.addEventListener("visibilitychange", () => {
-    sound.hide(document.hidden);
-    if (document.hidden) music(0); // nothing's drawn while it's hidden
-  });
+  document.addEventListener("visibilitychange", () => sound.hide(document.hidden));
 }
 
 /** The town to load, or null for Nelson Bay: the one our mates are racing in, or else the one in `?town=`. */
@@ -1020,6 +1013,7 @@ async function moveIn(): Promise<void> {
   await renderer.compileAsync(scene, chase.camera);
   scenery = built;
   if (mode === "title" && !lobby) chase.cut();
+  if (intro) void sound.load();
   arrive();
 }
 
@@ -1051,7 +1045,6 @@ Object.assign(window, {
     intro: () => intro,
     frame,
     sound,
-    song,
     renderer,
     draws: () => ({ ...renderer.info.render }),
   },
