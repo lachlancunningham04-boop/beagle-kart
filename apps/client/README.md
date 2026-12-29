@@ -26,6 +26,10 @@ npm run serve                      # with the race server, for "Race a mate"
   a race. They never ask how the kart moves.
 - `src/race/solo.ts` runs `packages/kart` on its own. `src/race/live.ts` is a race on the
   server: it predicts every kart, then eases towards what the server says.
+- `src/sound.ts` makes every sound from tones and noise. The one recording is the tune, "Sunny City" by
+  MintoDog (CC0, so free for anything: https://opengameart.org/content/sunny-city).
+- `src/song.ts` is the introduction's song, played by SoundCloud's embedded player. Never put a copy of it in
+  the repo: it's all rights reserved. The tune above is for when SoundCloud can't be reached.
 - `src/mates.ts`: the room screen: code, link, square code, names, ready.
 - `src/race/towns.ts`: hands a built town to the race server, and fetches the one a mate is racing in.
 - `src/scene/`: Nelson Bay (`bay.ts` says what stands where, `town.ts` has the pieces), kart,

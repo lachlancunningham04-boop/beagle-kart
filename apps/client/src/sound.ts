@@ -1,6 +1,11 @@
-// Every sound is made here from tones and noise, so there is nothing to download.
+// Every sound is made here from tones and noise. The one thing to download is the tune.
 
 import type { KartState } from "@beagle/protocol";
+// "Sunny City" by MintoDog, given away as CC0: https://opengameart.org/content/sunny-city
+import tune from "./music/sunny-city.mp3?url";
+
+const TUNE = { from: 0.2, long: 80 }; // seconds; the file runs on a bit past the end so the join can't be heard
+const TWINKLES = [698, 784, 880, 1047, 1175, 1397, 1568]; // in the same key as the tune
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -11,7 +16,34 @@ export class Sound {
   private wind!: GainNode;
   private rain!: GainNode;
   private gale!: ReturnType<Sound["noise"]>;
+  private pad!: GainNode;
+  private band!: GainNode;
+  private early: AudioContext | null = null; // made before anybody has tapped, and not allowed to play yet
   private muted = false;
+  private song: AudioBuffer | null = null;
+  private fetched = false;
+  private playing: AudioBufferSourceNode | null = null;
+  private loud = 0;
+
+  /** Whether anything can be heard. */
+  get on(): boolean {
+    return this.ctx?.state === "running" && !this.muted;
+  }
+
+  /** Some browsers let a page they know play straight away. If this one doesn't, nothing's lost. */
+  tryWake(): void {
+    if (this.ctx || this.early) return;
+    try {
+      const ctx = (this.early = new AudioContext());
+      const go = () => {
+        if (ctx.state === "running" && !this.ctx) this.build(ctx);
+      };
+      ctx.addEventListener("statechange", go);
+      go();
+    } catch {
+      // No sound on this device.
+    }
+  }
 
   /** Browsers only allow sound after a tap, so call this from one. */
   wake(): void {
@@ -21,10 +53,15 @@ export class Sound {
     }
     let ctx: AudioContext;
     try {
-      ctx = new AudioContext();
+      ctx = this.early ?? new AudioContext();
     } catch {
       return; // no sound on this device; the race carries on
     }
+    void ctx.resume();
+    this.build(ctx);
+  }
+
+  private build(ctx: AudioContext): void {
     this.ctx = ctx;
     this.out = ctx.createGain();
     this.out.gain.value = this.muted ? 0 : 0.7;
@@ -56,6 +93,105 @@ export class Sound {
     this.wind = this.noise("lowpass", 520, 0.4).gain;
     this.rain = this.noise("bandpass", 2400, 0.3).gain;
     this.gale = this.noise("bandpass", 380, 1.6);
+
+    this.band = ctx.createGain();
+    this.band.gain.value = 0;
+    this.band.connect(this.out);
+
+    // One soft wide chord, for space.
+    this.pad = ctx.createGain();
+    this.pad.gain.value = 0;
+    const soft = ctx.createBiquadFilter();
+    soft.type = "lowpass";
+    soft.frequency.value = 620;
+    soft.connect(this.pad).connect(this.out);
+    const sway = ctx.createOscillator();
+    const swing = ctx.createGain();
+    sway.frequency.value = 0.21;
+    swing.gain.value = 260;
+    sway.connect(swing).connect(soft.frequency);
+    sway.start();
+    for (const pitch of [87.3, 130.8, 174.6, 220, 329.6, 392]) {
+      for (const off of [-5, 5]) {
+        const voice = ctx.createOscillator();
+        voice.type = "sawtooth";
+        voice.frequency.value = pitch;
+        voice.detune.value = off;
+        voice.connect(soft);
+        voice.start();
+      }
+    }
+  }
+
+  /** Nothing while nobody's looking at the page, and back where it was after. */
+  hide(hidden: boolean): void {
+    if (hidden) void this.ctx?.suspend();
+    else void this.ctx?.resume();
+  }
+
+  /** Gets the tune ready, so it can come in on time. */
+  async load(): Promise<void> {
+    if (this.fetched) return;
+    this.fetched = true;
+    try {
+      const file = await (await fetch(tune)).arrayBuffer();
+      this.song = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(file);
+    } catch {
+      // It carries on without.
+    }
+  }
+
+  /** How loud the tune should be, once a frame. It starts from the top, and stops once it has faded out. */
+  music(loud: number): void {
+    if (!this.ctx || (this.muted && !this.playing)) return;
+    if (loud > 0) void this.load();
+    if (!this.song || loud === this.loud) return;
+    this.loud = loud;
+    const now = this.ctx.currentTime;
+    if (loud > 0 && !this.playing) {
+      const source = (this.playing = this.ctx.createBufferSource());
+      source.buffer = this.song;
+      source.loop = true;
+      source.loopStart = TUNE.from;
+      source.loopEnd = TUNE.from + TUNE.long;
+      source.connect(this.band);
+      this.band.gain.cancelScheduledValues(now);
+      this.band.gain.setValueAtTime(loud, now);
+      source.start(now, 0);
+    } else this.band.gain.setTargetAtTime(loud, now, loud ? 0.4 : 0.25);
+    if (loud === 0) {
+      this.playing?.stop(now + 1.5);
+      this.playing = null;
+    }
+  }
+
+  /** The chord, 0 to 1, once a frame. */
+  space(loud: number): void {
+    this.pad?.gain.setTargetAtTime(loud * 0.055, this.ctx!.currentTime, 0.3);
+  }
+
+  /** A star, and its echoes. */
+  twinkle(): void {
+    const pitch = TWINKLES[Math.floor(Math.random() * TWINKLES.length)]!;
+    [0.07, 0.035, 0.015].forEach((loud, i) => this.tone(pitch * 2, 0.5, loud, "sine", i * 0.27));
+  }
+
+  /** Something small a long way up, on its way down. */
+  whistle(from: number, to: number, long: number): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const voice = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    voice.type = "triangle";
+    voice.frequency.setValueAtTime(from, now);
+    voice.frequency.exponentialRampToValueAtTime(to, now + long);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.1, now + 0.12);
+    gain.gain.setValueAtTime(0.1, now + long * 0.8);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + long);
+    voice.connect(gain).connect(this.out);
+    voice.start(now);
+    voice.stop(now + long);
   }
 
   mute(muted: boolean): void {
@@ -71,23 +207,23 @@ export class Sound {
     }
   }
 
-  /** Engine, tyres and wind, once a frame. */
-  drive(kart: KartState, time: number): void {
+  /** Engine, tyres and wind, once a frame. `near` is 1 on board, and `bend` is the pitch, for one going by. */
+  drive(kart: KartState, time: number, near = 1, bend = 1): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const boost = kart.boostLeft > 0 ? 1 : 0;
     const pace = kart.rev > 0 ? Math.min(0.9, 0.3 + kart.rev * 0.4) : kart.speed / 27; // 1 is flat out
     // Three soft gears, so it climbs instead of droning.
     const gear = Math.min(2, Math.floor(pace * 2.6));
-    const revs = 46 + (pace * 2.6 - gear) * 26 + gear * 15 + boost * 16 + Math.sin(time * 40) * 1.5;
+    const revs = (46 + (pace * 2.6 - gear) * 26 + gear * 15 + boost * 16 + Math.sin(time * 40) * 1.5) * bend;
     this.engine.low.frequency.setTargetAtTime(revs, now, 0.05);
     this.engine.high.frequency.setTargetAtTime(revs * 2.01, now, 0.05);
-    this.engine.tone.frequency.setTargetAtTime(260 + pace * 480 + boost * 500, now, 0.06);
-    this.engine.gain.gain.setTargetAtTime(0.13 + pace * 0.07, now, 0.08);
+    this.engine.tone.frequency.setTargetAtTime((260 + pace * 480 + boost * 500) * bend, now, 0.06);
+    this.engine.gain.gain.setTargetAtTime((0.13 + pace * 0.07) * near, now, 0.08);
     const sliding = kart.driftDir !== 0 ? 1 : 0;
     this.tyres.tone.frequency.setTargetAtTime(760 + kart.driftCharge * 520 + Math.sin(time * 23) * 60, now, 0.03);
-    this.tyres.gain.gain.setTargetAtTime(sliding * 0.2, now, 0.05);
-    this.wind.gain.setTargetAtTime(pace * pace * 0.09 + boost * 0.1, now, 0.12);
+    this.tyres.gain.gain.setTargetAtTime(sliding * 0.2 * near, now, 0.05);
+    this.wind.gain.setTargetAtTime((pace * pace * 0.09 + boost * 0.1) * near, now, 0.12);
   }
 
   /** Rain on the bonnet and wind round the houses, once a frame. */

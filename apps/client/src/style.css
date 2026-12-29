@@ -1517,6 +1517,48 @@ input::placeholder {
   opacity: 0.6;
 }
 
+#hear {
+  position: fixed;
+  left: calc(8px + var(--left));
+  bottom: calc(6px + var(--bottom));
+  z-index: 21;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font: 400 16px/1 var(--pixel);
+  color: #fff;
+  text-shadow: 0 2px 0 rgb(20 24 60 / 0.8);
+}
+
+#song {
+  position: fixed;
+  right: calc(8px + var(--right));
+  bottom: calc(8px + max(var(--deck, 0px), var(--bottom))); /* clear of the menu, where that's underneath */
+  z-index: 21;
+  width: 260px;
+  height: 20px;
+  border: 3px solid #fff;
+  border-radius: 6px;
+  background: #fff;
+  box-sizing: content-box;
+  visibility: hidden; /* it trips over itself if it's not laid out at all */
+}
+
+#song.shown {
+  visibility: visible;
+}
+
+/* "Skip" has the bottom corner here. */
+.intro #song {
+  top: calc(8px + var(--top));
+  bottom: auto;
+}
+
+#hear[hidden] {
+  display: none;
+}
+
 .landed #intro > .skip,
 #intro > .begin {
   display: none;

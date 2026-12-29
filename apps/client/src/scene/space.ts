@@ -168,6 +168,9 @@ export class Space {
   readonly camera = new THREE.PerspectiveCamera(40, 1, 0.05, 400);
   /** How white the screen is, for getting from one place to the next. */
   veil = 0;
+  /** For the sound: which bit we're up to, and how near he is, 0 to 1. */
+  part: "spin" | "over" | "leap" | "fall" = "spin";
+  near = 0;
   private age = 0;
   private below = 0; // seconds in the clouds
   private readonly orbit = new THREE.Group(); // everything out there
@@ -180,7 +183,7 @@ export class Space {
   private readonly puffs = new Puffs();
   private due = 0;
 
-  constructor(private readonly kart: KartState, name: string) {
+  constructor(readonly kart: KartState, name: string) {
     this.otto = new KartModel(LIVERIES[0]!, name, () => {});
     this.otto.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material instanceof THREE.ShadowMaterial) o.visible = false; // nothing flat to throw it on
@@ -219,6 +222,8 @@ export class Space {
     pixel.uniforms.pixel!.value = Math.max(1, Math.round(rows / 260));
     pixel.uniforms.time!.value = age;
     const falling = age >= DOWN;
+    this.part = falling ? "fall" : age >= LEAP ? "leap" : age >= OVER ? "over" : "spin";
+    this.near = falling ? 0.7 : age >= LEAP ? 1 - (0.85 * (age - LEAP)) / (DOWN - LEAP) : ease((age - OVER) / (LEAP - OVER));
     this.orbit.visible = !falling;
     for (const each of this.puffy) each.visible = falling;
     (this.scene.background as THREE.Color).copy(falling ? SKY : SPACE);

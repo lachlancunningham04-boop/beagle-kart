@@ -37,6 +37,7 @@ import { layOut, stand, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
 import { keep, take } from "./shelf";
+import { Song } from "./song";
 import { Sound } from "./sound";
 
 const made = await whichTown();
@@ -49,6 +50,7 @@ if (made) layOut(road, made);
 const hud = new Hud();
 const input = new Input(hud.pad);
 const sound = new Sound();
+const song = new Song();
 const menu = new Menu(hud.title, () => sound.blip(false));
 let cover = menu.cover();
 const mates = new Mates(course, made, {
@@ -453,6 +455,9 @@ const push = new THREE.Vector3();
 
 /** Otto comes down on all four wheels. */
 function thump(kart: KartState): void {
+  sound.thud();
+  sound.boing(12);
+  sound.yip();
   for (let i = 0; i < 26; i++) {
     const way = (i / 26) * Math.PI * 2;
     at.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 0.3));
@@ -531,6 +536,9 @@ interface Intro {
   root: HTMLElement;
   veil: HTMLElement;
   white: number;
+  part: Space["part"];
+  gone: boolean; // the lights have
+  ear: { id: string; away: number; boost: number; bend: number };
 }
 let intro: Intro | null = null;
 
@@ -543,11 +551,23 @@ function raise(): void {
     owed = 0;
   });
   const otto = lineUp(road, ["me"]).karts[0]!;
-  intro = { space: new Space({ ...otto, x: 0, y: 0, s: 0, heading: 0 }, "Otto"), show, reel, root, veil: root.querySelector<HTMLElement>("i")!, white: 0 };
+  intro = { space: new Space({ ...otto, x: 0, y: 0, s: 0, heading: 0 }, "Otto"), show, reel, root, veil: root.querySelector<HTMLElement>("i")!, white: 0, part: "spin", gone: false, ear: { id: "", away: 0, boost: 0, bend: 1 } };
   mode = "intro";
-  root.hidden = false;
+  root.hidden = hear.hidden = false;
+  sound.tryWake();
+  song.load();
   root.addEventListener("click", lower);
   addEventListener("keydown", lower, { capture: true });
+}
+
+/** Sound has to wait for a tap in most browsers, so there's one to tap that doesn't leave. */
+const hear = document.querySelector<HTMLElement>("#hear")!;
+hear.addEventListener("click", () => (sound.on ? hush(true) : (sound.wake(), hush(false))));
+hear.addEventListener("pointerdown", (e) => e.stopPropagation()); // or it's already on by the time of the click
+
+function hush(quiet: boolean): void {
+  for (const each of document.querySelectorAll("[data-mute]")) each.setAttribute("aria-pressed", String(!quiet));
+  sound.mute(quiet);
 }
 
 /** A tap or a key, whenever it comes, goes to the home screen. */
@@ -558,11 +578,12 @@ function lower(e: Event): void {
   e.stopImmediatePropagation(); // or it would press a button on the way through
   removeEventListener("keydown", lower, { capture: true });
   intro.space?.dispose();
-  intro.root.hidden = true;
+  intro.root.hidden = hear.hidden = true;
   intro = null;
   document.documentElement.classList.remove("intro", "landed");
   sound.wake();
   sound.blip(true);
+  sound.space(0);
   above.drift("sunny", 0, Infinity);
   puffs.update(9);
   toTitle("[data-home]");
@@ -574,6 +595,7 @@ function spaceFrame(on: Intro, space: Space, elapsed: number, dt: number): void 
   const down = space.update(dt, width / height, Math.min(width, height), scenery !== null);
   on.veil.style.opacity = String(space.veil);
   if (scenery) pace(elapsed); // building the town is slow on anything
+  spaceSound(on, space, dt);
   picture.draw(space.scene, space.camera);
   if (!down) return;
   space.dispose();
@@ -581,6 +603,50 @@ function spaceFrame(on: Intro, space: Space, elapsed: number, dt: number): void 
   on.white = 1;
   show(on.show, BOTS.map(({ name }, slot) => ({ id: botId(BOTS[slot]!), name, slot })));
   document.documentElement.classList.add("landed");
+  sound.whistle(1300, 260, 1.7);
+}
+
+let twinkled = 0;
+
+/** What there is to hear out there. */
+function spaceSound(on: Intro, space: Space, dt: number): void {
+  const { part, near, kart } = space;
+  const falling = part === "fall";
+  sound.space(falling || !song.missing ? 0 : 1); // it's in the tune's key, not the song's
+  if (part === "spin") sound.rest();
+  else sound.drive(kart, clock, near * 0.8, part === "leap" ? 2.4 - near * 1.4 : 1); // squeakier as he shrinks
+  twinkled += dt;
+  if (!falling && song.missing && twinkled > 0.42) {
+    twinkled = Math.random() * 0.25;
+    sound.twinkle();
+  }
+  if (part === on.part) return;
+  on.part = part;
+  if (part === "leap") {
+    sound.whoosh();
+    sound.yip();
+    sound.whistle(1500, 420, 3);
+  } else if (falling) sound.whoosh();
+}
+
+/** Whichever kart's nearest the camera, going by. */
+function trackside(on: Intro, dt: number): void {
+  const far = (k: KartState) => chase.camera.position.distanceTo(toWorld(k.x, k.y, under(k.x, k.y, k.s) + (k.id === race.myId ? on.reel.lift : 0)));
+  const kart = shown.reduce((a, b) => (far(b) < far(a) ? b : a));
+  const away = far(kart);
+  const { ear } = on;
+  const closing = ear.id === kart.id && dt > 0 ? (ear.away - away) / dt : 0;
+  if (Math.abs(closing) < 70) ear.bend += (1 + closing / 110 - ear.bend) * Math.min(1, dt * 10); // more than that is a cut
+  sound.drive(kart, clock, 1.1 / (1 + away / 11), ear.bend);
+  if (kart.boostLeft > ear.boost + 0.2 && ear.id === kart.id && away < 16) sound.whoosh();
+  Object.assign(ear, { id: kart.id, away, boost: kart.boostLeft });
+}
+
+/** The song goes all through the introduction and on to the home screen. If it can't, the tune does from the green light. */
+function music(dt: number): void {
+  const here = intro !== null || (mode === "title" && !lobby && !playing);
+  song.update(here, here && sound.on && !document.hidden ? (intro ? 0.7 : 0.4) : 0, dt, cover.bottom);
+  sound.music(!song.missing || !here ? 0 : !intro ? 0.3 : intro.gone && !intro.space ? 0.5 : 0);
 }
 
 let last = 0;
@@ -650,6 +716,8 @@ function frame(now: number): void {
   const dt = Math.min(0.1, Math.max(0, elapsed));
   clock += dt;
   howls.hidden = !mates.link || !(playing || mode === "race");
+  music(dt);
+  if (intro) hear.textContent = sound.on ? "Sound off" : "Sound on";
   if (intro?.space) return spaceFrame(intro, intro.space, elapsed, dt);
   if (!scenery || (mode === "title" && lobby)) return yardFrame(elapsed, dt);
   stand(null);
@@ -659,7 +727,11 @@ function frame(now: number): void {
       if (!intro) tick();
       else {
         before = race.state.karts;
+        const wait = race.state.greenTick - race.state.tick;
         race.step(controls);
+        // Not until he's down, or the beeps would be over the whistle.
+        if (intro.reel.landed) for (const second of [2, 1, 0]) if (wait - 1 === second * STEP_HZ) sound.light(second === 0);
+        intro.gone ||= wait <= 1;
       }
     }
   }
@@ -678,6 +750,7 @@ function frame(now: number): void {
     chase.rush = 0;
     intro.veil.style.opacity = String((intro.white = Math.max(0, intro.white - dt * 2.2)));
     for (const each of shown) trails(each, dt);
+    trackside(intro, dt);
     if (wasUp && intro.reel.landed) thump(kart);
   } else {
     // Once we're knocked out there's nothing to see at our end, so watch the leader.
@@ -813,9 +886,8 @@ function listen(): void {
   for (const mute of mutes) {
     mute.addEventListener("click", () => {
       const on = mute.getAttribute("aria-pressed") !== "true";
-      for (const each of mutes) each.setAttribute("aria-pressed", String(on));
       sound.wake();
-      sound.mute(!on);
+      hush(!on);
       if (on) sound.blip(true);
     });
   }
@@ -847,7 +919,10 @@ function listen(): void {
   });
   addEventListener("resize", resize);
   addEventListener("hashchange", () => invitation() && location.reload()); // someone pasted a mate's link over ours
-  document.addEventListener("visibilitychange", () => document.hidden && sound.rest());
+  document.addEventListener("visibilitychange", () => {
+    sound.hide(document.hidden);
+    if (document.hidden) music(0); // nothing's drawn while it's hidden
+  });
 }
 
 /** The town to load, or null for Nelson Bay: the one our mates are racing in, or else the one in `?town=`. */
@@ -975,6 +1050,8 @@ Object.assign(window, {
     },
     intro: () => intro,
     frame,
+    sound,
+    song,
     renderer,
     draws: () => ({ ...renderer.info.render }),
   },
