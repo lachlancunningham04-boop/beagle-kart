@@ -1187,6 +1187,434 @@ input::placeholder {
   box-shadow: 0 0 0 2px var(--side), 0 1px 0 1px var(--side);
 }
 
+/* Cards */
+
+.ring {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.ring::before {
+  content: "";
+  position: absolute;
+  inset: -30px;
+  border: 4px dashed #fff;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 0.5px var(--navy)) drop-shadow(0 0 1.5px var(--navy));
+  animation: around 6s linear infinite;
+}
+
+.ring.hit::before {
+  animation: tapped 0.25s ease-out;
+}
+
+/* A pip for each tap it takes. */
+.ring i {
+  position: absolute;
+  top: 36px;
+  left: -5px;
+  width: 11px;
+  height: 11px;
+  background: #fff;
+  border: 2px solid var(--navy);
+  border-radius: 50%;
+}
+
+.ring i:nth-child(1) {
+  left: -21px;
+}
+
+.ring i:nth-child(3) {
+  left: 11px;
+}
+
+.ring:is([data-taps="1"], [data-taps="2"]) i:nth-child(1),
+.ring[data-taps="2"] i:nth-child(2) {
+  background: var(--yellow);
+}
+
+@keyframes around {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes tapped {
+  40% {
+    transform: scale(0.72);
+    border-color: var(--yellow);
+  }
+}
+
+.prize {
+  position: fixed;
+  left: calc(16px + var(--left));
+  top: calc(116px + var(--top));
+  width: clamp(150px, 22vw, 230px);
+  pointer-events: none;
+}
+
+.prize > b {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: -14px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 400 24px/1 var(--chunky);
+  color: var(--yellow);
+  -webkit-text-stroke: 6px var(--navy);
+  paint-order: stroke fill;
+}
+
+.prize.show {
+  animation: posted 3.2s ease-out both;
+}
+
+@keyframes posted {
+  0% {
+    opacity: 0;
+    transform: translate(26vw, 4vh) scale(0.2) rotate(20deg);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.12) rotate(-6deg);
+  }
+  18%,
+  86% {
+    opacity: 1;
+    transform: rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-110%) rotate(-12deg);
+  }
+}
+
+@media (orientation: portrait) {
+  .prize {
+    top: calc(188px + var(--top)); /* under the bone */
+  }
+}
+
+/* A holiday card. Everything on it goes by its own width, so it's the same card at any size. */
+.holiday {
+  --sky: #58c6f5, #d8f4ff;
+  --ground: #f7dfa0;
+  --far: #3fb6c9;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  container-type: inline-size;
+  background: linear-gradient(var(--sky) 72%);
+  border: 2px solid var(--line);
+  outline: 4px solid #fff;
+  outline-offset: -6px;
+  border-radius: 6px;
+  text-align: left;
+}
+
+.holiday[data-view="1"] {
+  --sky: #ff9a6b, #ffe3a3;
+  --ground: #c9693c;
+  --far: #a4506a;
+}
+
+.holiday[data-view="2"] {
+  --sky: #7fd3f0, #f2fbe4;
+  --ground: #86d05c;
+  --far: #4fa86a;
+}
+
+.holiday[data-view="3"] {
+  --sky: #8f8df0, #ffc6d9;
+  --ground: #5fae8d;
+  --far: #6a6fc4;
+}
+
+.holiday[data-view="4"] {
+  --sky: #46d3cd, #fff3c2;
+  --ground: #ffcf6b;
+  --far: #2aa39f;
+}
+
+.holiday > * {
+  position: absolute;
+}
+
+.holiday .sun {
+  right: 9%;
+  top: 11%;
+  width: 17%;
+  aspect-ratio: 1;
+  background: #fff6c8;
+  border-radius: 50%;
+}
+
+.holiday .land {
+  inset: 72% 0 0;
+  background: var(--ground);
+}
+
+.holiday .land::before {
+  content: "";
+  position: absolute;
+  left: -10%;
+  bottom: 100%;
+  width: 120%;
+  height: 40cqw;
+  max-height: 14cqw;
+  background: var(--far);
+  clip-path: polygon(0 100%, 0 62%, 14% 30%, 27% 66%, 41% 44%, 55% 72%, 70% 18%, 84% 58%, 100% 36%, 100% 100%);
+}
+
+.holiday img {
+  right: 5%;
+  bottom: 7%;
+  height: 84%;
+  filter: drop-shadow(1cqw 1cqw 0 rgb(39 50 90 / 0.25));
+}
+
+.holiday .greeting,
+.holiday .from {
+  left: 6%;
+  color: #fff;
+  -webkit-text-stroke: 1.8cqw var(--navy);
+  paint-order: stroke fill;
+}
+
+.holiday .greeting {
+  top: 9%;
+  font: 400 6.4cqw/1 var(--chunky);
+}
+
+.holiday .from {
+  top: 19%;
+  max-width: 62%;
+  font: 400 11.5cqw/1 var(--chunky);
+  color: var(--yellow);
+  -webkit-text-stroke-width: 2.6cqw;
+}
+
+.holiday .what {
+  left: 6%;
+  bottom: 9%;
+  max-width: 88%;
+  padding: 0.6cqw 2.2cqw 0.8cqw;
+  font: 400 5.4cqw/1.15 var(--chunky);
+  color: var(--navy);
+  background: #fff;
+  border-radius: 1.5cqw;
+}
+
+.holiday.behind {
+  background:
+    linear-gradient(#b9bfce 0 0) 60% 50% / 0.5cqw 78% no-repeat,
+    linear-gradient(#b9bfce 0 0) 94% 76% / 30% 0.4cqw no-repeat,
+    linear-gradient(#b9bfce 0 0) 94% 90% / 30% 0.4cqw no-repeat,
+    #fffaf0;
+}
+
+.behind .note {
+  left: 7%;
+  top: 14%;
+  width: 48%;
+  font: 400 6cqw/1.3 var(--chunky);
+  color: var(--ink);
+}
+
+.behind .note b {
+  display: block;
+  margin-top: 4cqw;
+  font-size: 8cqw;
+  color: var(--navy);
+}
+
+.behind .to {
+  left: 64%;
+  top: 49%;
+  width: 31%;
+  font: 400 4.4cqw/1.2 var(--chunky);
+  color: var(--navy);
+  background: #fffaf0;
+}
+
+.behind .stamp {
+  right: 7%;
+  top: 11%;
+  width: 17%;
+  padding: 2.4cqw;
+  background: var(--red);
+  border: 0.9cqw dashed #fffaf0;
+  outline: 0.5cqw solid var(--red);
+}
+
+.behind .stamp svg {
+  display: block;
+  fill: #fff;
+}
+
+.behind .mark {
+  right: 19%;
+  top: 14%;
+  padding: 1.4cqw;
+  font: 400 3.8cqw/1 var(--chunky);
+  color: var(--navy);
+  border-block: 0.7cqw double var(--navy);
+  transform: rotate(-11deg);
+  opacity: 0.8;
+}
+
+/* And the book they go in */
+
+.extras {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 16px;
+}
+
+[data-cards] b:not(:empty) {
+  margin-left: 4px;
+  padding: 0 7px;
+  color: #fff;
+  background: var(--red);
+  border-radius: 10px;
+}
+
+#book {
+  width: min(880px, 100%);
+  height: min(640px, 100%);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: #fffaf0;
+  border: 3px solid var(--line);
+  border-radius: 14px;
+}
+
+#book[open] {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+
+#book::backdrop {
+  background: rgb(39 64 140 / 0.45);
+}
+
+#book .bar {
+  padding: calc(4px + var(--top)) calc(12px + var(--right)) 4px calc(12px + var(--left));
+}
+
+#book .bar button {
+  padding: 6px 12px;
+  color: var(--navy);
+  background: #fff;
+  border: 0;
+  border-radius: 8px;
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-content: start;
+  gap: 14px;
+  padding: 16px calc(16px + var(--right)) 16px calc(16px + var(--left));
+  overflow: hidden auto;
+  touch-action: pan-y;
+}
+
+.sheet button {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.sheet button:nth-child(3n + 1) {
+  transform: rotate(-1.5deg);
+}
+
+.sheet button:nth-child(3n + 2) {
+  transform: rotate(1deg);
+}
+
+.gap {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 2;
+  padding: 8px;
+  text-align: center;
+  color: #6f6a5c;
+  background: #f3ecda;
+  border: 2px dashed #c4b998;
+  border-radius: 6px;
+}
+
+.big {
+  position: relative;
+  place-self: center;
+  width: min(560px, 100% - 32px, (100vh - 160px) * 1.5);
+  padding: 0;
+  background: none;
+  border: 0;
+  perspective: 1400px;
+}
+
+.big .holiday {
+  transition: transform 0.45s;
+  backface-visibility: hidden;
+}
+
+.big .behind {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+.big.over .holiday {
+  transform: rotateY(-180deg);
+}
+
+.big.over .behind {
+  transform: none;
+}
+
+#book footer {
+  display: grid;
+  grid-template-columns: 60px 1fr 60px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px calc(12px + var(--right)) calc(14px + var(--bottom)) calc(12px + var(--left));
+  text-align: center;
+  background: var(--paper);
+  border-top: 2px solid var(--line);
+}
+
+#book footer .tile {
+  height: 48px;
+  border-radius: 12px;
+}
+
+#book footer svg {
+  width: 32px;
+}
+
+#book footer p {
+  display: grid;
+}
+
+#book footer p b {
+  font: 400 20px/1.15 var(--chunky);
+  color: var(--navy);
+}
+
 /* Result */
 
 #result {
@@ -1971,7 +2399,7 @@ body:has(#result:not([hidden])) .bag {
   }
 
   /* The controls need the whole column, so the other two buttons wait until they are shut. */
-  [data-home]:has([data-keys]:not([hidden])) > :is(.pair, [data-maker]) {
+  [data-home]:has([data-keys]:not([hidden])) > :is(.pair, .extras) {
     display: none;
   }
 
@@ -2040,8 +2468,13 @@ body:has(#result:not([hidden])) .bag {
     display: none;
   }
 
-  [data-home] .view {
-    min-height: 70px;
+  [data-home] .view,
+  .made .card .view {
+    min-height: 54px;
+  }
+
+  .extras .small {
+    padding-block: 3px;
   }
 
   .row button {
@@ -2054,7 +2487,16 @@ body:has(#result:not([hidden])) .bag {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .prize.show {
+    animation: none;
+  }
+
+  .big .holiday {
+    transition: none;
+  }
+
   [data-pick].on::after,
+  .ring::before,
   .view .lap,
   #result {
     animation: none;
@@ -2063,7 +2505,8 @@ body:has(#result:not([hidden])) .bag {
 
 /* The smallest phones on their side: just the two keys nobody would guess, and the switches. */
 @media (orientation: landscape) and (max-height: 350px) {
-  .keys > :nth-last-child(2) {
+  .keys > :nth-last-child(2),
+  .thumbs > :last-child {
     display: none;
   }
 }

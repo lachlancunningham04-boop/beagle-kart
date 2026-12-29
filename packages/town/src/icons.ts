@@ -295,3 +295,27 @@ export const LANDMARKS = {
 export type Famed = keyof typeof LANDMARKS;
 /** Any of them, without saying which. */
 export const known = (what: Famed): Known => LANDMARKS[what];
+
+/** Which part of the coast each lot is from, by the first one in it. They run north to south. */
+export const PARTS: Array<[name: string, from: Famed]> = [
+  ["Far North Queensland", "cooktownlight"],
+  ["North Queensland", "victoriamill"],
+  ["Central Queensland", "jumbo"],
+  ["Wide Bay", "sandycape"],
+  ["Sunshine Coast", "ninderry"],
+  ["Brisbane", "redcliffejetty"],
+  ["Darling Downs", "toowoombahall"],
+  ["Gold Coast", "soul"],
+  ["Northern Rivers", "condongmill"],
+  ["Mid North Coast", "banana"],
+  ["Hunter and Central Coast", "maitlandgaol"],
+  ["Sydney", "barrenjoey"],
+  ["Blue Mountains and the west", "threesisters"],
+  ["Canberra and the south west", "merino"],
+  ["Illawarra, the Highlands and the south coast", "keira"],
+  ["Gippsland", "gabo"],
+  ["Melbourne", "pentridge"],
+  ["Geelong, the Great Ocean Road and the west", "geelongwheel"],
+  ["Goldfields and the north of Victoria", "archofvictory"],
+  ["Tasmania", "thenut"],
+];

@@ -259,6 +259,16 @@ export class Sound {
     if (chosen) this.tone(1319, 0.14, 0.1, "square", 0.07);
   }
 
+  /** Tapping something famous. Each one's higher than the last. */
+  pop(times: number): void {
+    this.tone(520 + times * 180, 0.09, 0.16, "triangle");
+  }
+
+  /** A new card. */
+  ding(): void {
+    [1047, 1319, 1568, 2093].forEach((pitch, i) => this.tone(pitch, 0.3, 0.12, "triangle", 0.06 + i * 0.08));
+  }
+
   whoosh(): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;

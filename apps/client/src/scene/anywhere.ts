@@ -139,7 +139,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   lifted.position.y = Math.max(0, rise(start + 90) - 4);
   root.add(lifted);
 
-  const known = file.landmarks?.length ? (await import("./landmarks")).landmarks(road, file.landmarks) : null;
+  const known = file.landmarks?.length ? (await import("./landmarks")).landmarks(road, file) : null;
   if (known) root.add(known.root);
 
   const boats = [...things("yacht"), ...things("cruiser")];
@@ -148,7 +148,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     ...(blocks.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
     ...(skyline.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: TOWERS })),
   ]);
-  const sight = known?.sight(file.famous ?? []);
+  const sight = known?.sight;
   return {
     root,
     ...(sight && { sight }),

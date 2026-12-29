@@ -108,9 +108,18 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
     ...[...models.blocks, ...(blocks.children as THREE.Mesh[])].map((mesh) => ({ mesh, far: BUILDINGS })),
   ]);
   const [ix, iy, ir] = around.island;
+  const golden = new THREE.Vector3(ix, land.height(ix, iy) + 4, -iy);
+  // The bone's part of the town, so a box nobody can see stands in for it.
+  const standIn = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 8), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  standIn.position.copy(golden);
+  standIn.updateMatrix();
+  standIn.geometry.computeBoundingBox();
+  const group = new THREE.Group();
+  group.name = "landmarks"; // so nothing thinks it's in the way
+  root.add(group.add(standIn));
   return {
     root,
-    sight: { name: "The Golden Bone", at: new THREE.Vector3(ix, land.height(ix, iy) + 4, -iy), reach: 5, others: [], draw: (batch) => town.goldenBone(batch, ir) },
+    sight: { id: "goldenbone", name: "The Golden Bone", at: golden, reach: 5, mesh: standIn, box: standIn.geometry.boundingBox!, others: [], draw: (batch) => town.goldenBone(batch, ir) },
     update(time, eye, everything) {
       sea.update(time);
       dogs.update(time, eye);

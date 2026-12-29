@@ -3,6 +3,7 @@ import { HOWLS, type FromServer, type KartState, type RaceState, type Yard } fro
 import type { TownFile } from "@beagle/town";
 import * as THREE from "three";
 import "./style.css";
+import { Cards } from "./cards";
 import { Input } from "./controls";
 import { nelsonBay, surroundings } from "./courses";
 import { Hud, ordinal, showTime } from "./hud";
@@ -36,6 +37,7 @@ import { Reel } from "./scene/reel";
 import { portrait, type Sight, type View } from "./scene/portrait";
 import { layOut, rise, stand, under } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
+import { Spotter, watching } from "./scene/spotting";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
 import { keep, take } from "./shelf";
 import { Sound } from "./sound";
@@ -105,6 +107,10 @@ sun.shadow.intensity = 0.78;
 scene.add(light, sun, sun.target);
 
 const chase = new ChaseCamera();
+const cards = new Cards((view) => portrait(renderer, view), {
+  tap: (times) => sound.pop(times),
+  won: () => sound.ding(),
+});
 const puffs = new Puffs();
 const field = new Field((from, id) => {
   const kart = shown.find((k) => k.id === id);
@@ -777,6 +783,7 @@ function frame(now: number): void {
     const place = shown.length > 1 ? placings(road, race.state).findIndex((k) => k.id === race.myId) + 1 : 0;
     const cut = race.state.rules.knockout && kart.outTick < 0 && kart.finishTick < 0 ? nextCut(road, race.state) : null;
     hud.party(kart, cut && { room: cut.at - progress(road, kart), keep: cut.keep, safe: place <= cut.keep });
+    cards.update(mode === "race" && !chase.looking && race.state.tick >= race.state.greenTick);
     hud.update({ ...race.state, karts: shown }, kart, course.laps, place, road.raceLength - progress(road, kart));
   }
   field.update(shown, race.myId, controls.steer, chase.camera.position, clock, dt, intro === null);
@@ -866,6 +873,10 @@ function listen(): void {
       open(false);
     });
     says.append(button);
+  });
+  click("[data-cards]", () => {
+    tap();
+    if (import.meta.env.MODE !== "single") void import("./book").then(({ openBook }) => openBook(cards, (chosen) => sound.blip(chosen)));
   });
   click("[data-controls]", () => {
     sound.wake();
@@ -1001,7 +1012,7 @@ async function open(): Promise<void> {
   for (const name of ["mates", "quick", "trip"]) button(name).hidden = !canRaceMates;
   if (!canRaceMates) button("quick").removeAttribute("data-first");
   button("drive").toggleAttribute("data-first", !canRaceMates);
-  document.querySelector<HTMLElement>("[data-maker]")!.hidden = import.meta.env.MODE === "single";
+  document.querySelector<HTMLElement>(".extras")!.hidden = import.meta.env.MODE === "single";
   await lettering();
   park = new Park(look, { splash: () => playing && sound.splash(), boing: (speed) => playing && sound.boing(speed) });
   gather();
@@ -1031,7 +1042,11 @@ async function moveIn(): Promise<void> {
   scene.add(built.root);
   await renderer.compileAsync(scene, chase.camera);
   scenery = built;
-  if (built.sight) admire(built, built.sight);
+  const { sight } = built;
+  if (sight) {
+    admire(built, sight);
+    cards.arrive(new Spotter(chase.camera, [sight, ...sight.others], watching(renderer.getContext() as WebGL2RenderingContext)), course.name, () => mode === "race");
+  }
   if (mode === "title" && !lobby) chase.cut();
   if (intro) void sound.load();
   arrive();
@@ -1099,6 +1114,7 @@ Object.assign(window, {
     scene,
     road,
     chase,
+    cards,
     boxes,
     park: () => park,
     extras: () => extras(road),

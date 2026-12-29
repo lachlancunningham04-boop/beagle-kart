@@ -6,17 +6,20 @@ import { Batch } from "./kit";
 import { Drum } from "./lowpoly";
 import { painted } from "./skins";
 
-/** Something worth looking at: what to call it, where it is, and how big it is all round. */
+/** Something worth looking at: what to call it, where it is, how big it is all round, and how to make one. */
 export interface View {
+  id: string; // the same one has the same id wherever it's seen from
   name: string;
   at: THREE.Vector3;
   reach: number;
+  mesh: THREE.Mesh;
+  box: THREE.Box3; // round the part of the mesh that's above the ground
+  draw(batch: Batch): void;
 }
 
-/** What a place is known for, how to make one, and everything else worth a look if that's hidden behind a hill. */
+/** What a place is known for, and everything else worth a look if that's hidden behind a hill. */
 export interface Sight extends View {
   others: View[];
-  draw(batch: Batch): void;
 }
 
 const SIZE = 320;
@@ -24,7 +27,7 @@ const METALS = [["#ffc21f", "#fff3b0", "#6b3a00"], ["#c9d4e4", "#ffffff", "#333c
 const AWAY = 5000; // well off the map, so none of the town's shade falls on it
 
 /** `place` is 0 for gold, 1 for silver and 2 for bronze. Without one it's in its own colours. */
-export function portrait(renderer: THREE.WebGLRenderer, { draw }: Sight, place?: number): string {
+export function portrait(renderer: THREE.WebGLRenderer, { draw }: View, place?: number): string {
   const batch = new Batch(41);
   draw(batch);
   const metal = place === undefined ? null : METALS[place]!;

@@ -6,6 +6,7 @@ export * from "./icons";
 export * from "./landmarks";
 export * from "./lap";
 export * from "./plan";
+export * from "./pointed";
 export * from "./regions";
 export * from "./streets";
 export * from "./survey";

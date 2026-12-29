@@ -4,7 +4,7 @@
 
 import * as THREE from "three";
 import type { Road } from "@beagle/kart";
-import { deckAt, figure, known, type TownFile } from "@beagle/town";
+import { deckAt, figure, known, pointedAt, type TownFile } from "@beagle/town";
 import { SHAPES, bigThing } from "./bigthings";
 import { WORKS } from "./bigworks";
 import { Batch, PAINT } from "./kit";
@@ -424,11 +424,12 @@ function standout(): THREE.MeshLambertMaterial {
 }
 
 /** Call `update` every frame: the far ones are kept where the camera can see them. */
-export function landmarks(road: Road, put: NonNullable<TownFile["landmarks"]>): { root: THREE.Group; update(eye: THREE.Vector3): void; sight(names: NonNullable<TownFile["famous"]>): Sight | null } {
+export function landmarks(road: Road, { landmarks: put = [], where, course }: TownFile): { root: THREE.Group; update(eye: THREE.Vector3): void; sight: Sight | null } {
   const root = new THREE.Group();
   root.name = "landmarks";
   const material = standout();
-  const all = put.filter(([what]) => modelOf(what)).map(([what, x, y, up, turn], i) => {
+  const all = put.filter(([what]) => modelOf(what)).map((one, i) => {
+    const [what, x, y, up, turn] = one;
     const batch = new Batch(41 + i);
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const off = (px: number, py: number) => {
@@ -444,19 +445,19 @@ export function landmarks(road: Road, put: NonNullable<TownFile["landmarks"]>): 
     mesh.matrix.copy(stood);
     root.add(mesh);
     const { center, radius } = mesh.geometry.boundingSphere!;
-    return { mesh, stood, middle: center.clone().applyMatrix4(stood), radius };
+    const middle = center.clone().applyMatrix4(stood);
+    mesh.geometry.computeBoundingBox();
+    const box = mesh.geometry.boundingBox!.clone();
+    box.min.y = Math.max(0, box.min.y); // what's underground is only for slopes
+    const view: View = { ...pointedAt(where, course.name, one), at: middle, reach: radius, mesh, box, draw: (batch) => modelOf(what)!(batch, () => true) };
+    return { mesh, stood, middle, radius, view };
   });
+  const [main, ...others] = all.map(({ view }) => view);
   const pull = new THREE.Matrix4();
   return {
     root,
-    /** The one it's known for, by whatever it's called on the map. */
-    sight(names) {
-      const [main, ...others] = all.map(({ mesh, middle, radius, stood }): View & { what: string } => {
-        const [x, y] = [stood.elements[12]!, -stood.elements[14]!];
-        return { what: mesh.name, name: names.find(([, a, b]) => Math.hypot(a - x, b - y) < 1)?.[0] ?? "", at: middle, reach: radius };
-      });
-      return main ? { ...main, others, draw: (batch) => modelOf(main.what)!(batch, () => true) } : null;
-    },
+    /** The one it's known for, and the rest. */
+    sight: main ? { ...main, others } : null,
     update(eye) {
       for (const { mesh, stood, middle, radius } of all) {
         // Half the size at half the distance looks just the same, and the camera only sees so far.
