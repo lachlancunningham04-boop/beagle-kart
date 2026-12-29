@@ -93,7 +93,9 @@ const daylight = lighting(scene.fog as THREE.Fog, light, sun, look);
 sun.castShadow = true;
 sunlight(road, sun);
 sun.shadow.bias = -0.0008;
-sun.shadow.normalBias = 0.06;
+sun.shadow.normalBias = 0.1;
+sun.shadow.radius = 1.7; // soft edges, and never black
+sun.shadow.intensity = 0.78;
 scene.add(light, sun, sun.target);
 
 const chase = new ChaseCamera();
@@ -474,8 +476,8 @@ function trails(kart: KartState, dt: number): void {
   smoke.set(kart.id, due);
 }
 
-// Sharpness: start crisp, and give some up if the phone cannot keep pace.
-let sharpness = Math.min(devicePixelRatio, 2);
+// Start with every row, and give some up if the phone cannot keep pace.
+let sharpness = 1;
 let frames = 0;
 let measured = 0;
 let slowSpells = 0;
@@ -495,8 +497,8 @@ function pace(dt: number): void {
   const fps = frames / measured;
   frames = measured = 0;
   slowSpells = fps < 50 ? slowSpells + 1 : 0;
-  if (slowSpells >= 2 && grain === "smooth" && sharpness > 0.8) {
-    sharpness = Math.max(0.8, sharpness * 0.82);
+  if (slowSpells >= 2 && grain !== "chunky" && sharpness > 0.5) {
+    sharpness = Math.max(0.5, sharpness * 0.82);
     slowSpells = 0;
     resize();
   }

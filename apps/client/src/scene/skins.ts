@@ -1,13 +1,16 @@
-// Small painted textures, the way a handheld would have done it: 64 pixels each, blurry up
-// close, all in one stack so a whole street still draws in one go.
+// Small painted textures, the way an old console would have done it: 128 pixels each, soft up
+// close, all in one stack so a whole street still draws in one go. Hard-edged ones are drawn here;
+// grass, leaves and stone were painted properly and come from art/kit/tiles.webp.
 
 import * as THREE from "three";
 import { hour } from "./hours";
 import { air, outdoors } from "./weather";
-import { SUN, seeded } from "./kit";
+import { SUN, picked, seeded } from "./kit";
 import type { Look } from "./looks";
+import tilesUrl from "../../../../art/kit/tiles.webp?url";
 
-const SIZE = 64;
+const SIZE = 64; // what they are drawn on, and
+const SHARP = 2; // how many real pixels to each of those
 
 type Draw = (g: CanvasRenderingContext2D, random: () => number) => void;
 
@@ -33,46 +36,38 @@ function dabs(g: CanvasRenderingContext2D, random: () => number, count: number, 
   }
 }
 
-/** `metres` is how much of the world one tile covers. */
-/** Square blots on a grid of their own size, so the paint looks like pixels and not like dots. */
-function speckle(g: CanvasRenderingContext2D, random: () => number, count: number, paints: string[], w: number, h = w): void {
-  for (let i = 0; i < count; i++) {
-    g.fillStyle = paints[Math.floor(random() * paints.length)]!;
-    g.fillRect(Math.floor((random() * SIZE) / w) * w, Math.floor((random() * SIZE) / h) * h, w, h);
-  }
+/** One stone, brick or board: rounded off, sunlit along the top and shaded underneath. */
+function slab(g: CanvasRenderingContext2D, paint: string, x: number, y: number, w: number, h: number, r = 1.5, deep = 0.13): void {
+  g.fillStyle = paint;
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fill();
+  const shade = g.createLinearGradient(0, y, 0, y + h);
+  shade.addColorStop(0, "rgba(255,255,255,.7)");
+  shade.addColorStop(0.35, "rgba(255,255,255,0)");
+  shade.addColorStop(0.6, "rgba(110,90,120,0)");
+  shade.addColorStop(1, `rgba(110,90,120,${deep})`);
+  g.fillStyle = shade;
+  g.fill();
 }
 
+/** `metres` is how much of the world one tile covers. */
 const SKINS = {
   plain: { metres: 4, draw: (g) => fill(g, "#fff") },
-  plaster: {
-    metres: 2.4,
-    draw(g, random) {
-      fill(g, "#faf8f7");
-      dabs(g, random, 70, ["#ffffff", "#f6f4f3", "#f4f1f1"], 5, 4);
-    },
-  },
+  plaster: { metres: 3.4, draw: (g) => fill(g, "#f8f6f4") },
   board: {
     metres: 1.6,
-    draw(g, random) {
-      for (let row = 0; row < 4; row++) {
-        g.fillStyle = ["#ffffff", "#f4f1f0", "#fbf8f6", "#efecec"][row]!;
-        g.fillRect(0, row * 16, SIZE, 16);
-        g.fillStyle = "#c9c6cf";
-        g.fillRect(0, row * 16, SIZE, 2);
-      }
-      dabs(g, random, 26, ["rgba(190,180,190,.35)"], 9, 0.8);
+    draw(g) {
+      fill(g, "#cfccd6");
+      for (let row = 0; row < 4; row++) slab(g, ["#ffffff", "#f6f3f2", "#fcfaf8", "#f2efef"][row]!, -4, row * 16 + 1, SIZE + 8, 15, 1.5, 0.16);
     },
   },
   plank: {
     metres: 1.7,
     draw(g, random) {
-      for (let row = 0; row < 4; row++) {
-        g.fillStyle = ["#fff6ea", "#efdcc6", "#f9ead8", "#e6d0b8"][row]!;
-        g.fillRect(0, row * 16, SIZE, 16);
-      }
-      dabs(g, random, 46, ["rgba(140,90,50,.28)", "rgba(255,255,255,.4)"], 10, 0.9);
-      g.fillStyle = "#9a7354";
-      for (let row = 0; row < 4; row++) g.fillRect(0, row * 16, SIZE, 2);
+      fill(g, "#ab8768");
+      for (let row = 0; row < 4; row++) slab(g, ["#fff3e4", "#f0dcc6", "#faead8", "#ead4bc"][row]!, -4, row * 16 + 1, SIZE + 8, 14.5, 2, 0.24);
+      dabs(g, random, 12, ["rgba(140,90,50,.13)", "rgba(255,255,255,.2)"], 16, 2);
     },
   },
   roof: {
@@ -84,8 +79,9 @@ const SKINS = {
           const x = i * 16 + (row % 2) * 8;
           const y = row * 16;
           const shine = g.createLinearGradient(0, y, 0, y + 16);
-          shine.addColorStop(0, "#ffffff");
-          shine.addColorStop(1, "#dcd2d4");
+          shine.addColorStop(0, "#d6c8cc"); // tucked under the row above
+          shine.addColorStop(0.3, "#ffffff");
+          shine.addColorStop(1, "#e2d6d8");
           g.fillStyle = shine;
           g.beginPath();
           g.roundRect(x + 0.8, y, 14.4, 14.6, [2, 2, 7, 7]);
@@ -94,84 +90,19 @@ const SKINS = {
       }
     },
   },
-  leaf: {
-    metres: 4.2,
-    draw(g, random) {
-      // Dark gaps, then clumps, then the leaves that catch the sun.
-      fill(g, "#7f9a78");
-      speckle(g, random, 300, ["#5f7d5e", "#98b48a", "#a9c497"], 4);
-      speckle(g, random, 420, ["#b9d3a0", "#8fae84", "#d3e6b2"], 2);
-      speckle(g, random, 130, ["#f2ffc8", "#e4f5b8"], 2);
-    },
-  },
-  bark: {
-    metres: 0.9,
-    draw(g, random) {
-      for (let row = 0; row < 4; row++) {
-        g.fillStyle = row % 2 ? "#ead9c8" : "#fff4e6";
-        g.fillRect(0, row * 16, SIZE, 16);
-        g.fillStyle = "#b09177";
-        g.fillRect(0, row * 16, SIZE, 3);
-      }
-      dabs(g, random, 24, ["rgba(130,90,60,.25)"], 1.2, 6);
-    },
-  },
-  rock: {
-    metres: 13,
-    draw(g, random) {
-      // Beds of stone, each with its own shadow under it.
-      for (let y = 0; y < SIZE; ) {
-        const deep = 4 + Math.floor(random() * 3) * 2;
-        g.fillStyle = ["#e6d9cf", "#d2c0b8", "#f3e9dd", "#c6b3b0"][Math.floor(random() * 4)]!;
-        g.fillRect(0, y, SIZE, deep);
-        g.fillStyle = "#9b8684";
-        for (let x = 0; x < SIZE; x += 4) if (random() < 0.7) g.fillRect(x, y, 4, 2);
-        y += deep;
-      }
-      speckle(g, random, 150, ["#b29f9a", "#fbf3e8", "#c9b7b0"], 2, 6);
-    },
-  },
-  meadow: {
-    metres: 22,
-    draw(g, random) {
-      fill(g, "#f1fbdc");
-      g.fillStyle = "#cfe6b6";
-      g.fillRect(0, 0, SIZE, 16);
-      g.fillRect(0, 32, SIZE, 16);
-      dabs(g, random, 70, ["rgba(90,150,70,.28)", "rgba(255,255,220,.4)"], 3, 2);
-    },
-  },
-  grass: {
-    metres: 3.6,
-    draw(g, random) {
-      fill(g, "#d3e4b8");
-      speckle(g, random, 170, ["#b4cf98", "#c6dca6", "#dfeab9"], 4);
-      speckle(g, random, 330, ["#a3c08a", "#c0d89f", "#efeebb"], 2);
-    },
-  },
-  sand: {
-    metres: 4.6,
-    draw(g, random) {
-      fill(g, "#faf5ea");
-      speckle(g, random, 60, ["#fffdf4", "#f0e6d3"], 4);
-      speckle(g, random, 90, ["#dfceb0", "#fffef8", "#e9dcc4"], 2);
-    },
-  },
+  leaf: { metres: 3.4, draw: (g) => fill(g, "#b4c99f") },
+  bark: { metres: 1.3, draw: (g) => fill(g, "#e9d8c7") },
+  rock: { metres: 9, draw: (g) => fill(g, "#e2d6cd") },
+  meadow: { metres: 26, draw: (g) => fill(g, "#e4f0cc") },
+  grass: { metres: 5.2, draw: (g) => fill(g, "#d8e6bd") },
+  sand: { metres: 5, draw: (g) => fill(g, "#faf3e4") },
   paver: {
     metres: 2.4,
-    draw(g, random) {
-      fill(g, "#e7d9da");
+    draw(g) {
+      fill(g, "#e9dfe0");
       for (let j = 0; j < 4; j++) {
-        for (let i = 0; i < 4; i++) {
-          g.fillStyle = (i + j) % 2 ? "#ffc4c4" : "#d8f3e2";
-          g.beginPath();
-          g.roundRect(i * 16 + 1, j * 16 + 1, 14, 14, 3);
-          g.fill();
-          g.fillStyle = "rgba(255,255,255,.55)";
-          g.fillRect(i * 16 + 3, j * 16 + 11, 9, 2);
-        }
+        for (let i = 0; i < 4; i++) slab(g, (i + j) % 2 ? "#ffcfcb" : "#dcf3e6", i * 16 + 0.8, j * 16 + 0.8, 14.4, 14.4, 3, 0.1);
       }
-      dabs(g, random, 40, ["rgba(150,110,120,.18)"], 1.4);
     },
   },
   glass: {
@@ -200,22 +131,22 @@ const SKINS = {
     draw(g) {
       fill(g, "#fbfcff");
       for (let i = 0; i < 8; i++) {
-        g.fillStyle = "#cdd6e6";
-        g.fillRect(i * 8, 0, 2, SIZE);
-        g.fillStyle = "#ffffff";
-        g.fillRect(i * 8 + 2, 0, 2, SIZE);
+        const rib = g.createLinearGradient(i * 8, 0, i * 8 + 8, 0);
+        rib.addColorStop(0, "#d3dbe9");
+        rib.addColorStop(0.35, "#ffffff");
+        rib.addColorStop(1, "#d3dbe9");
+        g.fillStyle = rib;
+        g.fillRect(i * 8, 0, 8, SIZE);
       }
     },
   },
   brick: {
     metres: 1.5,
     draw(g, random) {
-      fill(g, "#d9cfcb");
+      fill(g, "#d3c7c4");
       for (let row = 0; row < 8; row++) {
-        for (let i = -1; i < 4; i++) {
-          g.fillStyle = ["#ffffff", "#f3e6e0", "#fbf1ec"][Math.floor(random() * 3)]!;
-          g.fillRect(i * 16 + (row % 2) * 8 + 0.8, row * 8 + 0.8, 14.4, 6.4);
-        }
+        const paints = [0, 1, 2, 3].map(() => ["#ffffff", "#f3e6e0", "#fbf1ec"][Math.floor(random() * 3)]!);
+        for (let i = -1; i < 4; i++) slab(g, paints[(i + 4) % 4]!, i * 16 + (row % 2) * 8 + 0.8, row * 8 + 0.8, 14.4, 6.6, 1.2);
       }
     },
   },
@@ -223,12 +154,10 @@ const SKINS = {
     // Big squared stones.
     metres: 2.4,
     draw(g, random) {
-      fill(g, "#c9c3c0");
+      fill(g, "#c9c1c2");
       for (let row = 0; row < 4; row++) {
-        for (let i = -1; i < 3; i++) {
-          g.fillStyle = ["#ffffff", "#f1ece8", "#e6dfdb", "#f9f5f1"][Math.floor(random() * 4)]!;
-          g.fillRect(i * 32 + (row % 2) * 16 + 1, row * 16 + 1, 30, 14);
-        }
+        const paints = [0, 1].map(() => ["#ffffff", "#f3eeea", "#ebe4e0", "#f9f5f1"][Math.floor(random() * 4)]!);
+        for (let i = -1; i < 3; i++) slab(g, paints[(i + 2) % 2]!, i * 32 + (row % 2) * 16 + 1, row * 16 + 1, 30, 14, 2.5);
       }
     },
   },
@@ -304,12 +233,10 @@ const SKINS = {
     // Big cut stones, no two the same.
     metres: 2.2,
     draw(g, random) {
-      fill(g, "#c3b4ab");
+      fill(g, "#c6b8b0");
       for (let row = 0; row < 4; row++) {
-        for (let i = -1; i < 3; i++) {
-          g.fillStyle = ["#ffffff", "#f6ece2", "#ece2dc", "#fff8ea"][Math.floor(random() * 4)]!;
-          g.fillRect(i * 32 + (row % 2) * 16 + 1, row * 16 + 1, 30, 14);
-        }
+        const paints = [0, 1].map(() => ["#ffffff", "#f6ece2", "#eee5df", "#fff8ea"][Math.floor(random() * 4)]!);
+        for (let i = -1; i < 3; i++) slab(g, paints[(i + 2) % 2]!, i * 32 + (row % 2) * 16 + 1, row * 16 + 1, 30, 14, 3, 0.2);
       }
     },
   },
@@ -424,34 +351,67 @@ const names = Object.keys(SKINS) as Skin[];
 export const skinLayer = (skin: Skin) => names.indexOf(skin);
 export const skinMetres = (skin: Skin) => SKINS[skin].metres;
 
+/** The ones in tiles.webp, left to right. */
+const PAINTED: Skin[] = ["grass", "leaf", "sand", "rock", "bark", "meadow", "plaster"];
+
+const TEXELS = SIZE * SHARP;
 let stack: THREE.DataArrayTexture | null = null;
+
+function sheet(): CanvasRenderingContext2D {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = TEXELS;
+  const g = canvas.getContext("2d", { willReadFrequently: true })!;
+  g.translate(0, TEXELS); // first row of a stack is the bottom, so paint it upside down
+  g.scale(1, -1);
+  return g;
+}
 
 function skins(): THREE.DataArrayTexture {
   if (stack) return stack;
-  const data = new Uint8Array(SIZE * SIZE * 4 * names.length);
+  const data = new Uint8Array(TEXELS * TEXELS * 4 * names.length);
+  const put = (g: CanvasRenderingContext2D, layer: number) => data.set(g.getImageData(0, 0, TEXELS, TEXELS).data, layer * TEXELS * TEXELS * 4);
   names.forEach((name, layer) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = SIZE;
-    const g = canvas.getContext("2d")!;
-    g.translate(0, SIZE); // first row of a stack is the bottom, so paint it upside down
-    g.scale(1, -1);
+    const g = sheet();
+    g.scale(SHARP, SHARP);
     SKINS[name].draw(g, seeded(layer + 40));
-    data.set(g.getImageData(0, 0, SIZE, SIZE).data, layer * SIZE * SIZE * 4);
+    put(g, layer);
   });
-  stack = new THREE.DataArrayTexture(data, SIZE, SIZE, names.length);
-  stack.colorSpace = THREE.SRGBColorSpace;
-  stack.wrapS = stack.wrapT = THREE.RepeatWrapping;
-  stack.magFilter = THREE.NearestFilter; // chunky up close
-  stack.minFilter = THREE.LinearMipmapLinearFilter;
-  stack.generateMipmaps = true;
-  stack.anisotropy = 4;
-  stack.needsUpdate = true;
-  return stack;
+  const made = (stack = new THREE.DataArrayTexture(data, TEXELS, TEXELS, names.length));
+  made.colorSpace = THREE.SRGBColorSpace;
+  made.wrapS = made.wrapT = THREE.RepeatWrapping;
+  made.magFilter = THREE.LinearFilter; // soft up close
+  made.minFilter = THREE.LinearMipmapLinearFilter;
+  made.generateMipmaps = true;
+  made.anisotropy = 4;
+  made.needsUpdate = true;
+  // Plain colours until the paintings turn up, or for good if they never do.
+  void picked(tilesUrl).then((tiles) => {
+    if (!tiles) return;
+    PAINTED.forEach((name, i) => {
+      const g = sheet();
+      g.drawImage(tiles, i * TEXELS, 0, TEXELS, TEXELS, 0, 0, TEXELS, TEXELS);
+      put(g, skinLayer(name));
+    });
+    made.needsUpdate = true;
+  });
+  return made;
 }
 
 type Shader = Parameters<THREE.Material["onBeforeCompile"]>[0];
 
-function wear(shader: Shader): void {
+/** Light off anything smooth: the sky at a slant, and the sun in one soft spot. Wants `gleam`, from 0 to 1. */
+const SHEEN = /* glsl */ `
+  vec3 eye = normalize(vViewPosition);
+  vec3 up = viewMatrix[1].xyz;
+  vec3 bounce = reflect(-eye, normal);
+  float graze = pow(1.0 - max(dot(normal, eye), 0.0), 3.0);
+  vec3 above = mix(horizon, mix(vec3(0.16, 0.42, 0.95), vec3(0.03, 0.05, 0.2), dusk), smoothstep(0.05, 0.75, dot(bounce, up)));
+  outgoingLight = mix(outgoingLight, above, gleam * (0.1 + 0.55 * graze) * smoothstep(-0.25, 0.1, dot(bounce, up)));
+  #if NUM_DIR_LIGHTS > 0
+    outgoingLight += directionalLights[0].color * gleam * 0.16 * pow(max(dot(bounce, directionalLights[0].direction), 0.0), 40.0);
+  #endif`;
+
+function wear(shader: Shader, shine?: number): void {
   shader.uniforms.skins = { value: skins() };
   shader.vertexShader = `attribute vec3 skin;\nvarying vec3 vSkin;\n${shader.vertexShader}`.replace(
     "#include <begin_vertex>",
@@ -459,7 +419,8 @@ function wear(shader: Shader): void {
   );
   shader.uniforms.dusk = hour.dusk;
   shader.uniforms.lamps = hour.lamps;
-  shader.fragmentShader = `uniform float dusk, lamps;\nuniform sampler2DArray skins;\nvarying vec3 vSkin;\n${shader.fragmentShader}`
+  shader.uniforms.horizon = air.far;
+  shader.fragmentShader = `uniform float dusk, lamps;\nuniform vec3 horizon;\nuniform sampler2DArray skins;\nvarying vec3 vSkin;\n${shader.fragmentShader}`
     .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 worn = texture(skins, vSkin).rgb;\ndiffuseColor.rgb *= worn;")
     .replace(
       "#include <emissivemap_fragment>",
@@ -473,7 +434,9 @@ function wear(shader: Shader): void {
        lit *= mix(1.0, door, 1.0 - step(0.5, abs(vSkin.z - ${skinLayer("balcony").toFixed(1)})));
        float home = max(lit, step(0.1, vSkin.z - floor(vSkin.z + 0.5))) * smoothstep(0.04, 0.3, worn.b - worn.r);
        totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * lamps;`,
-    );
+    )
+    // Only the blue parts of a wall are glass.
+    .replace("#include <opaque_fragment>", `float gleam = ${shine === undefined ? "smoothstep(0.06, 0.3, worn.b - worn.r) * (1.0 - home * lamps)" : shine.toFixed(2)};\n${SHEEN}\n#include <opaque_fragment>`);
 }
 
 /** Snow on whatever faces up. */
@@ -497,7 +460,7 @@ export function painted(): THREE.MeshLambertMaterial {
 
 /** The same for trees, with their tops moving in the breeze. `time` is shared with whoever keeps the clock. */
 export function leafy(time: { value: number }): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true }); // round, so the light rolls off them
   material.onBeforeCompile = (shader) => {
     wear(shader);
     snowy(shader);
@@ -544,26 +507,26 @@ export function dappled(): THREE.MeshDepthMaterial {
 }
 
 /** A bit of a shine, one flat side at a time. */
-export function glossy(shine: number): THREE.MeshPhongMaterial {
-  const material = new THREE.MeshPhongMaterial({
-    vertexColors: true,
-    flatShading: true,
-    shininess: 24,
-    specular: new THREE.Color("#ffffff").multiplyScalar(shine * 0.2),
-  });
+export function glossy(shine: number): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  material.onBeforeCompile = (shader) => wear(shader, shine);
+  material.customProgramCacheKey = () => `glossy ${shine}`;
+  return material;
+}
+
+/** Car paint: the same shine over a picture of its own. */
+export function polished(map: THREE.Texture, shine: number): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ map });
   material.onBeforeCompile = (shader) => {
-    wear(shader);
-    shader.uniforms.shine = { value: shine };
-    shader.fragmentShader = `uniform float shine;\n${shader.fragmentShader}`.replace(
+    shader.uniforms.dusk = hour.dusk;
+    shader.uniforms.horizon = air.far;
+    shader.fragmentShader = `uniform float dusk;\nuniform vec3 horizon;\n${shader.fragmentShader}`.replace(
       "#include <opaque_fragment>",
-      `vec3 up = viewMatrix[1].xyz;
-       vec3 eye = normalize(vViewPosition);
-       float rim = pow(1.0 - max(dot(normal, eye), 0.0), 3.0) * (0.55 + 0.45 * dot(normal, up));
-       float sky = dot(reflect(-eye, normal), up);
-       outgoingLight += vec3(0.75, 0.9, 1.0) * (1.0 - 0.72 * dusk) * (rim * 0.12 + smoothstep(0.66, 0.74, sky) * 0.07 * shine);
-       #include <opaque_fragment>`,
+      // Black tyres and trim are only half as shiny as the paint.
+      `float gleam = ${shine.toFixed(2)} * mix(0.4, 1.0, smoothstep(0.02, 0.2, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));\n${SHEEN}\n#include <opaque_fragment>`,
     );
   };
+  material.customProgramCacheKey = () => `polished ${shine}`;
   return material;
 }
 

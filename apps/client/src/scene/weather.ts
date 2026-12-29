@@ -161,10 +161,11 @@ export function outdoors<M extends THREE.Material>(material: M, shine: number): 
       )
       .replace(
         "#include <opaque_fragment>",
-        `if (wet > 0.01) {
-           vec3 look = vSpot - cameraPosition;
-           float away = length(look);
-           float graze = pow(1.0 - abs(look.y) / away, 4.0);
+        `vec3 look = vSpot - cameraPosition;
+         float away = length(look);
+         float graze = pow(1.0 - abs(look.y) / away, 4.0);
+         outgoingLight = mix(outgoingLight, far, shine * graze * 0.16); // a bit of a sheen, even dry
+         if (wet > 0.01) {
            outgoingLight = mix(outgoingLight, far, wet * shine * (graze * 0.4 + puddle * (0.12 + graze * 0.4)));
            if (rain > 0.01 && away < 34.0) {
              vec2 at = vSpot.xz / 0.7, cell = floor(at);

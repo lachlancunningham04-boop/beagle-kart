@@ -122,7 +122,7 @@ export class PixelModel {
           colour.set(typeof side.paint === "string" ? side.paint : side.paint(at, u, v)).convertLinearToSRGB();
           // Brushed on in blocks, no two quite the same.
           const block = blocks[Math.floor(cj / 3) * (Math.ceil(w / 4) + 1) + Math.floor((ci + slide) / 4)]!;
-          const k = 1 + (block - 0.5) * 0.13 + (random() - 0.5) * 0.03;
+          const k = 1 + (block - 0.5) * 0.04;
           const spot = ((y + j) * WIDE + x + i) * 4;
           data.set([colour.r * k * 255, colour.g * k * 255, colour.b * k * 255].map((v) => Math.min(255, v)), spot);
           data[spot + 3] = 255;
@@ -136,8 +136,7 @@ export class PixelModel {
     }
     const map = new THREE.DataTexture(data, WIDE, high);
     map.colorSpace = THREE.SRGBColorSpace;
-    map.magFilter = THREE.NearestFilter;
-    map.minFilter = THREE.LinearFilter;
+    map.magFilter = map.minFilter = THREE.LinearFilter;
     map.needsUpdate = true;
     const parts = position.map((points, i) => {
       const geo = new THREE.BufferGeometry();

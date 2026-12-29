@@ -78,7 +78,9 @@ export class Park {
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0008;
-    sun.shadow.normalBias = 0.06;
+    sun.shadow.normalBias = 0.1;
+    sun.shadow.radius = 1.7;
+    sun.shadow.intensity = 0.78;
     const wide = YARD_SIZE + 14;
     Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 150, far: 480 });
     this.field = new Field((at) => this.puffs.puff(at, new THREE.Vector3(0, 1.4, 0), DROP, 0.3, 0.1, 0.5, 0.85));

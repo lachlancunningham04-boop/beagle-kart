@@ -21,21 +21,16 @@ function surface(of: Surface, lanes: number, { tar, paints }: Look): THREE.Textu
   const [WIDE, HIGH] = [256, 512];
   return paintedTexture(WIDE, HIGH, (g) => {
     const random = seeded(19);
-    const specks = (count: number, light: string, dark: string) => {
-      for (let i = 0; i < count; i++) {
-        g.fillStyle = i % 2 ? light : dark;
-        g.fillRect(random() * WIDE, random() * HIGH, 1.6, 1.6);
-      }
-    };
     const wear = (paint: string) => {
       g.fillStyle = paint;
-      for (const x of [59, 98, 150, 189]) g.fillRect(x, 0, 11, HIGH); // tyres
+      // Tyres, fading out to both sides.
+      for (const x of [64, 103, 155, 194]) for (const r of [12, 8, 4]) g.fillRect(x - r, 0, r * 2, HIGH);
     };
     /** Whatever is on the ground next to the road, blown over the edges of it. */
     const dusty = (paint: string) => {
       for (let i = 0; i < 260; i++) {
         const out = random() ** 2 * 46;
-        g.fillStyle = `${paint}${out < 12 ? "66" : "2b"}`;
+        g.fillStyle = `${paint}${out < 12 ? "38" : "18"}`;
         const [x, y, r] = [i % 2 ? out : WIDE - out, random() * HIGH, 4 + random() * 12];
         for (const wrap of [-HIGH, 0, HIGH]) {
           g.beginPath();
@@ -60,23 +55,21 @@ function surface(of: Surface, lanes: number, { tar, paints }: Look): THREE.Textu
           g.fill();
         }
       }
-      wear("rgba(70,70,90,.07)");
+      wear("rgba(70,70,90,.03)");
       return;
     }
     if (of === "dirt") {
       g.fillStyle = paints.dirt;
       g.fillRect(0, 0, WIDE, HIGH);
-      brush(g, WIDE, HIGH, 240, [0.1, -0.08, 0.16, -0.13].map((by) => shaded(paints.dirt, by)), 0.22, 3);
-      specks(1100, "rgba(255,255,255,.3)", "rgba(90,50,20,.24)");
-      wear(`${shaded(paints.dirt, -0.2)}66`);
+      brush(g, WIDE, HIGH, 240, [0.1, -0.08, 0.16, -0.13].map((by) => shaded(paints.dirt, by)), 0.1, 3);
+      wear(`${shaded(paints.dirt, -0.2)}28`);
       return;
     }
     const base = of === "concrete" ? paints.concrete : tar.base;
     g.fillStyle = base;
     g.fillRect(0, 0, WIDE, HIGH);
-    brush(g, WIDE, HIGH, 240, of === "concrete" ? [0.05, -0.04, 0.08, -0.06].map((by) => shaded(base, by)) : tar.dabs, 0.2, 3);
-    specks(900, "rgba(255,255,255,.22)", "rgba(60,70,100,.2)");
-    wear("rgba(80,90,120,.1)");
+    brush(g, WIDE, HIGH, 240, of === "concrete" ? [0.05, -0.04, 0.08, -0.06].map((by) => shaded(base, by)) : tar.dabs, 0.07, 3);
+    wear("rgba(70,80,120,.045)");
     if (of === "concrete") {
       g.fillStyle = shaded(base, -0.24); // it is poured a slab at a time
       for (const y of [0, 171, 341]) g.fillRect(0, y, WIDE, 3);

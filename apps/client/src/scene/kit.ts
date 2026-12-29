@@ -282,9 +282,15 @@ export function paintedTexture(
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.magFilter = THREE.NearestFilter;
   texture.anisotropy = 8;
   return texture;
+}
+
+/** A picture from the build, or null if it won't come. */
+export function picked(url: string): Promise<HTMLImageElement | null> {
+  const image = new Image();
+  image.src = url;
+  return image.decode().then(() => image, () => null);
 }
 
 /** Soft overlapping strokes, tiled, for tarmac and ground. */

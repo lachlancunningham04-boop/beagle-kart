@@ -5,6 +5,15 @@ import * as THREE from "three";
 import type { Look } from "./looks";
 import { air } from "./weather";
 
+// Far things go pale and blue long before they disappear, even on a clear day.
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
+  "float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );",
+  "float fogFactor = max(smoothstep(fogNear, fogFar, vFogDepth), 0.34 * (1.0 - exp(-max(vFogDepth - 25.0, 0.0) / 170.0)));",
+);
+
+// Three softens shadows with a different scatter for every pixel, which shows up as a weave. The same one everywhere is clean.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll("interleavedGradientNoise( gl_FragCoord.xy )", "0.1");
+
 const HOURS = ["day to night", "night to day", "sunrise", "daytime", "sunset", "night"] as const;
 export type Hours = (typeof HOURS)[number];
 
@@ -87,10 +96,10 @@ const mood = (haze: THREE.ColorRepresentation, above: string, below: string, sof
 /** Moves the lights and the haze through the day. The moon shines from where the sun was, so the shadows stay put. */
 export function lighting(fog: THREE.Fog, sky: THREE.HemisphereLight, sun: THREE.DirectionalLight, look: Look) {
   const frosty = look.cold > 0.5;
-  const day = mood(look.haze, frosty ? "#bcdcff" : "#cfe4ff", look.bounce, 1.55, frosty ? "#f2f6ff" : "#ffedc4", frosty ? 2.9 : 3.7);
-  const evening = mood(frosty ? "#e3bfdc" : "#f8b888", frosty ? "#c9c2ff" : "#d8c6ee", look.bounce, 1.3, frosty ? "#ffc4d2" : "#ffb068", 3.2);
-  const morning = mood("#fbd8d2", "#cdd6ff", look.bounce, 1.4, "#ffd3b8", 2.7);
-  const night = mood(nightAir(look.cold), "#7f9cf2", "#39457f", 0.95, "#a9c4ff", 0.85);
+  const day = mood(look.haze, frosty ? "#bcdcff" : "#cfe4ff", look.bounce, 1.95, frosty ? "#f2f6ff" : "#fff1d2", frosty ? 2.5 : 3.1);
+  const evening = mood(frosty ? "#e3bfdc" : "#f8b888", frosty ? "#c9c2ff" : "#d8c6ee", look.bounce, 1.85, frosty ? "#ffc4d2" : "#ffb068", 2.7);
+  const morning = mood("#fbd8d2", "#cdd6ff", look.bounce, 1.9, "#ffd3b8", 2.3);
+  const night = mood(nightAir(look.cold), "#8aa2ff", "#4b569c", 1.9, "#b4ccff", 1.05);
   const [cloudy, stormy, dusty, blind] = ["#b9c5d3", "#5d6b84", "#e0935c", "#dbe4ea"].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color];
   const low = new THREE.Color();
   const grey = new THREE.Color();
@@ -118,7 +127,7 @@ export function lighting(fog: THREE.Fog, sky: THREE.HemisphereLight, sun: THREE.
     sky.intensity *= 1 + cover.value * 0.35 - gloom.value * 0.55 * (1 - dusk);
     sky.intensity += flash.value;
     sun.intensity *= 1 - cover.value * (0.72 + 0.2 * gloom.value) * (1 - 0.5 * dusk);
-    fog.near = 70 - 66 * murk.value;
+    fog.near = 40 - 36 * murk.value;
     fog.far = 700 - 540 * Math.sqrt(murk.value);
     air.far.value.copy(fog.color);
     hour.lamps.value = Math.max(dusk, smoothstep(gloom.value, 0.4, 1) * 0.55, dust.value * 0.5);

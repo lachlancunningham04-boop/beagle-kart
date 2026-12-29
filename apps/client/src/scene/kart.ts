@@ -12,10 +12,10 @@ import { Drum } from "./lowpoly";
 import { PixelModel } from "./pixels";
 import { climb, hop, under } from "./relief";
 import { Scarf } from "./scarf";
-import { painted } from "./skins";
+import { painted, polished } from "./skins";
 import { AXLES, TRACK, WHEEL, ute, wheel } from "./ute";
 
-const PIXEL = 0.036; // metres
+const PIXEL = 0.024; // metres
 const plastic = painted();
 
 type Look = ReturnType<typeof dress>;
@@ -38,8 +38,9 @@ function dress(livery: Livery) {
   m.next();
   beagle.ear(m, livery, "lower");
   const { parts, material } = m.finish();
-  material.userData.shared = true;
-  const [car, tyre, dog, tail, head, upper, lower] = parts.map((part) => () => new THREE.Mesh(part, material)) as Array<() => THREE.Mesh>;
+  const paintwork = polished(material.map!, 0.95);
+  for (const m of [material, paintwork]) m.userData.shared = true;
+  const [car, tyre, dog, tail, head, upper, lower] = parts.map((part, i) => () => new THREE.Mesh(part, i < 2 ? paintwork : material)) as Array<() => THREE.Mesh>;
   return { car: car!, tyre: tyre!, dog: dog!, tail: tail!, head: head!, upper: upper!, lower: lower! };
 }
 
