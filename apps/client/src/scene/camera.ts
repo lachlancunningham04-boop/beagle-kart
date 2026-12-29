@@ -1,22 +1,44 @@
 import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
-import { wrapAngle } from "@beagle/kart";
+import { FEEL, wrapAngle } from "@beagle/kart";
 import { toWorld } from "./kit";
 import { under } from "./relief";
 
-/** Rides behind the kart, a beat late into corners, and stretches out on a boost. */
+const FOLLOW = 0.18; // seconds it runs behind the kart into a corner
+const SETTLE = 0.12; // and over a bump
+const LEAN = THREE.MathUtils.degToRad(3); // in a full drift
+
+/**
+ * How wide it looks, up and down, and how far back it sits. It goes 52 degrees standing still, 62 flat out
+ * and 71 on a boost, and moves in as it widens, so the kart stays about a third of the screen high.
+ * `pace` and `push` go from 0 to 1.
+ */
+export function framing(pace: number, push: number, tall: boolean): { fov: number; back: number; up: number } {
+  const wider = pace * 10 + push * 9;
+  // An upright phone needs a lot more, or you can't see the sides of the road.
+  if (tall) return { fov: 70 + wider * 0.6, back: 7.4, up: 4 };
+  const back = 8.3 - wider * 0.108;
+  return { fov: 52 + wider, back, up: 1.05 + back * 0.38 };
+}
+
+/** Rides behind the kart, a beat late into corners, leans into a drift, and opens right up on a boost. */
 export class ChaseCamera {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.3, 900);
   private heading: number | null = null;
   private stretch = 0;
   private shake = 0;
   private lastSpeed = 0;
+  private pace = 0;
+  private lean = 0;
+  private floor = 0;
+  /** How much of a rush we are in, from 0 to 1, for smearing the edges of the picture. */
+  rush = 0;
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /** Jump straight to the kart next frame, for a restart. */
   cut(): void {
     this.heading = null;
-    this.stretch = this.shake = 0;
+    this.stretch = this.shake = this.pace = this.lean = 0;
   }
 
   resize(aspect: number): void {
@@ -24,8 +46,13 @@ export class ChaseCamera {
   }
 
   update(kart: KartState, time: number, dt: number): void {
-    if (this.heading === null) this.heading = kart.heading;
-    this.heading += wrapAngle(kart.heading - this.heading) * (1 - Math.exp(-dt * 5.5));
+    const ground = under(kart.x, kart.y, kart.s);
+    if (this.heading === null) {
+      this.heading = kart.heading;
+      this.floor = ground;
+    }
+    this.heading += wrapAngle(kart.heading - this.heading) * (1 - Math.exp(-dt / FOLLOW));
+    this.floor += (ground - this.floor) * (1 - Math.exp(-dt / SETTLE));
     const boosting = kart.boostLeft > 0 ? 1 : 0;
     this.stretch += (boosting - this.stretch) * (1 - Math.exp(-dt * 4));
     if (this.lastSpeed - kart.speed > 1.1) this.shake = 1; // clipped a barrier
@@ -33,25 +60,34 @@ export class ChaseCamera {
     this.shake *= Math.exp(-dt * 7);
 
     const tall = this.camera.aspect < 1;
-    const back = (tall ? 7.4 : 6.1) + (this.calm ? 0 : this.stretch * 0.7);
-    const up = tall ? 4 : 3.35;
+    this.pace += (Math.min(1, Math.abs(kart.speed) / FEEL.topSpeed) - this.pace) * (1 - Math.exp(-dt * 5));
+    const drifting = kart.driftDir ? THREE.MathUtils.clamp(kart.slip / FEEL.driftSlip, -1, 1) : 0;
+    this.lean += (drifting * LEAN - this.lean) * (1 - Math.exp(-dt / FOLLOW));
+    const { fov, back, up } = this.calm ? framing(0.5, 0, tall) : framing(this.pace, this.stretch, tall);
+    this.rush = this.calm ? 0 : Math.max(0, this.pace * 2 - 1) * 0.6 + this.stretch * 0.4;
+    const late = this.floor - ground;
     /** A spot along the way we are looking, `lift` above the road there, so crests and dips show. */
     const spot = (along: number, lift: number) => {
       const x = kart.x + Math.cos(this.heading!) * along;
       const y = kart.y + Math.sin(this.heading!) * along;
-      return toWorld(x, y, under(x, y, kart.s) + lift);
+      return toWorld(x, y, under(x, y, kart.s) + late + lift);
     };
     const eye = spot(-back, up);
     const aim = spot(5, tall ? 1.5 : 1.35);
     if (!this.calm) {
       eye.y += Math.sin(time * 61) * this.shake * 0.11;
       eye.x += Math.sin(time * 47) * this.shake * 0.09;
+      // The road coming up through the wheels. You should only notice if it stopped.
+      const buzz = this.pace ** 2 * 0.011 + this.stretch * 0.007;
+      eye.y += (Math.sin(time * 53) + Math.sin(time * 31.7)) * buzz * 0.5;
+      eye.x += Math.sin(time * 43.3) * buzz * 0.6;
     }
     this.camera.clearViewOffset();
     this.camera.position.copy(eye);
     this.camera.lookAt(aim);
-    // The faster it goes, the wider it looks, which is most of what makes fast feel fast.
-    this.lens(this.calm ? 0 : this.stretch * 7 + Math.min(1, kart.speed / 27) * 5 - 1);
+    if (!this.calm) this.camera.rotateZ(this.lean);
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
   }
 
   /** The title view, with a mate in frame once one turns up: a slow look around the front of the van, in the part the menu leaves clear. */
@@ -69,15 +105,11 @@ export class ChaseCamera {
     this.camera.lookAt(centre);
     const { innerWidth: w, innerHeight: h } = window;
     this.camera.setViewOffset(w, h, -menu.left / 2, menu.bottom / 2, w, h);
-    this.lens(-8);
-  }
-
-  private lens(extra: number): void {
-    // Keep enough of the road in view sideways when the phone is upright.
-    const wide = 58 + extra;
+    // Keep enough of it in view sideways when the phone is upright.
     const { aspect } = this.camera;
-    const upright = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(50 + extra * 0.7) / 2) / aspect));
-    this.camera.fov = Math.min(78, aspect < 1 ? Math.max(wide, upright) : wide);
+    const upright = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(44.4) / 2) / aspect));
+    this.camera.fov = Math.min(78, tall ? Math.max(50, upright) : 50);
     this.camera.updateProjectionMatrix();
+    this.rush = 0;
   }
 }

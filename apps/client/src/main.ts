@@ -544,7 +544,7 @@ function yardFrame(elapsed: number, dt: number): void {
   shadows("park");
   pace(elapsed);
   park.setScale(renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(chase.camera.fov / 2)));
-  picture.draw(park.scene, chase.camera);
+  picture.draw(park.scene, chase.camera, chase.rush);
 }
 
 const shades: { town?: Shade; park?: Shade } = {};
@@ -612,7 +612,7 @@ function frame(now: number): void {
   drops.update(dt, chase.camera.position);
   daylight.drift(held ?? timeOf(done, hours), held ? Infinity : dt);
   shadows("town");
-  picture.draw(scene, chase.camera);
+  picture.draw(scene, chase.camera, chase.rush);
 }
 
 function listen(): void {

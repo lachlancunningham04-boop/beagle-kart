@@ -21,6 +21,18 @@ interface Entry {
 const HEARD = 30; // metres a howl carries
 const SAID = 2.2; // seconds a howl hangs over a dog
 
+type Spot = Pick<KartState, "x" | "y">;
+
+/** Whether a kart sits between the camera and ours, close enough to our tail to cover it up. */
+export function blocks(kart: Spot, mine: Spot, eye: THREE.Vector3): boolean {
+  const [x, y] = [eye.x - mine.x, -eye.z - mine.y];
+  const back = Math.hypot(x, y);
+  if (back > 10) return false; // watching someone else
+  const [dx, dy] = [kart.x - mine.x, kart.y - mine.y];
+  const behind = (dx * x + dy * y) / back;
+  return behind > 2.2 && behind < back && Math.abs(dx * y - dy * x) / back < 1.5;
+}
+
 /** Everyone's dog and van, with a name over each rival. */
 export class Field {
   readonly root = new THREE.Group();
@@ -88,6 +100,7 @@ export class Field {
         howl.bubble.scale.set(pop * 4, pop, 1);
       }
     }
+    const mine = karts.find((k) => k.id === myId);
     const howlers = karts.filter((k) => this.said.has(k.id));
     for (const kart of karts) {
       const entry = this.entries.get(kart.id);
@@ -96,12 +109,13 @@ export class Field {
       const towards = loud ? wrapAngle(Math.atan2(loud.y - kart.y, loud.x - kart.x) - kart.heading - kart.slip) : null;
       entry.model.update(kart, kart.id === myId ? steer : null, time, dt, towards);
       const spot = entry.model.root.position;
-      if (Math.hypot(spot.x - eye.x, spot.z - eye.z) < 3.4) entry.model.root.visible = false; // or it's all we'd see
+      const hidden = Math.hypot(spot.x - eye.x, spot.z - eye.z) < 3.4 || (mine !== undefined && kart !== mine && blocks(kart, mine, eye));
+      if (hidden) entry.model.root.visible = false; // or it's all we'd see
       if (!entry.tag) continue;
       entry.tag.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 3.5));
       // Grows a little with distance, so a name up the road can still be read.
       const away = eye.distanceTo(entry.tag.position);
-      entry.tag.visible = away > 4; // a kart right behind us would fill the screen with its name
+      entry.tag.visible = away > 4 && !hidden; // a kart right behind us would fill the screen with its name
       const size = 0.62 + Math.min(80, away) * 0.028;
       entry.tag.scale.set(size * 4, size, 1);
     }

@@ -69,11 +69,11 @@ export class Picture {
   private readonly paint = new THREE.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
-    uniforms: { seen: { value: this.small.texture }, glow: { value: this.glow[0].texture }, gold: hour.gold, dusk: hour.dusk, dawn: hour.dawn, chill: { value: 0 }, steps: { value: 0 }, ...air },
+    uniforms: { seen: { value: this.small.texture }, glow: { value: this.glow[0].texture }, gold: hour.gold, dusk: hour.dusk, dawn: hour.dawn, chill: { value: 0 }, steps: { value: 0 }, rush: { value: 0 }, ...air },
     vertexShader: COVER,
     fragmentShader: `
       uniform sampler2D seen, glow;
-      uniform float gold, dusk, dawn, chill, steps, cover, gloom, rain, dust, white, flash, time;
+      uniform float gold, dusk, dawn, chill, steps, rush, cover, gloom, rain, dust, white, flash, time;
       vec3 at(vec2 spot) { return texture2D(seen, spot / vec2(textureSize(seen, 0))).rgb; }
       float bayer(ivec2 p) {
         int x = p.x & 3, y = p.y & 3, m = x ^ y;
@@ -103,6 +103,12 @@ export class Picture {
         }
         // Hard edges are kept for chunky; the rest is a touch out of focus.
         vec3 c = steps > 0.0 ? at(spot) : (at(spot) * 4.0 + at(spot + vec2(0.75, 0.25)) + at(spot + vec2(-0.25, 0.75)) + at(spot + vec2(-0.75, -0.25)) + at(spot + vec2(0.25, -0.75))) / 8.0;
+        // Going fast smears the edges outwards a little. Nothing in the middle ever moves.
+        float smear = rush * smoothstep(0.62, 1.15, edge);
+        if (smear > 0.01) {
+          vec2 pull = off * size * 0.5 * 0.022 * smear;
+          c = (c + at(spot - pull * 0.33) + at(spot - pull * 0.66) + at(spot - pull)) * 0.25;
+        }
         vec3 spill = texture2D(glow, spot / size).rgb;
         c += spill * mix(0.17, 0.5, dusk) * mix(vec3(1.0, 0.95, 0.84), vec3(0.84, 0.94, 1.0), max(cold, dusk * 0.6)) * (1.0 - 0.6 * min(c, 1.0));
         c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -163,7 +169,9 @@ export class Picture {
     this.paint.uniforms.steps!.value = block > 1 ? 40 : 0;
   }
 
-  draw(scene: THREE.Scene, camera: THREE.Camera): void {
+  /** `rush` smears the edges, from 0 for not at all to 1 on a boost. */
+  draw(scene: THREE.Scene, camera: THREE.Camera, rush = 0): void {
+    this.paint.uniforms.rush!.value = this.paint.uniforms.steps!.value ? 0 : rush;
     const { renderer } = this;
     renderer.info.reset();
     renderer.setRenderTarget(this.small);
