@@ -17,10 +17,10 @@ export interface Figure {
 }
 
 export function figure(what: string): Figure | null {
-  const [, model, look, base, hat, high] = /^([a-z]+)(\d)(\d)(\d)(\d{1,3})$/.exec(what) ?? [];
+  const [, model, look, base, hat, high] = /^([a-z]+)(\d)(\d)(\d)(\d{1,4})$/.exec(what) ?? [];
   return model ? { model, look: +look!, base: +base!, hat: +hat!, high: +high! } : null;
 }
-export const nameOf = ({ model, look, base, hat, high }: Figure) => `${model}${look}${base}${hat}${clamp(Math.round(high), 1, 999)}`;
+export const nameOf = ({ model, look, base, hat, high }: Figure) => `${model}${look}${base}${hat}${clamp(Math.round(high), 1, 9999)}`;
 
 export const LOOKS = 10;
 /** 0 is only a slab. The rest are a drum, bricks, a timber deck, rocks, a grassy knob, a dog bowl, a striped tin, a flower bed and tyres. */
@@ -32,7 +32,7 @@ type Area = [name: string, lat: number, lon: number, km: number, coast: string, 
 
 // What each area grows, catches, wins at or jokes about. The smallest circle a town is in has the
 // say, and the first list is for by the sea. A name can only be a model in the client's bigthings.
-const AREAS: Area[] = [
+export const AREAS: Area[] = [
   // Queensland
   ["Cape York", -13, 143, 420, "crocodile fish turtle crab cassowary coconut frog butterfly mango", "crocodile bull termite frog butterfly nugget emu fish"],
   ["the Daintree", -16.3, 145.4, 55, "cassowary crocodile butterfly seahorse mango turtle frog coconut fish cane umbrella", "cassowary butterfly cane frog mango crocodile parrot icecream platypus"],
@@ -109,7 +109,7 @@ const AREAS: Area[] = [
 ];
 
 /** Everywhere else, by its weather. */
-const ELSEWHERE: Record<string, string> = {
+export const ELSEWHERE: Record<string, string> = {
   coast: "fish crab surfboard turtle whale icecream umbrella dolphin starfish anchor",
   bush: "sheep kangaroo pumpkin parrot horse teapot apple gnome",
   outback: "emu boot hat nugget bull kangaroo termite camel",

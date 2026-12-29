@@ -1,7 +1,7 @@
 // Every regional building side by side, to look at while drawing them. Only there with
 // `npm run dev`, at /lineup.html?show=queenslander,fibro,terrace. It isn't in the build.
 // Landmarks work too, and `look=90` turns them round. Big things are named like `mango040012`,
-// for the shape, its look, base, hat and height, and `rows=5` stands them in rows.
+// for the shape, its look, base, hat and height, and `rows=5` stands them in rows, `wide` times their height apart.
 
 import * as THREE from "three";
 import { COATS, figure, type Building, type Kind, type Style } from "@beagle/town";
@@ -84,12 +84,13 @@ for (const [i, piece] of show.entries()) {
     modelOf(what!)!(batch, () => true);
     const model = batch.mesh();
     const { high } = figure(what!)!;
+    const each = high * Number(query.get("wide") ?? 1.15);
     const line = Math.ceil(show.length / rows);
     model.rotation.y = (Number(query.get("look") ?? 20) * Math.PI) / 180;
-    model.position.set((i % line) * high * 1.15 + high / 2, 0, -Math.floor(i / line) * high * 2);
+    model.position.set((i % line) * each + each / 2, 0, -Math.floor(i / line) * high * 2);
     row.add(model);
     spots.push([i, what!]);
-    x = line * high * 1.15 + 6;
+    x = line * each + 6;
     tall = high;
     continue;
   }

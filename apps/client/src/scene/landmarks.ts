@@ -6,10 +6,15 @@ import * as THREE from "three";
 import type { Road } from "@beagle/kart";
 import { deckAt, figure, known, type TownFile } from "@beagle/town";
 import { SHAPES, bigThing } from "./bigthings";
+import { WORKS } from "./bigworks";
 import { Batch, PAINT } from "./kit";
+import { BRIDGES } from "./bridges";
+import { LANDS } from "./lands";
 import { Drum } from "./lowpoly";
+import { OLD } from "./oldplaces";
 import { CONCRETE, DEEP, GRANITE, SIDES, at, bar, block, deck, flag, oval, pot, skin4, stack, steps, truss, type Coat, type Room, type Spot } from "./parts";
 import { painted } from "./skins";
+import { Toy } from "./toy";
 
 function harbourBridge(batch: Batch, room: Room): void {
   const SPAN = 251.5;
@@ -380,7 +385,12 @@ export const MODELS: Record<string, Model> = {
   mcg,
   tasmanbridge: tasmanBridge,
   kiamalight: lighthouse,
+  ...BRIDGES,
 };
+
+/** The ones that come in lots of sizes, drawn ten high. */
+export const TEMPLATES: Record<string, (t: Toy, look: number, base: number) => void> = { ...OLD, ...WORKS, ...LANDS };
+const WHEEL = 60; // how tall the Brisbane one is
 
 /** Any of them, by the name in the town file: one of those, or a shape with numbers after it. */
 export function modelOf(what: string): Model | null {
@@ -388,6 +398,8 @@ export function modelOf(what: string): Model | null {
   const as = figure(what);
   if (!as) return null;
   if (Object.hasOwn(SHAPES, as.model)) return (batch) => bigThing(batch, as);
+  if (Object.hasOwn(TEMPLATES, as.model)) return (batch) => TEMPLATES[as.model]!(new Toy(batch, as.high / 10), as.look, as.base);
+  if (as.model === "brisbanewheel") return (batch) => batch.within({ scale: as.high / WHEEL }, () => wheel(batch));
   return null;
 }
 

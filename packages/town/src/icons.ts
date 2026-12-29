@@ -29,10 +29,10 @@ const hill = (look: number, name: string, lat: number, lon: number, high: number
 
 /** How long and wide each model is for its height. The big things are all the same, see bigthings.ts. */
 export const SPREAD: Record<string, [long: number, wide: number]> = {
-  lighthouse: [0.45, 0.45], cathedral: [1.25, 0.6], clocktower: [0.3, 0.3], hall: [1.1, 0.7], dome: [2, 1.2], mill: [2.6, 1.2], gaol: [3.4, 2.2], windmill: [0.9, 0.9], turbine: [0.9, 0.2],
+  lighthouse: [0.45, 0.45], cathedral: [1.25, 0.6], clocktower: [0.3, 0.3], hall: [1.1, 0.75], dome: [2, 1.2], mill: [2.6, 1.2], gaol: [3.4, 2.2], windmill: [0.9, 0.9], turbine: [0.2, 0.7],
   pier: [40, 2.4], stadium: [6.5, 5.6], poppet: [0.6, 0.5], chimney: [0.2, 0.2], stacks: [1.4, 0.5], tower: [0.3, 0.24], peak: [3.2, 3.2], mesa: [2.6, 1.9], sisters: [1.6, 0.6], apostle: [2.4, 0.9],
-  dish: [1.1, 1.1], ship: [1.5, 0.7], jumbo: [3.3, 3], submarine: [9, 1], rig: [0.4, 0.4], pagoda: [1.1, 0.8], arch: [1.2, 0.3], pyramid: [1.5, 1.5], carillon: [0.25, 0.25], shaker: [0.32, 0.32],
-  needle: [0.12, 0.12], capital: [1.3, 0.8], ruin: [2.6, 0.7], brewery: [1.6, 0.7], funfair: [1.5, 0.6], exhibition: [2.5, 1.4], telecom: [0.2, 0.2], roundel: [0.6, 0.6], quarter: [0.8, 0.5],
+  dish: [1.1, 1.1], ship: [1.5, 0.7], jumbo: [3.3, 3], submarine: [9, 1], rig: [0.4, 0.4], pagoda: [1.2, 0.85], arch: [1.2, 0.3], pyramid: [1.5, 1.5], carillon: [0.25, 0.25], shaker: [0.32, 0.32],
+  needle: [0.13, 0.33], capital: [1.3, 0.8], ruin: [2.6, 0.7], brewery: [1.6, 0.7], funfair: [1.5, 0.65], exhibition: [2.5, 1.4], telecom: [0.2, 0.2], roundel: [0.6, 0.6],
 };
 
 export const LANDMARKS = {
@@ -101,8 +101,8 @@ export const LANDMARKS = {
   meriton: as("tower100", "Infinity Tower", -27.46782, 153.019529, 249, 15, { turn: 132, feet: [[0, 0, 44, 36]], far: 7000 }),
   brisbanecityhall: as("hall000", "Brisbane City Hall", -27.468957, 153.023496, 92, 20, { turn: 131, feet: [[0, 0, 85, 84]] }),
   brisbanewheel: { name: "The South Bank wheel", at: [-27.475323, 153.020895], turn: 121, high: 60, level: 5, feet: [[0, 0, 32, 14]] },
-  skyneedle: as("needle000", "The Skyneedle", -27.477325, 153.014411, 88, 8, { far: 3000 }),
-  gabba: as("stadium200", "The Gabba", -27.48587, 153.037989, 45, 6, { turn: 172, feet: [[0, 0, 260, 215]], far: 3000 }),
+  skyneedle: as("needle000", "The Skyneedle", -27.477325, 153.014411, 88, 8, { feet: [[0, 0, 11, 11]], far: 3000 }),
+  gabba: as("stadium200", "The Gabba", -27.48587, 153.037989, 45, 6, { turn: 172, feet: [[0, 0, 260, 235]], far: 3000 }),
   clevelandlight: as("lighthouse700", "The old Cleveland light", -27.510213, 153.289066, 12, 3),
   // ---- Darling Downs
   toowoombahall: as("hall200", "Toowoomba City Hall", -27.564154, 151.952383, 28, 600, { turn: 172 }),
@@ -156,7 +156,7 @@ export const LANDMARKS = {
   },
   operahouse: { name: "Sydney Opera House", at: [-33.85712, 151.21516], turn: 0, high: 67, level: 4, feet: [[-4, 5, 112, 165]], far: 4000 },
   sydneyobs: as("dome300", "Sydney Observatory", -33.859556, 151.204575, 18, 42, { feet: [[0, 0, 30, 21]] }),
-  crownsydney: as("tower300", "The Barangaroo tower", -33.862028, 151.201049, 271, 4, { feet: [[0, 0, 60, 40]], far: 7000 }),
+  crownsydney: as("tower300", "The Barangaroo tower", -33.862028, 151.201049, 271, 4, { feet: [[0, 0, 66, 66]], far: 7000 }),
   sydneytower: { name: "Sydney Tower", at: [-33.87049, 151.208941], turn: 0, high: 309, level: 20, feet: [[0, 0, 11, 11]], far: 12_000 },
   anzacbridge: {
     name: "Anzac Bridge", at: [-33.869113, 151.185688], turn: 161.9, high: 120, level: 0, far: 5000, feet: [[-172, 0, 14, 40], [172, 0, 14, 40]],
@@ -165,7 +165,7 @@ export const LANDMARKS = {
   stmaryscathedral: as("cathedral000", "St Mary's Cathedral", -33.871244, 151.213403, 75, 30, { turn: 83, feet: [[0, 0, 110, 52]], far: 2600 }),
   qvb: as("dome200", "The Queen Victoria Building", -33.87177, 151.206692, 58, 20, { turn: 93, feet: [[0, 0, 187, 31]] }),
   sydneytownhall: as("hall200", "Sydney Town Hall", -33.873209, 151.206178, 57, 22, { turn: 173 }),
-  centralstation: as("clocktower200", "Central's clock tower", -33.88279, 151.20608, 85, 16, { feet: [[0, 0, 14, 14]], far: 2600 }),
+  centralstation: as("clocktower200", "Central's clock tower", -33.88279, 151.20608, 85, 16, { feet: [[0, 0, 26, 26]], far: 2600 }),
   scg: as("stadium200", "The Cricket Ground", -33.891386, 151.224753, 42, 40, { turn: 95, feet: [[0, 0, 250, 210]], far: 3000 }),
   stadiumaustralia: as("stadium300", "The Olympic stadium", -33.847114, 151.063384, 58, 14, { turn: 96, feet: [[0, 0, 280, 270]], far: 6000 }),
   parramattastadium: as("stadium100", "The Parramatta stadium", -33.808591, 151.000046, 34, 12, { turn: 76, feet: [[0, 0, 210, 170]], far: 3000 }),
@@ -186,7 +186,7 @@ export const LANDMARKS = {
   parliament: as("capital000", "Parliament House", -35.30756, 149.124604, 107, 590, { turn: 0, far: 6000 }),
   tuckerbox: as("beagle400", "The Dog on the Tuckerbox", -35.001055, 148.110533, 9, 255),
   trout: as("trout030", "The Big Trout", -35.997327, 148.774608, 12, 925, { far: 3000 }),
-  submarine: as("submarine000", "The Holbrook submarine", -35.718293, 147.317096, 10, 262, { turn: 170, feet: [[0, 0, 86, 9]] }),
+  submarine: as("submarine000", "The Holbrook submarine", -35.718293, 147.317096, 10, 262, { turn: 170, feet: [[0, 0, 88, 10]] }),
   alburymonument: as("clocktower300", "The Monument", -36.079233, 146.90252, 30, 235, { far: 3500 }),
   // ---- Illawarra, the Highlands and the south coast
   keira: hill(3, "Mount Keira", -34.4037, 150.8546, 440, 20, 9000),
@@ -212,9 +212,9 @@ export const LANDMARKS = {
   exhibition: as("exhibition000", "The Royal Exhibition Building", -37.804629, 144.971519, 68, 45, { turn: 172, feet: [[0, 0, 150, 85]], far: 2600 }),
   statelibrary: as("dome000", "The State Library", -37.809708, 144.965477, 38, 38, { turn: 110, feet: [[0, 0, 90, 60]] }),
   stpatricks: as("cathedral300", "St Patrick's", -37.810131, 144.976359, 105, 40, { turn: 43, feet: [[0, 0, 99, 51]], far: 2600 }),
-  melbournestar: as("brisbanewheel000", "The Docklands wheel", -37.811871, 144.937608, 120, 4, { turn: 15, feet: [[0, 0, 60, 26]], far: 4500 }),
+  melbournestar: as("brisbanewheel000", "The Docklands wheel", -37.811871, 144.937608, 120, 4, { turn: 15, feet: [[0, 0, 64, 28]], far: 4500 }),
   docklands: as("stadium300", "The Docklands stadium", -37.816552, 144.947551, 44, 6, { turn: 20, feet: [[0, 0, 250, 235]], far: 3000 }),
-  stpauls: as("cathedral300", "St Paul's", -37.816782, 144.967618, 96, 12, { turn: 110, feet: [[0, 0, 83, 34]] }),
+  stpauls: as("cathedral300", "St Paul's", -37.816782, 144.967618, 96, 12, { turn: 110, feet: [[0, 0, 92, 44]] }),
   flindersstreet: { name: "Flinders Street Station", at: [-37.817848, 144.967132], turn: 20.2, high: 45, level: 6, feet: [[-161, 9.3, 266, 13], [-7, 0, 45, 32]] },
   rialto: as("tower400", "The Rialto", -37.818713, 144.957479, 251, 10, { turn: 111, feet: [[0, 0, 60, 48]], far: 7000 }),
   bolte: {
