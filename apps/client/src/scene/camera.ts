@@ -43,6 +43,11 @@ export class ChaseCamera {
     if (!this.calm) this.opening = { at, reach, from, left: OPENING };
   }
 
+  /** Still admiring the view. The weather holds off until it's done. */
+  get looking(): boolean {
+    return this.opening !== null && this.opening.left > OPENING * 0.5;
+  }
+
   /** Jump straight to the kart next frame, for a restart. */
   cut(): void {
     this.heading = this.opening = null;

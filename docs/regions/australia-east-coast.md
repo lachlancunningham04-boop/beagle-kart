@@ -85,6 +85,8 @@ exact number or colour before relying on it.
 
 Known gaps:
 
+- **Landmarks from Cape York to Hobart**: 191 real ones in `packages/town/src/icons.ts`. Eleven have a model of their own (below) and the rest share one by type: lighthouses, churches, clock towers, town halls, mills, stadiums, towers, mountains and so on, sized to fit. All but a handful have their spot from OpenStreetMap, and the ground under them from the terrain maps. **Most of their heights came from memory, not a source**, so check one before quoting it.
+- **Big things**: every town with nothing famous close by gets a silly one near the start. `bigthings.ts` has 127 towns where the choice is obvious (Bowen's mango) and 69 areas with a list each for everywhere else, 105 different things in all. Those lists are our own idea of what each area is known for, from memory. The models are our own generic ones, not copies of the real sculptures.
 - Eleven landmarks have models of their own (`apps/client/src/scene/landmarks.ts`, placed by `packages/town/src/landmarks.ts`): Harbour Bridge, Opera House, Sydney Tower, Story Bridge, Wheel of Brisbane, Q1, Flinders Street Station, Arts Centre spire, MCG, Tasman Bridge and Kiama lighthouse. Places and outlines come from OpenStreetMap and overall sizes from Wikipedia; for example [Story Bridge](https://en.wikipedia.org/wiki/Story_Bridge), [Tasman Bridge](https://en.wikipedia.org/wiki/Tasman_Bridge), [Wheel of Brisbane](https://en.wikipedia.org/wiki/Wheel_of_Brisbane) and [Kiama Light](https://en.wikipedia.org/wiki/Kiama_Light).
 - Estimated, not sourced: the Harbour Bridge's pylons and steelwork, the order of the Opera House's shells, Flinders Street's colours, which way the wheel faces, and where the Tasman Bridge is highest.
 - Before the game makes any money, check the rules on using the Opera House's name and image. Nobody has looked into them yet.
@@ -93,7 +95,7 @@ Known gaps:
 - Shopping centres have mostly blank walls and some roof parking. That is how they look to us; no source found for it.
 - Rye and Brighton get no bathing boxes: the map has no beach at Rye, and Brighton's lap is too far from the sand.
 - Woolgoolga's Sikh temples are outside its lap, so they don't show.
-- Not made: sugar mills and sheds, power stations, orchards, low-set concrete block houses, state flags.
+- Not made: cane sheds, power stations, orchards, low-set concrete block houses, state flags.
 - Tram colours and flag measurements came from memory and still need checking against a source.
 
 ## Where the code goes

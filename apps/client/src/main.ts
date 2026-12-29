@@ -798,7 +798,7 @@ function frame(now: number): void {
     // It changes gently on the way round, and straight away for a new race or a press of the button.
     const turned = done > 0.42;
     if (skies !== "as it comes") above.drift(skies, dt, 1.5);
-    else above.drift(coming[turned ? 1 : 0], dt, turned ? 0.3 : 1.5);
+    else above.drift(chase.looking ? "sunny" : coming[turned ? 1 : 0], dt, turned ? 0.3 : 1.5);
   }
   above.update(clock, dt, chase.camera);
   drops.update(dt, chase.camera.position);
@@ -1049,14 +1049,17 @@ function admire({ root }: Scenery, sight: Sight): void {
   const start = road.course.gates[0]!;
   const { x, y } = road.at(start - 8);
   const line = (up: number) => toWorld(x, y, under(x, y, start) + 4 + up);
-  /** Places to look at it from: over the start line, or for a small one off down the road, right in front of it. */
+  /** Places to look at it from, best first: just over the start line, then right in front of it, then way up over the roofs. */
   const eyes = ({ at, reach }: View): THREE.Vector3[] => {
-    const over = [3, 9, 18, 32, 55, 85, 130].map(line);
-    if (reach > SMALL || at.distanceTo(line(0)) < reach * 14) return over;
+    const small = reach < SMALL;
     const facing = Math.atan2(line(0).z - at.z, line(0).x - at.x);
-    return [0.5, 1.4].flatMap((up) =>
-      [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, Math.PI].map((turn) => new THREE.Vector3(Math.cos(facing + turn) * 4, up, Math.sin(facing + turn) * 4).multiplyScalar(reach).add(at)),
+    const near = [0.5, 1.2].flatMap((up) =>
+      [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, Math.PI].map((turn) =>
+        new THREE.Vector3(Math.cos(facing + turn), up / 4, Math.sin(facing + turn)).multiplyScalar(reach * (small ? 4 : 2.2)).add(at)),
     );
+    const town = ({ x, z }: THREE.Vector3) => Math.max(Math.abs(x), Math.abs(z)) < 950; // there's nothing much to stand on outside it
+    const plain = small && at.distanceTo(line(0)) > reach * 14 ? [] : (small ? [3, 9, 18] : [3, 9, 18, 32]).map(line);
+    return [...plain, ...(town(at) ? near.filter(town) : []), ...[32, 55, 85, 130].map(line)];
   };
   const seen = ({ at, reach }: View, eye: THREE.Vector3) => {
     const side = new THREE.Vector3(eye.z - at.z, 0, at.x - eye.x).normalize();

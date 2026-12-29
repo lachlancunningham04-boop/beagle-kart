@@ -41,6 +41,8 @@ server. A zipped town is about 100 to 172 KB. Nobody has timed it on a phone.
 Smaller things:
 
 - [ ] Time a whole build on real phones against the 30 second target
-- [ ] The landmarks near Sydney, Brisbane and Kiama laps are nearly always hidden behind buildings.
-  Give them a moment of their own, or pick laps that look at them
+- [x] Landmarks near a lap were nearly always hidden behind buildings. Each race now opens with a look
+  at one. The laps themselves still aren't picked for what they look at
+- [ ] In the middle of a city the opening can't always see the main landmark, so it shows the next one
+  (Sydney Tower at Dawes Point, the Big Boat in Hobart). The card and trophy still have the main one
 - [ ] A town built before the generator got better stays as it was until it is built again
