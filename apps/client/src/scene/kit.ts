@@ -182,16 +182,28 @@ function wrap(geo: THREE.BufferGeometry, { scale = 1, skin = "plain" }: Place): 
   const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
   const normal = new THREE.Vector3();
   const triangle = new THREE.Triangle(...corners);
+  // The grain in a piece of timber runs along it, whichever way up it is.
+  const along = skin === "plank" ? longest(geo, sx, sy, sz) : null;
   for (let i = 0; i < position.count; i += 3) {
     corners.forEach((c, k) => c.fromBufferAttribute(position, i + k).multiply(new THREE.Vector3(sx, sy, sz)));
     triangle.set(...corners).getNormal(normal);
     const [nx, ny, nz] = [Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)];
     corners.forEach((c, k) => {
       const [u, v] = ny > nx && ny > nz ? [c.x, c.z] : nx > nz ? [c.z, c.y] : [c.x, c.y];
+      if (along && along !== (ny > nx && ny > nz ? "y" : nx > nz ? "x" : "z")) {
+        out.set([c[along] / metres, (u + v - c[along]) / metres, layer], (i + k) * 3);
+        return;
+      }
       out.set([u / metres, v / metres, layer], (i + k) * 3);
     });
   }
   return new THREE.BufferAttribute(out, 3);
+}
+
+function longest(geo: THREE.BufferGeometry, sx: number, sy: number, sz: number): "x" | "y" | "z" {
+  geo.computeBoundingBox();
+  const { x, y, z } = geo.boundingBox!.getSize(new THREE.Vector3()).multiply(new THREE.Vector3(sx, sy, sz));
+  return y > x && y > z ? "y" : z > x ? "z" : "x";
 }
 
 /** Frame for something beside the road: +z faces the road, +x runs along it. */

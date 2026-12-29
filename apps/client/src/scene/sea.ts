@@ -2,9 +2,11 @@
 // little star glints. The nets are one small texture, so it stays cheap on a phone.
 
 import * as THREE from "three";
+import { grain } from "./grain";
 import { gridIndex, gridLines } from "./ground";
 import { MOONLIT, hour } from "./hours";
 import { seeded } from "./kit";
+import { seenSun } from "./sun";
 import { air } from "./weather";
 
 export const SEA_LEVEL = -0.75;
@@ -76,7 +78,11 @@ export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
       cover: air.cover,
       gloom: air.gloom,
       net: { value: lightNet() },
-      pale: { value: new THREE.Color("#a5f7e6") },
+      grain: { value: grain() },
+      sky: air.far,
+      sun: seenSun,
+      sand: { value: new THREE.Color("#cdb67c") },
+      pale: { value: new THREE.Color("#8aead8") },
       shallow: { value: new THREE.Color("#2fdcd6") },
       deep: { value: new THREE.Color("#1390e0") },
       far: { value: new THREE.Color("#2a55cf") },
@@ -86,32 +92,37 @@ export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
       attribute float shore;
       varying float vShore;
       varying vec2 vAt;
+      varying vec3 vEye;
       #include <fog_pars_vertex>
       void main() {
         vShore = shore;
         vAt = position.xz;
+        vEye = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
       uniform float time, dusk, cover, gloom;
-      uniform sampler2D net;
-      uniform vec3 pale, shallow, deep, far;
+      uniform sampler2D net, grain;
+      uniform vec3 sand, pale, shallow, deep, far, sky, sun;
       varying float vShore;
       varying vec2 vAt;
+      varying vec3 vEye;
       #include <common>
       #include <fog_pars_fragment>
       void main() {
         float wobble = sin(vAt.x * 0.21 + time * 0.5) + sin(vAt.y * 0.17 - time * 0.4) + sin((vAt.x + vAt.y) * 0.09);
         float d = vShore + wobble * 0.8;
-        vec3 colour = mix(pale, shallow, smoothstep(20.0, 36.0, d));
-        colour = mix(colour, deep, smoothstep(40.0, 120.0, d));
-        colour = mix(colour, far, smoothstep(130.0, 380.0, d));
+        // You see the sand through it at the edge, and less and less of that going out.
+        vec3 colour = mix(sand, pale, smoothstep(20.5, 27.0, d));
+        colour = mix(colour, shallow, smoothstep(24.0, 44.0, d));
+        colour = mix(colour, deep, smoothstep(38.0, 125.0, d));
+        colour = mix(colour, far, smoothstep(120.0, 380.0, d));
         // Two nets sliding over each other, the second one pushing the first about.
         float push = texture2D(net, vAt / 26.0 - time * vec2(0.021, 0.013)).r;
         float lines = texture2D(net, vAt / 15.0 + time * vec2(0.014, 0.02) + push * 0.05 + 0.02 * sin(vAt.yx * 0.6 + time)).r;
-        colour += vec3(0.8, 1.0, 0.95) * lines * mix(0.75, 0.16, smoothstep(26.0, 150.0, d));
+        colour += vec3(0.8, 1.0, 0.95) * lines * mix(0.42, 0.14, smoothstep(26.0, 150.0, d)) * smoothstep(20.0, 34.0, d);
         colour *= 1.0 - 0.07 * smoothstep(0.1, 0.9, sin(d * 0.3 + time * 0.5)) * smoothstep(30.0, 60.0, d);
         // No sun, no colour: it goes the grey of whatever is over it.
         colour = mix(colour, mix(vec3(0.24, 0.42, 0.46), vec3(0.05, 0.1, 0.14), gloom) * (0.6 + 0.8 * dot(colour, vec3(0.3, 0.5, 0.2))), cover * 0.92);
@@ -122,7 +133,20 @@ export function buildSea(water: Pick<Waters, "seaward"> & Partial<Waters>) {
         float foam = 1.0 - smoothstep(21.2, 21.8, edge);
         foam = max(foam, 0.75 * smoothstep(24.6, 25.0, edge) * (1.0 - smoothstep(25.5, 26.0, edge)));
         colour = mix(colour, vec3(1.0), foam * 0.95);
-        gl_FragColor = vec4(colour * ${MOONLIT}, 1.0);
+        colour *= ${MOONLIT};
+        // Little waves going two ways at once tip the surface about, and it mirrors whatever sky they point at.
+        vec2 tip = texture2D(grain, vAt / 17.0 + time * vec2(0.017, 0.011)).ba + texture2D(grain, vAt / 7.3 - time * vec2(0.015, 0.027)).ab - 1.0;
+        vec3 eye = normalize(vEye);
+        vec3 top = normalize(vec3(tip.x * 0.34, 1.0, tip.y * 0.34));
+        vec3 bounce = reflect(-eye, top);
+        float skim = pow(1.0 - max(dot(eye, top), 0.0), 4.0);
+        vec3 above = mix(sky, mix(mix(vec3(0.14, 0.4, 0.95), vec3(0.03, 0.05, 0.2), dusk), sky, cover), smoothstep(0.02, 0.5, bounce.y));
+        float wet = 1.0 - foam;
+        colour = mix(colour, above, wet * (0.05 + 0.5 * skim));
+        colour *= 1.0 + (tip.x + tip.y) * 0.16 * wet;
+        float spot = max(dot(bounce, sun), 0.0);
+        colour += mix(vec3(1.0, 0.9, 0.7), vec3(0.4, 0.5, 0.75), dusk) * wet * (1.0 - cover) * (0.05 * pow(spot, 24.0) + 0.9 * pow(spot, 380.0));
+        gl_FragColor = vec4(colour, 1.0);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,

@@ -7,6 +7,7 @@ import { hour } from "./hours";
 import { air, outdoors } from "./weather";
 import { sun } from "./sun";
 import { picked, seeded } from "./kit";
+import { grain } from "./grain";
 import { racer, shaded } from "./shade";
 import type { Look } from "./looks";
 import tilesUrl from "../../../../art/kit/tiles.webp?url";
@@ -53,6 +54,25 @@ function slab(g: CanvasRenderingContext2D, paint: string, x: number, y: number, 
   g.fill();
 }
 
+/** Fine grit, too small to see any one bit of. */
+function speckle(g: CanvasRenderingContext2D, random: () => number, count: number, paints: string[]): void {
+  for (let i = 0; i < count; i++) {
+    g.fillStyle = paints[Math.floor(random() * paints.length)]!;
+    g.fillRect(Math.floor(random() * SIZE * 2) / 2, Math.floor(random() * SIZE * 2) / 2, 0.5, 0.5);
+  }
+}
+
+/** Glass set back in its hole: the wall's own shadow falls down it from the top and the left. */
+function sunk(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  for (const [dx, dy, dark] of [[0, 9, 0.42], [6, 0, 0.26]] as const) {
+    const shade = g.createLinearGradient(x, y, x + dx, y + dy);
+    shade.addColorStop(0, `rgba(14,34,84,${dark})`);
+    shade.addColorStop(1, "rgba(14,34,84,0)");
+    g.fillStyle = shade;
+    g.fillRect(x, y, dx || w, dy || h);
+  }
+}
+
 /** `metres` is how much of the world one tile covers. */
 const SKINS = {
   plain: { metres: 4, draw: (g) => fill(g, "#fff") },
@@ -67,9 +87,36 @@ const SKINS = {
   plank: {
     metres: 1.7,
     draw(g, random) {
-      fill(g, "#ab8768");
-      for (let row = 0; row < 4; row++) slab(g, ["#fff3e4", "#f0dcc6", "#faead8", "#ead4bc"][row]!, -4, row * 16 + 1, SIZE + 8, 14.5, 2, 0.24);
-      dabs(g, random, 12, ["rgba(140,90,50,.13)", "rgba(255,255,255,.2)"], 16, 2);
+      fill(g, "#8f6c50");
+      for (let row = 0; row < 4; row++) {
+        const y = row * 16 + 1;
+        slab(g, ["#fff3e4", "#efdac3", "#faead8", "#e8d1b8"][row]!, -4, y, SIZE + 8, 14.5, 1.5, 0.26);
+        // Soft lines of grain, bending round a knot.
+        const [knot, at] = [random() * SIZE, y + 5 + random() * 5];
+        g.save();
+        g.beginPath();
+        g.rect(0, y + 1.5, SIZE, 12);
+        g.clip();
+        for (let line = 0; line < 7; line++) {
+          const off = y + 2 + line * 1.9 + random();
+          g.strokeStyle = `rgba(136,84,44,${0.12 + random() * 0.2})`;
+          g.lineWidth = 0.5 + random() * 0.6;
+          g.beginPath();
+          for (let x = 0; x <= SIZE; x += 2) {
+            const near = Math.min(Math.abs(x - knot), SIZE - Math.abs(x - knot)); // so it meets itself at the ends
+            g.lineTo(x, off + Math.sign(off - at) * 2.6 * Math.exp(-((near / 6) ** 2)) + 0.5 * Math.sin((x / SIZE) * Math.PI * 4 + row));
+          }
+          g.stroke();
+        }
+        g.fillStyle = "rgba(128,76,42,.45)";
+        g.beginPath();
+        g.ellipse(knot, at, 2, 1.3, 0, 0, 7);
+        g.fill();
+        g.restore();
+        // Its top corner catches the light.
+        g.fillStyle = "rgba(255,255,255,.85)";
+        g.fillRect(0, y + 0.4, SIZE, 1.1);
+      }
     },
   },
   roof: {
@@ -168,6 +215,10 @@ const SKINS = {
     metres: 1,
     draw(g) {
       fill(g, "#ffffff");
+      g.fillStyle = "#d9d5e2"; // the frame is a step in from the trim round it
+      g.fillRect(4, 4, 56, 55);
+      g.fillStyle = "#f7f6fa";
+      g.fillRect(5.5, 6, 53, 53);
       const fade = g.createLinearGradient(0, 7, 0, 57);
       fade.addColorStop(0, "#4f9fe0");
       fade.addColorStop(1, "#b5e6fb");
@@ -181,6 +232,7 @@ const SKINS = {
         g.lineTo(x + 23, 7);
         g.lineTo(x + 3, 41);
         g.fill();
+        sunk(g, x, 7, 23, 50);
       }
     },
   },
@@ -207,6 +259,8 @@ const SKINS = {
       g.lineTo(34, 5);
       g.lineTo(6, 54);
       g.fill();
+      sunk(g, 4, 5, 34, 54);
+      sunk(g, 42, 5, 18, 54);
     },
   },
   cloud: {
@@ -275,6 +329,26 @@ const SKINS = {
       g.fillRect(0, SIZE - 6, SIZE, 6);
     },
   },
+  concrete: {
+    // Poured against boards a panel at a time, with a gap left for it to grow into.
+    metres: 3,
+    draw(g, random) {
+      fill(g, "#f7f5f3");
+      dabs(g, random, 34, ["rgba(255,255,255,.35)", "rgba(120,112,128,.07)"], 9, 6);
+      speckle(g, random, 5200, ["rgba(70,62,84,.13)", "rgba(255,255,255,.4)", "rgba(70,62,84,.07)"]);
+      for (const [x, y, dx, dy] of [[0, 0, 0, 9], [0, SIZE, 0, -9], [0, 0, 7, 0], [SIZE, 0, -7, 0]] as const) {
+        const grime = g.createLinearGradient(x, y, x + dx, y + dy);
+        grime.addColorStop(0, "rgba(72,62,86,.24)");
+        grime.addColorStop(1, "rgba(72,62,86,0)");
+        g.fillStyle = grime;
+        g.fillRect(Math.min(x, x + dx), Math.min(y, y + dy), Math.abs(dx) || SIZE, Math.abs(dy) || SIZE);
+      }
+      g.fillStyle = "#8d8796";
+      g.fillRect(0, 0, SIZE, 1.2);
+      g.fillRect(0, 0, 1.2, SIZE);
+    },
+  },
+  duco: { metres: 4, draw: (g) => fill(g, "#fff") }, // car paint. The shine is done in `wear`
   // From here down are towers: one tile is one window wide and one storey high, and at night each
   // tile is somebody's own light. Keep them last, see `wear`.
   balcony: {
@@ -297,6 +371,8 @@ const SKINS = {
       g.lineTo(28, 14);
       g.lineTo(12, 58);
       g.fill();
+      sunk(g, 5, 9, 25, 55);
+      sunk(g, 34, 9, 25, 55);
     },
   },
   precast: {
@@ -316,6 +392,8 @@ const SKINS = {
       g.fillStyle = fade;
       g.fillRect(14, 17, 23, 28);
       g.fillRect(40, 17, 10, 28);
+      sunk(g, 14, 17, 23, 28);
+      sunk(g, 40, 17, 10, 28);
       g.fillStyle = "#cfc9cb";
       g.fillRect(9, 48, 46, 4);
     },
@@ -417,7 +495,57 @@ const SHEEN = /* glsl */ `
     outgoingLight += directionalLights[0].color * gleam * through * (0.13 * pow(spot, 18.0) + 0.5 * gleam * pow(spot, 160.0));
   #endif`;
 
-function wear(shader: Shader, shine?: number): void {
+const is = (skin: Skin) => `step(abs(vSkin.z - ${skinLayer(skin).toFixed(1)} - 0.12), 0.4)`;
+
+/**
+ * Glass sits a hand's width back from the wall it is in. Follow the look on past the wall until it gets that
+ * far in: either there's glass there, or it's the side of the hole.
+ */
+const recess = () => /* glsl */ `
+  float hole = max(max(${is("window")}, ${is("shopfront")}), step(${(skinLayer("balcony") - 0.5).toFixed(1)}, vSkin.z)) * smoothstep(0.02, 0.1, worn.b - worn.r);
+  vec3 acrossX = dFdx(vViewPosition), acrossY = dFdy(vViewPosition);
+  vec2 skinX = dFdx(vSkin.xy), skinY = dFdy(vSkin.xy);
+  float near = 1.0 - smoothstep(38.0, 64.0, length(vViewPosition));
+  if (hole * near > 0.01) {
+    vec3 face = normalize(cross(acrossX, acrossY));
+    vec3 look_ = -normalize(vViewPosition);
+    vec3 slide = (look_ / max(-dot(look_, face), 0.2) + face) * 0.15;
+    // How far that is on the skin. vViewPosition runs backwards, from here to the eye.
+    vec3 one = cross(acrossY, face), two = cross(face, acrossX);
+    vec2 shift = -(skinX * dot(slide, one) + skinY * dot(slide, two)) / dot(acrossX, one);
+    vec3 back = textureGrad(skins, vec3(vSkin.xy + clamp(shift, -0.2, 0.2), vSkin.z), skinX, skinY).rgb;
+    float side = 1.0 - smoothstep(0.02, 0.1, back.b - back.r);
+    worn = mix(worn, mix(back, vec3(0.6, 0.6, 0.7), side), hole * near);
+  }`;
+
+/**
+ * Lacquer over car paint, and a softer shine on a dog. There's no picture of the street to reflect, so it makes
+ * one up: blue overhead, bright along the horizon, and the dark of the ground under that.
+ */
+const COAT = /* glsl */ `
+  float gleam = diffuseColor.a;
+  float glint = smoothstep(0.985, 1.0, gleam); // all the way up is the light in his eye
+  float coat = smoothstep(0.5, 0.85, gleam) * (1.0 - glint);
+  vec3 eye = normalize(vViewPosition);
+  vec3 up = viewMatrix[1].xyz;
+  vec3 bowed = normalize(normal + vBow * 0.22 * coat); // no panel is dead flat, so the light slides over it
+  vec3 bounce = reflect(-eye, bowed);
+  float graze = pow(1.0 - max(dot(bowed, eye), 0.0), 3.5);
+  float high = dot(bounce, up);
+  vec3 above = mix(horizon, mix(vec3(0.16, 0.42, 0.95), vec3(0.03, 0.05, 0.2), dusk), smoothstep(0.08, 0.7, high));
+  above += horizon * 0.35 * smoothstep(-0.02, 0.07, high) * (1.0 - smoothstep(0.1, 0.32, high));
+  vec3 below = mix(vec3(0.16, 0.17, 0.2), horizon * 0.45, 0.3) * (1.0 - 0.75 * dusk);
+  vec3 street = mix(below, above, smoothstep(-0.05, 0.03, high)) * mix(0.6, 1.0, vSun);
+  float mirror = mix(gleam * (0.08 + 0.5 * graze) * smoothstep(-0.25, 0.1, high), 0.2 + 0.6 * graze, coat);
+  outgoingLight = mix(outgoingLight, street, mirror * (1.0 - glint));
+  #if NUM_DIR_LIGHTS > 0
+    float spot = max(dot(bounce, directionalLights[0].direction), 0.0) * step(0.0, dot(normal, directionalLights[0].direction));
+    float wide = gleam * (1.0 - coat) * 0.5 * pow(spot, 5.0); // brushed fur
+    outgoingLight += directionalLights[0].color * vSun * (1.0 - glint) * (wide * diffuseColor.rgb + wide * 0.25 + coat * (0.16 * pow(spot, 18.0) + 0.9 * pow(spot, 260.0)));
+  #endif
+  outgoingLight += diffuseColor.rgb * glint * (0.5 - 0.3 * dusk); // which has to show in the shade as well`;
+
+function wear(shader: Shader, shine?: number, deep = false): void {
   shaded(shader);
   shader.uniforms.skins = { value: skins() };
   shader.vertexShader = `attribute vec3 skin;\nvarying vec3 vSkin;\n${shader.vertexShader}`.replace(
@@ -428,7 +556,7 @@ function wear(shader: Shader, shine?: number): void {
   shader.uniforms.lamps = hour.lamps;
   shader.uniforms.horizon = air.far;
   shader.fragmentShader = `uniform float dusk, lamps;\nuniform vec3 horizon;\nuniform sampler2DArray skins;\nvarying vec3 vSkin;\n${shader.fragmentShader}`
-    .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 worn = texture(skins, vSkin).rgb;\ndiffuseColor.rgb *= worn;")
+    .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 worn = texture(skins, vSkin).rgb;\n" + (deep ? recess() : "") + "\ndiffuseColor.rgb *= worn;")
     .replace(
       "#include <emissivemap_fragment>",
       // A window somebody is in, see windows.ts. Only the glass glows: it is the blue part.
@@ -443,7 +571,7 @@ function wear(shader: Shader, shine?: number): void {
        totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * lamps;`,
     )
     // Only the blue parts of a wall are glass.
-    .replace("#include <opaque_fragment>", `float gleam = ${shine === undefined ? "smoothstep(0.06, 0.3, worn.b - worn.r) * (1.0 - home * lamps)" : shine.toFixed(2)};\n${SHEEN}\n#include <opaque_fragment>`);
+    .replace("#include <opaque_fragment>", `float gleam = ${shine === undefined ? `max(smoothstep(0.06, 0.3, worn.b - worn.r) * (1.0 - home * lamps), 0.7 * ${is("duco")} * smoothstep(0.03, 0.2, max(vColor.r, max(vColor.g, vColor.b))))` : shine.toFixed(2)};\n${SHEEN}\n#include <opaque_fragment>`);
 }
 
 /** Snow on whatever faces up. */
@@ -459,7 +587,7 @@ function snowy(shader: Shader): void {
 export function painted(): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   material.onBeforeCompile = (shader) => {
-    wear(shader);
+    wear(shader, undefined, true);
     snowy(shader);
   };
   return material;
@@ -513,11 +641,11 @@ export function dappled(): THREE.MeshDepthMaterial {
   return material;
 }
 
-/** A bit of a shine, one flat side at a time. */
-export function glossy(shine: number): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+/** A bit of a shine, one flat side at a time unless it is something `round`. */
+export function glossy(shine: number, round = false): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !round });
   material.onBeforeCompile = (shader) => wear(shader, shine);
-  material.customProgramCacheKey = () => `glossy ${shine}`;
+  material.customProgramCacheKey = () => `glossy ${shine} ${round}`;
   return material;
 }
 
@@ -528,11 +656,8 @@ export function polished(map: THREE.Texture): THREE.MeshLambertMaterial {
     racer(shader);
     shader.uniforms.dusk = hour.dusk;
     shader.uniforms.horizon = air.far;
-    shader.fragmentShader = `uniform float dusk;\nuniform vec3 horizon;\n${shader.fragmentShader}`.replace(
-      "#include <opaque_fragment>",
-      // All the way up is the light in his eye, which has to show in the shade as well.
-      `float gleam = diffuseColor.a;\n${SHEEN}\noutgoingLight += diffuseColor.rgb * smoothstep(0.985, 1.0, gleam) * (0.5 - 0.3 * dusk);\n#include <opaque_fragment>`,
-    );
+    shader.vertexShader = `varying vec3 vBow;\n${shader.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\nvBow = normalMatrix * position;");
+    shader.fragmentShader = `uniform float dusk;\nuniform vec3 horizon;\nvarying vec3 vBow;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `${COAT}\n#include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => "polished";
   return material;
@@ -552,6 +677,7 @@ export function painting(
   const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
     shader.uniforms.skins = { value: skins() };
+    shader.uniforms.grain = { value: grain() };
     shader.uniforms.picture = { value: map };
     shader.uniforms.bush = { value: new THREE.Color(look?.edge ?? "#45b04c") };
     shader.vertexShader = `attribute float open;\nvarying float vOpen;\nvarying vec2 vGround;\n${shader.vertexShader}`.replace(
@@ -565,8 +691,13 @@ export function painting(
     const [turf, beach] = look
       ? [any(look.grassy), any(look.gritty)]
       : ["smoothstep(0.06, 0.2, paint.g - max(paint.r, paint.b))", "smoothstep(0.12, 0.26, paint.r - paint.b) * (1.0 - turf) * smoothstep(0.6, 0.75, paint.g)"];
+    // Only lawns get mown, not the scrub.
+    const [cut, poured, tarred] = look
+      ? [any(["lawn", "park", "pitch"]), any(["slab", "path"]), any(["lot", "street"])]
+      : [`smoothstep(0.2, 0.1, distance(paint, ${vec3("#5dc743")}))`, "smoothstep(0.22, 0.12, distance(paint, vec3(paint.g))) * smoothstep(0.55, 0.64, paint.g)", "smoothstep(0.02, 0.08, paint.b - paint.r) * smoothstep(0.62, 0.5, paint.g)"];
+    const damp = look ? any(["water", "pool"]) : "0.0";
     shader.fragmentShader =
-      `float like(vec3 a, vec3 b) { return 1.0 - smoothstep(0.02, 0.07, distance(a, b)); }\nuniform sampler2DArray skins;\nuniform sampler2D picture;\nuniform vec3 bush;\nvarying float vOpen;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace(
+      `float like(vec3 a, vec3 b) { return 1.0 - smoothstep(0.02, 0.07, distance(a, b)); }\nuniform sampler2DArray skins;\nuniform sampler2D picture, grain;\nuniform vec3 bush;\nvarying float vOpen;\nvarying vec2 vGround;\n${shader.fragmentShader}`.replace(
         "#include <color_fragment>",
         `#include <color_fragment>
          vec2 spot = vec2(vGround.x - ${west.toFixed(1)}, -vGround.y - ${south.toFixed(1)}) / vec2(${(east - west).toFixed(1)}, ${(north - south).toFixed(1)});
@@ -579,13 +710,42 @@ export function painting(
          float patchy = ${layer("cloud", 31)}.g + ${layer("cloud", 7.3)}.r * 0.6 - 0.8;
          float bare = smoothstep(0.08, 0.2, patchy) * ${(mown * 0.5).toFixed(2)};
          vec3 lawn = ${layer("grass")} * mix(vec3(0.74, 0.86, 0.8), vec3(1.22, 1.12, 0.92), smoothstep(-0.28, 0.24, patchy));
+         float cut = ${cut}, poured = ${poured}, tarred = ${tarred};
+         pond = ${damp};
+         float rim = distance(texture2D(picture, spot, 3.0).rgb, paint); // how unlike the paint around it
+         vec4 bits = texture2D(grain, vGround / 2.3), lumps = texture2D(grain, vGround / 19.0), broad = texture2D(grain, vGround / 143.0);
+         // Up and down with the mower, on the lawns somebody has got round to.
+         float row = dot(vGround, vec2(0.94, 0.34)) * 1.8;
+         float stripe = sin(row) / (0.35 + abs(sin(row))) * clamp(1.6 - fwidth(row) * 0.8, 0.0, 1.0);
+         lawn *= 1.0 + stripe * 0.36 * cut * ${Math.min(1, mown * 1.5).toFixed(2)} * mix(0.7, 1.0, smoothstep(0.4, 0.55, broad.b)) * (1.0 - bare);
+         lawn *= (1.0 + (bits.b - 0.5) * 0.34 + (bits.g - 0.5) * 0.3) * mix(vec3(0.86, 0.95, 1.0), vec3(1.14, 1.05, 0.9), smoothstep(0.25, 0.75, lumps.b * 0.5 + broad.a * 0.5));
          paint = mix(paint, vec3(0.78, 0.6, 0.3), bare * turf);
          paint *= mix(vec3(1.0), lawn, turf) * mix(vec3(1.0), ${layer("sand")}, beach);
+         // Concrete: fine grain, a gap every three metres, and grubby along the gaps and round the outside.
+         vec2 gap = abs(fract(vGround / 3.0 - 0.5) - 0.5) * 3.0;
+         float joint = min(gap.x, gap.y), fine = 0.03 + fwidth(vGround.x) + fwidth(vGround.y);
+         float slab = 1.0 - 0.4 * (1.0 - smoothstep(0.02, 0.02 + fine, joint)) * min(1.0, 0.06 / fine) - 0.13 * (1.0 - smoothstep(0.0, 0.5, joint)) * min(1.0, 0.5 / fine);
+         slab *= 1.0 - 0.3 * smoothstep(0.04, 0.4, rim);
+         slab *= 1.0 + (bits.g - 0.5) * 0.3 + (bits.r - 0.5) * 0.14 + (lumps.b - 0.5) * 0.22;
+         paint *= mix(1.0, slab, poured) * mix(1.0, 1.0 + (bits.r - 0.5) * 0.55 + (lumps.b - 0.5) * 0.34, tarred);
+         // Ponds and creeks are paler round the edge, where you can see the bottom.
+         paint = mix(paint, mix(paint, vec3(0.62, 0.8, 0.62), 0.55), pond * smoothstep(0.02, 0.3, rim));
          vec2 edge = min(spot, 1.0 - spot);
          diffuseColor.rgb = mix(bush * ${layer(look?.wilds ?? "meadow")}, paint, smoothstep(0.0, 0.004, min(edge.x, edge.y)));
          // Gullies are dark and a bit blue, ridges are pale.
          diffuseColor.rgb *= vec3(vOpen, vOpen, mix(vOpen, 1.0, 0.25));`,
-      );
+      ).replace(
+        "#include <opaque_fragment>",
+        `if (pond > 0.01) {
+           vec2 ripple = texture2D(grain, vGround / 6.1 + now * vec2(0.021, 0.013)).ba + texture2D(grain, vGround / 3.7 - now * vec2(0.017, 0.026)).ab - 1.0;
+           vec3 from = normalize(cameraPosition - vSpot);
+           vec3 top = normalize(vec3(ripple.x * 0.3, 1.0, ripple.y * 0.3));
+           float skim = pow(1.0 - max(dot(from, top), 0.0), 3.0);
+           outgoingLight = mix(outgoingLight, mix(far, outgoingLight + vec3(0.1), 0.35), pond * (0.08 + 0.62 * skim));
+           outgoingLight *= 1.0 + pond * (ripple.x + ripple.y) * 0.3;
+         }
+         #include <opaque_fragment>`,
+      ).replace("void main() {", "float pond = 0.0;\nvoid main() {");
   };
   return outdoors(material, 0.25);
 }

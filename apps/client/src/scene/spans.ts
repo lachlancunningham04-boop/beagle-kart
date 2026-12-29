@@ -17,7 +17,7 @@ type Corner = [across: number, out: number, up: number]; // -1 is the right edge
 
 /** What each sort of face is painted, and the trim round it. */
 const FACES: Record<Face, { wall: Coat; trim: string }> = {
-  concrete: { wall: ["#d5d9e2", "plaster"], trim: "#f4f6fa" },
+  concrete: { wall: ["#d5d9e2", "concrete"], trim: "#f4f6fa" },
   sandstone: { wall: ["#e6cfa4", "block"], trim: "#f6e6c4" },
   bluestone: { wall: ["#7d8496", "block"], trim: "#a3abbd" },
   brick: { wall: ["#c96f52", "brick"], trim: "#e6cfa4" },

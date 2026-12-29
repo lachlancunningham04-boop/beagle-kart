@@ -246,7 +246,7 @@ export class Tall extends Local {
       this.body(w - 0.8, d - 0.8, h - 1, "plain", "#4d5672", true);
       for (let level = 0; level <= b.levels; level++) {
         const z = level * 2.9 - (level ? 0.35 : 0.6);
-        heap.box(w, d, level ? 1.25 : 0.7, [0, 0, z - n * 0.05], b.wall, "plaster", { bottom: level > 0, top: level === b.levels });
+        heap.box(w, d, level ? 1.25 : 0.7, [0, 0, z - n * 0.05], b.wall, "concrete", { bottom: level > 0, top: level === b.levels });
       }
       for (const wall of this.walls(n)) {
         for (const t of spread(wall.length, 7.5)) heap.shelf(wall, t, 0, -0.4, 0.5, 0.45, h, b.wall);

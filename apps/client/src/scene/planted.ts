@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import type { Models } from "./models";
-import { dappled, leafy } from "./skins";
+import { dappled, leafy, skinLayer } from "./skins";
 
 // Metres away that the good model takes over. Figs are big, round and out on open grass.
 const CLOSE: Record<string, number> = { car: 40, fig: 95, pine: 70 };
@@ -18,6 +18,8 @@ export interface Spot {
 
 export function planted(models: Pick<Models, "kit">, spots: Spot[]) {
   const used = [...models.kit].filter(([kind]) => spots.some((spot) => spot.kind === kind));
+  const car = models.kit.get("car");
+  for (const geo of car ? [car.near, car.far] : []) geo.getAttribute("skin").array.forEach((_, i, all) => i % 3 === 2 && (all[i] = skinLayer("duco"))); // all shiny
   const shapes = used.map(([, pair]) => pair).flatMap(({ near, far }) => [near, far]);
   const corners = shapes.reduce((n, geo) => n + geo.getAttribute("position").count, 0);
   const edges = shapes.reduce((n, geo) => n + geo.index!.count, 0);

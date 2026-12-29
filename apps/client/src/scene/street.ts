@@ -7,6 +7,7 @@ import type { Bump, Surface, TownFile } from "@beagle/town";
 import { dimmed } from "./hours";
 import { coast, type Look } from "./looks";
 import { Ball, Drum } from "./lowpoly";
+import { paved } from "./grain";
 import { BUMPS, hop, rise } from "./relief";
 import { PAINT, brush, paintedTexture, ribbon, seeded, skirting, toWorld, type Batch } from "./kit";
 import { outdoors } from "./weather";
@@ -71,7 +72,18 @@ function surface(of: Surface, lanes: number, { tar, paints }: Look): THREE.Textu
     brush(g, WIDE, HIGH, 240, of === "concrete" ? [0.05, -0.04, 0.08, -0.06].map((by) => shaded(base, by)) : tar.dabs, 0.07, 3);
     wear("rgba(70,80,120,.045)");
     if (of === "concrete") {
-      g.fillStyle = shaded(base, -0.24); // it is poured a slab at a time
+      // It is poured a slab at a time, and the edges of each one get grubby.
+      const grubby = (x: number, y: number, w: number, h: number, across: boolean) => {
+        const fade = across ? g.createLinearGradient(x, 0, x + w, 0) : g.createLinearGradient(0, y, 0, y + h);
+        fade.addColorStop(0, "rgba(64,52,70,0)");
+        fade.addColorStop(0.5, "rgba(64,52,70,.2)");
+        fade.addColorStop(1, "rgba(64,52,70,0)");
+        g.fillStyle = fade;
+        g.fillRect(x, y, w, h);
+      };
+      for (const y of [1, 172, 342, 513]) grubby(0, y - 22, WIDE, 44, false);
+      grubby(114, 0, 28, HIGH, true);
+      g.fillStyle = shaded(base, -0.42);
       for (const y of [0, 171, 341]) g.fillRect(0, y, WIDE, 3);
       g.fillRect(127, 0, 2, HIGH);
     } else if (lanes > 1) {
@@ -104,6 +116,8 @@ function surface(of: Surface, lanes: number, { tar, paints }: Look): THREE.Textu
   });
 }
 
+const sortOf = (of: Surface) => (of === "asphalt" || of === "concrete" ? of : "other");
+
 /** A colour made lighter, or darker below 0. */
 function shaded(paint: string, by: number): string {
   return `#${new THREE.Color(paint).lerp(new THREE.Color(by > 0 ? "#ffffff" : "#40343c"), Math.abs(by)).getHexString()}`;
@@ -135,7 +149,7 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
   }
   const out: THREE.Mesh[] = [...lengths].map(([key, pieces]) => {
     const [of, lanes] = key.split(" ") as [Surface, string];
-    return receive(mergeGeometries(pieces), outdoors(new THREE.MeshLambertMaterial({ map: surface(of, Number(lanes), look) }), 1));
+    return receive(mergeGeometries(pieces), outdoors(paved(new THREE.MeshLambertMaterial({ map: surface(of, Number(lanes), look) }), sortOf(of), true), 1));
   });
   if (road.rings.length) out.push(...circles(road, look, (s) => on(patches, s) ?? "asphalt"));
   // Verge between kerb and barrier: pavers in town, boardwalk along the bay.
@@ -162,13 +176,34 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
         g.fillStyle = ["#f3c48c", "#e8b57b", "#f7cd99", "#e2ac72"][j % 4]!;
         g.fillRect(0, j * 16, 64, 16);
         g.fillStyle = "rgba(150,95,50,.25)";
-        for (let i = 0; i < 4; i++) g.fillRect(random() * 40, j * 16 + 3 + random() * 10, 10 + random() * 20, 1);
-        g.fillStyle = "#a9754a";
+        for (let i = 0; i < 7; i++) g.fillRect(random() * 40, j * 16 + 4 + random() * 10, 10 + random() * 24, 1);
+        g.fillStyle = "#9c6840";
         g.fillRect(0, j * 16, 64, 2);
+        g.fillStyle = "rgba(255,244,220,.7)"; // the corner of the board, worn smooth
+        g.fillRect(0, j * 16 + 2, 64, 1.5);
       }
     }),
   });
-  const plain = new THREE.MeshLambertMaterial({ color: look.kerb });
+  // Kerbs are cast a length at a time, darker in the joints and along both edges.
+  const plain = new THREE.MeshLambertMaterial({
+    map: paintedTexture(32, 128, (g) => {
+      g.fillStyle = look.kerb;
+      g.fillRect(0, 0, 32, 128);
+      const fade = (x: number, y: number, dx: number, dy: number, w: number, h: number, dark: number) => {
+        const to = g.createLinearGradient(x, y, x + dx, y + dy);
+        to.addColorStop(0, `rgba(84,78,104,${dark})`);
+        to.addColorStop(1, "rgba(84,78,104,0)");
+        g.fillStyle = to;
+        g.fillRect(Math.min(x, x + dx), Math.min(y, y + dy), w, h);
+      };
+      fade(0, 0, 9, 0, 9, 128, 0.26);
+      fade(32, 0, -9, 0, 9, 128, 0.26);
+      fade(0, 0, 0, 12, 32, 12, 0.3);
+      fade(0, 128, 0, -12, 32, 12, 0.3);
+      g.fillStyle = "rgba(70,64,90,.6)";
+      g.fillRect(0, 0, 32, 2);
+    }),
+  });
   const stripes = new THREE.MeshLambertMaterial({
     map: paintedTexture(8, 64, (g) => {
       g.fillStyle = PAINT.red;
@@ -189,7 +224,7 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
       strips.get(wet ? boards : plain)!.push(strip(a, b, [2.6, 0.02], [2.75, -0.8], 3.2, 1.5)); // down to the ground
     }
   }
-  for (const [material, parts] of strips) if (parts.length) out.push(receive(mergeGeometries(parts), outdoors(material, 0.5)));
+  for (const [material, parts] of strips) if (parts.length) out.push(receive(mergeGeometries(parts), outdoors(paved(material, material === boards ? "other" : "concrete"), 0.5)));
   return out;
 }
 
@@ -248,7 +283,7 @@ function circles(road: Road, look: Look, of: (s: number) => Surface): THREE.Mesh
     return made;
   };
   return [
-    ...[...tar].map(([what, pieces]) => mesh(pieces, outdoors(new THREE.MeshLambertMaterial({ map: surface(what, 0, look), ...lift }), 1))),
+    ...[...tar].map(([what, pieces]) => mesh(pieces, outdoors(paved(new THREE.MeshLambertMaterial({ map: surface(what, 0, look), ...lift }), sortOf(what), true), 1))),
     mesh(white, outdoors(new THREE.MeshLambertMaterial({ color: PAINT.line, ...lift, polygonOffsetUnits: -5 }), 1)),
   ];
 }
@@ -401,7 +436,7 @@ export function fences(batch: Batch, road: Road, bay: Bay, open: (s: number, sid
       const turn = Math.atan2(-(b.z - a.z), b.x - a.x);
       const tilt = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
       const white = bay(of(i).s, of(i).side);
-      batch.add(new Drum(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, a.y + 0.45, a.z] });
+      batch.add(new Drum(0.15, 0.17, 1, 6, 1, true), white ? PAINT.white : PAINT.timberDark, { at: [a.x, a.y + 0.45, a.z], skin: white ? "plain" : "plank" });
       batch.add(new Ball(0.22, 7, 4), white ? PAINT.blue : PAINT.mustard, { at: [a.x, a.y + 1.02, a.z] });
       if (gone(i)) continue;
       for (const y of white ? [0.36, 0.76] : [0.4, 0.78]) {

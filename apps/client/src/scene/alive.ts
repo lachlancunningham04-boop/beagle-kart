@@ -13,7 +13,7 @@ export function crowd(knots: THREE.Matrix4[][]) {
   const batch = new Batch(17);
   town.onlooker(batch);
   const geo = batch.geometry();
-  const material = glossy(0.35);
+  const material = glossy(0.35, true);
   const coats = ["#f2ab55", "#fff1d6", "#a5673c", "#e8924a", "#8b7468", "#ffd391"].map((c) => new THREE.Color(c));
   const meshes = knots.map((frames) => {
     const mesh = new THREE.InstancedMesh(geo, material, frames.length);

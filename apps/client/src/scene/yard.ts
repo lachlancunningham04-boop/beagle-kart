@@ -43,6 +43,8 @@ export class Heap {
   private frame = [0, 0, 0, 1, 0] as [x: number, y: number, z: number, c: number, s: number];
   /** Walls get darker down to this height, where the light doesn't reach. */
   foot = 0;
+  /** And just under this one, where the roof is in the way of it. */
+  eave = Infinity;
 
   stand(x: number, y: number, z: number, turn: number): void {
     this.frame = [x, y, z, cos(turn), sin(turn)];
@@ -70,7 +72,8 @@ export class Heap {
       this.position.push(fx + x * cs - y * sn, height, -(fy + x * sn + y * cs));
       this.normal.push(nx * cs - ny * sn, nz, -(nx * sn + ny * cs));
       const low = nz > 0.5 ? 1 : 0.76 + 0.24 * min(1, max(0, (height - this.foot) / 2.6));
-      const k = shade * under * low;
+      const tucked = nz > 0.5 ? 1 : 1 - 0.3 * max(0, 1 - Math.abs(this.eave - height) / 0.75);
+      const k = shade * under * low * tucked;
       this.paint.push(r * k, g * k, blue * k);
       if (uv) this.skin.push(uv[i]![0], uv[i]![1], layer);
       else this.skin.push((x * across[0] + y * across[1]) / metres, (x * up[0] + y * up[1] + z * up[2]) / metres, layer);
@@ -238,7 +241,13 @@ export class Yard {
 
   protected body(w: number, d: number, h: number, skin: Skin, paint = this.b.wall, top = false): void {
     const base = min(0, this.b.low - this.b.floor) - 0.4;
-    this.heap.box(w, d, h - base, [0, 0, base], paint, skin, { top });
+    const { heap, b } = this;
+    if (!b.near || h < 2.4) return heap.box(w, d, h - base, [0, 0, base], paint, skin, { top });
+    // Split just under the eaves, so the top of the wall can be in their shade.
+    heap.box(w, d, h - 0.75 - base, [0, 0, base], paint, skin, { top: false });
+    heap.eave = b.floor + h;
+    heap.box(w, d, 0.75, [0, 0, h - 0.75], paint, skin, { top });
+    heap.eave = Infinity;
   }
 
   protected windows(wall: Wall, z: number, w = 1.3, h = 1.35, every = 3, sill = this.b.near): void {
@@ -246,7 +255,9 @@ export class Yard {
       if (!this.bare(wall, t - w / 2) || !this.bare(wall, t + w / 2)) continue;
       if (this.ground(...this.world(wall, t, 0.4)) > this.b.floor + z - 0.4 * h) continue;
       this.heap.panel(wall, t, z, 0.05, w, h, PAINT.white, "window");
-      if (sill) this.heap.shelf(wall, t, z - h / 2 - 0.13, 0, w + 0.35, 0.2, 0.12, PAINT.white);
+      if (!sill) continue;
+      this.heap.shelf(wall, t, z - h / 2 - 0.13, 0, w + 0.35, 0.2, 0.12, PAINT.white);
+      this.heap.shelf(wall, t, z + h / 2, 0, w + 0.24, 0.15, 0.1, PAINT.white);
     }
   }
 
@@ -254,7 +265,7 @@ export class Yard {
     const { heap, b } = this;
     const [x, y, z] = [w / 2 - 0.3, d / 2 - 0.3, h - 0.42];
     heap.face([[-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]], b.roof, "metal");
-    for (const wall of this.walls(n)) heap.shelf(wall, 0, h - 0.45, -0.3, wall.length + 0.14, 0.37, 0.5, b.trim);
+    for (const wall of this.walls(n)) heap.shelf(wall, 0, h - 0.45, -0.3, wall.length + 0.44, 0.52, 0.5, b.trim);
     if (!b.near || w * d < 70) return;
     for (let i = 0; i < (w * d > 200 ? 2 : 1); i++) {
       const [px, py] = [(this.random() - 0.5) * (w - 4), (this.random() - 0.5) * (d - 4)];
@@ -263,7 +274,7 @@ export class Yard {
   }
 
   protected pitched(w: number, d: number, z: number, steep: number, eave: number, gable: boolean, skin: Skin, end?: Skin): void {
-    this.heap.roof(w, d, z, min(w, d) * steep, eave, this.b.roof, skin, gable ? this.b.wall : null, end);
+    this.heap.roof(w, d, z, min(w, d) * steep, eave + 0.16, this.b.roof, skin, gable ? this.b.wall : null, end);
   }
 
   protected hang(wall: Wall, row: number, t: number, z: number, wide: number, off = 0): void {

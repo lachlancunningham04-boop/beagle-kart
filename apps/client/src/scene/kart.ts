@@ -45,7 +45,7 @@ function dress(livery: Livery) {
   beagle.ear(m, livery, "upper");
   m.next();
   beagle.ear(m, livery, "lower");
-  const { parts, material } = m.finish((colour, part) => (part < 2 ? shine(colour) : beagle.shine(colour, livery)), [5, 6]); // the ears are the round ones
+  const { parts, material } = m.finish((colour, part) => (part < 2 ? shine(colour) : beagle.shine(colour, livery)), [2, 3, 4, 5, 6]); // he is the round one, and the ute is the boxy one
   const paintwork = polished(material.map!);
   paintwork.userData.shared = true;
   const [car, tyre, dog, tail, head, upper, lower] = parts.map((part) => () => new THREE.Mesh(part, paintwork)) as Array<() => THREE.Mesh>;
