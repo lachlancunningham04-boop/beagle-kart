@@ -43,17 +43,16 @@ export class Wheel {
     private readonly root: HTMLElement,
     private readonly turned: (coin: HTMLElement) => void,
   ) {
-    for (const coin of root.querySelectorAll<HTMLElement>(".coin")) {
+    for (const [n, coin] of root.querySelectorAll<HTMLElement>(".coin").entries()) {
       const glass = document.createElement("span");
       const face = document.createElement("span");
       face.className = "face";
       face.append(...coin.children);
-      for (let i = 0; i < 4; i++) {
-        const layer = document.createElement("i");
-        layer.style.transform = `translateZ(${i * 3 - 12}px)`;
-        glass.append(layer);
-      }
-      glass.append(face);
+      const behind = face.cloneNode(true) as HTMLElement; // it spins, so there's a picture on both sides
+      behind.classList.add("behind");
+      const edge = document.createElement("u"); // the rest of it's flat, so there'd be nothing to see side on
+      glass.append(document.createElement("i"), document.createElement("i"), edge, behind, face);
+      glass.style.setProperty("--late", `${(-n * 1.3).toFixed(1)}s`);
       coin.append(glass, document.createElement("b"));
       coin.draggable = false;
       coin.addEventListener("focus", () => !this.held && this.bring(coin));
@@ -83,6 +82,10 @@ export class Wheel {
 
   bring(coin: HTMLElement): void {
     this.aim(this.to + apart(this.coins.indexOf(coin), this.to, this.coins.length));
+  }
+
+  get top(): number {
+    return this.root.getBoundingClientRect().top;
   }
 
   press(): void {
@@ -163,9 +166,9 @@ export class Wheel {
   private measure(): void {
     const { clientWidth: w, clientHeight: h } = this.root;
     if (!w || !h) return;
-    const coin = Math.min(h * 0.74, w * 0.34, 200);
-    this.wide = Math.min(w / 2 - coin * 0.26, coin * 2.7);
-    this.deep = Math.min(h - coin * 0.6, this.wide * 0.95);
+    const coin = Math.min(h * 0.74, w * 0.32, 200);
+    this.wide = Math.min(w / 2 - coin * 0.31 - 10, coin * 2.7);
+    this.deep = Math.min(h - coin * 0.6, this.wide * (w > h * 1.4 ? 0.52 : 0.95));
     const floor = Math.min(h - coin * 0.06, h / 2 + Math.max(coin, this.deep + coin * 0.36) / 2);
     const { style } = this.root;
     style.setProperty("--coin", `${coin.toFixed(1)}px`);
@@ -204,6 +207,7 @@ export class Wheel {
       const { x, back, size, turn } = spot(apart(i, this.at, count), count);
       coin.style.transform = `translate(${(x * this.wide).toFixed(1)}px, ${(-back * this.deep).toFixed(1)}px) scale(${size.toFixed(3)})`;
       coin.style.zIndex = String(100 - Math.round(back * 99));
+      coin.style.setProperty("--back", back.toFixed(2));
       coin.style.setProperty("--turn", `${turn.toFixed(1)}deg`);
     });
     const front = this.coins[((Math.round(this.at) % count) + count) % count]!;
