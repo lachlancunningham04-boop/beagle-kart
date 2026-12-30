@@ -201,7 +201,7 @@ export class Wheel {
       const { x, back, size, turn } = spot(apart(i, this.at, count), count);
       cube.style.transform = `translate(${(x * this.wide).toFixed(1)}px, ${(-back * this.deep).toFixed(1)}px) scale(${size.toFixed(3)})`;
       cube.style.zIndex = String(100 - Math.round(back * 99));
-      this.look.place(cube, { x: left + x * this.wide, y: top - back * this.deep, size: size * this.cube * 0.66, back, turn });
+      this.look.place(cube, { x: left + x * this.wide, y: top - back * this.deep, size: size * this.cube * 0.55, back, turn });
     });
     const front = this.cubes[((Math.round(this.at) % count) + count) % count]!;
     if (front === this.front) return;
