@@ -12,6 +12,7 @@ import { Mates, invitation, upNext } from "./mates";
 import { Menu } from "./menu";
 import { NextTown } from "./next";
 import { canRaceMates } from "./race/link";
+import { brought } from "./place/bring";
 import { LiveRace } from "./race/live";
 import { ShowRace } from "./race/show";
 import { SoloRace } from "./race/solo";
@@ -55,6 +56,11 @@ const sound = new Sound();
 const menu = new Menu(hud.title, () => sound.blip(false));
 let cover = menu.cover();
 const mates = new Mates(course, made, {
+  inside: (ours) => {
+    if (mode !== "title") return;
+    play(true);
+    drop(ours); // the code's what matters first
+  },
   crew: gather,
   state: heard,
   yard: (yard: Yard) => park?.hear(yard),
@@ -247,6 +253,12 @@ function play(on: boolean): void {
   cover = menu.cover();
 }
 
+/** Lets the code and who's here down from the top of the park, or puts them away. */
+function drop(down: boolean): void {
+  document.querySelector("[data-strip]")!.classList.toggle("open", down);
+  document.querySelector("[data-drop]")!.setAttribute("aria-expanded", String(down));
+}
+
 /** From the results to the park, while we wait for the next race. */
 function stroll(): void {
   sound.blip(true);
@@ -290,8 +302,7 @@ function gather(): void {
   }
   const { info } = mates;
   const crew = info?.players.filter((p) => !p.bot) ?? [];
-  if (canBuild && mates.link && info?.mode === "mates") next.put(document.querySelector<HTMLElement>("[data-lobby]")!, document.querySelector("[data-lobby] > .row"));
-  else next.hide();
+  next.hide();
   const me = mates.link?.myId;
   if (me && crew.some((p) => p.id === me)) {
     const state = lineUp(road, [me]);
@@ -847,7 +858,10 @@ function listen(): void {
     if (drive) play(true);
     void doing();
   };
-  click("[data-mates]", enter(() => mates.make()));
+  click("[data-mates]", () => {
+    sound.blip(true);
+    location.href = "./place.html";
+  });
   click("[data-trip]", enter(() => mates.make("cup")));
   click("[data-quick]", enter(() => mates.quick(), true));
   const tap = () => {
@@ -867,6 +881,10 @@ function listen(): void {
   click("[data-fold]", () => {
     tap();
     play(true);
+  });
+  click("[data-drop]", () => {
+    tap();
+    drop(document.querySelector("[data-drop]")!.getAttribute("aria-expanded") !== "true");
   });
   click("[data-unfold]", () => {
     tap();
@@ -1015,6 +1033,8 @@ function describe(): void {
   cube.dataset.hint = "The map and your best time";
   document.querySelector("[data-length]")!.textContent = course.closed ? `${course.laps} laps, ${(road.length / 1000).toFixed(1)} km each` : `One way, ${(road.raceLength / 1000).toFixed(1)} km`;
   hud.drawMap(roadMap(road));
+  document.querySelector("[data-lap]")!.innerHTML = roadMap(road);
+  document.querySelector("[data-spot-name]")!.textContent = course.name;
   try {
     const best = Number(localStorage.getItem(BEST_KEY));
     if (best) document.querySelector("[data-record]")!.textContent = showTime(best);
@@ -1042,10 +1062,19 @@ async function open(): Promise<void> {
   if (document.documentElement.classList.contains("intro")) raise();
   void moveIn();
   document.documentElement.classList.remove("arriving");
-  if (!asked) return canBuild ? next.resume() : undefined;
+  if (!asked) {
+    if (canRaceMates && new URLSearchParams(location.search).has("mates")) {
+      toTitle("[data-lobby]");
+      mates.plan();
+    }
+    return canBuild ? next.resume() : undefined;
+  }
   toTitle("[data-lobby]");
-  void mates.invited(asked).then(() => {
+  const picked = brought(asked);
+  void mates.invited(asked, picked !== null).then(async () => {
     if (mates.info?.mode === "quick" && mode === "title") play(true);
+    const town = picked?.town && mates.link ? await take(picked.town).catch(() => null) : null;
+    if (town && town.course.fingerprint !== course.fingerprint) await mates.lineUp(town).catch(() => undefined); // they can add one after the race
     next.resume(); // once we're in, so the town goes to the room
   });
   // A page the room moved here hasn't been touched yet, and sound has to wait for that.

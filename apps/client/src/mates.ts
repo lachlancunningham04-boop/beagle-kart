@@ -14,6 +14,7 @@ import {
 } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 import qrcode from "qrcode-generator";
+import { bring } from "./place/bring";
 import { Link, type Ears as LinkEars } from "./race/link";
 import { findQuick, findRace, isKey, shareTown } from "./race/towns";
 import { liveryOf } from "./scene/livery";
@@ -44,6 +45,11 @@ export const invitation = (): string | null => {
  */
 const linkTo = (asked: string, town: string | null) => new URL(`./${town ? `?town=${town}` : ""}#${asked}`, location.href).href;
 
+/** What to send a mate. In a plain race they pick a place of their own on the way in. */
+const invite = ({ code, mode }: RoomInfo, town: string | null) => (mode === "mates" ? new URL(`./place.html#${code}`, location.href).href : linkTo(code, town));
+
+const ARROW = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M18 7l9 9-9 9v-5H6v-8h12Z" /></svg>';
+
 /** The town in this page's address, if it's one the server has. */
 const townHere = (): string | null => {
   const key = new URLSearchParams(location.search).get("town");
@@ -51,6 +57,8 @@ const townHere = (): string | null => {
 };
 
 interface Ears {
+  /** We're in, and it's time to muck about in the park. `ours` if we opened the room, so nobody has the code yet. */
+  inside(ours: boolean): void;
   /** Someone came, went, got ready or changed their name. */
   crew(): void;
   /** The room is off to another town, and this page is about to load it. */
@@ -74,6 +82,7 @@ export class Mates {
   private asked: string | null = null; // a code we have been given and not joined yet
   private key = townHere(); // our town's key on the server, once it has one
   private mode: Mode = "mates";
+  private rules = USUAL.mates; // for the race we're setting up
   private now = 0; // the tick it is on the server
   private seconds = -1; // on the countdown, as last shown
   private leaving = false; // for another town
@@ -85,7 +94,7 @@ export class Mates {
   private readonly enter = find<HTMLInputElement>("[data-enter]");
   private readonly word = find("[data-word]");
   private readonly go = find<HTMLButtonElement>("[data-ready]");
-  private readonly share = find<HTMLButtonElement>("[data-share]");
+  private readonly shares = document.querySelectorAll<HTMLButtonElement>("[data-share]");
   private readonly lobby = find("[data-lobby]");
 
   constructor(
@@ -109,15 +118,19 @@ export class Mates {
       this.joinTyped();
     });
     find("[data-join]").addEventListener("click", () => this.joinTyped());
-    this.share.addEventListener("click", () => void this.sendLink());
+    for (const share of this.shares) share.addEventListener("click", () => void this.sendLink());
     const change = (to: (rules: Rules) => Partial<Rules>) => () => {
+      if (this.planning && !this.busy) {
+        this.rules = { ...this.rules, ...to(this.rules) };
+        return this.render();
+      }
       if (!this.info || !this.hosting) return;
       this.link?.send("rules", { ...this.info.rules, ...to(this.info.rules) });
     };
     find("[data-bags]").addEventListener("click", change((r) => ({ items: !r.items })));
     find("[data-knockout]").addEventListener("click", change((r) => ({ knockout: !r.knockout })));
     find("[data-fewer]").addEventListener("click", change((r) => ({ bots: Math.max(0, r.bots - 1) })));
-    find("[data-more]").addEventListener("click", change((r) => ({ bots: Math.min(BOTS.length, r.bots + 1) })));
+    find("[data-rules] [data-more]").addEventListener("click", change((r) => ({ bots: Math.min(BOTS.length, r.bots + 1) })));
     this.lobby.addEventListener("submit", (e) => {
       e.preventDefault();
       if (document.activeElement === this.name) this.name.blur(); // done typing, not ready yet
@@ -137,6 +150,11 @@ export class Mates {
     return slow.length === 0 ? null : slow.length === 1 ? slow[0]!.name : `${slow.length} mates`;
   }
 
+  /** Still choosing how to race, with no room yet. */
+  private get planning(): boolean {
+    return this.mode === "mates" && !this.info && !this.asked;
+  }
+
   private get hosting(): boolean {
     return this.info !== null && this.info.host === this.link?.myId;
   }
@@ -147,13 +165,20 @@ export class Mates {
     return start > 0 ? Math.max(0, Math.ceil((start - this.now) / STEP_HZ)) : null;
   }
 
+  /** The screen for setting up a race here. */
+  plan(): void {
+    this.mode = "mates";
+    this.render();
+  }
+
   /** Open a fresh room. */
   async make(mode: "mates" | "cup" = "mates"): Promise<void> {
     this.mode = mode;
     await this.connect(mode === "cup" ? "Packing the van" : "Setting up your race", async (name, ears) => {
       this.key = this.town && (await shareTown(this.town));
-      return Link.make(name, this.course.fingerprint, this.key, mode, USUAL[mode], ears);
+      return Link.make(name, this.course.fingerprint, this.key, mode, mode === "cup" ? USUAL.cup : this.rules, ears);
     });
+    if (this.link && mode === "mates") this.ears.inside(true);
   }
 
   /** Straight into a public race, wherever it is. */
@@ -165,13 +190,21 @@ export class Mates {
     });
   }
 
-  /** Someone sent us a link: show it, and wait for a tap. A refreshed page goes straight back in. */
-  async invited(asked: string): Promise<void> {
+  /**
+   * Someone sent us a link: show it, and wait for a tap. A refreshed page goes straight back in,
+   * and so does anyone who has just picked a place, though they aren't ready yet.
+   */
+  async invited(asked: string, picked: boolean): Promise<void> {
     this.asked = asked;
     this.arrived = justMoved(this.course.fingerprint);
     if (hopped(asked)) {
       this.mode = "quick";
       return this.join(asked);
+    }
+    if (picked) {
+      await this.join(asked, false);
+      if (this.link) this.ears.inside(false);
+      return;
     }
     this.render();
     await this.connect("Finding the race", async (_, ears) => {
@@ -205,7 +238,7 @@ export class Mates {
     this.visit++;
     this.link?.leave();
     this.reset();
-    history.replaceState(null, "", location.pathname + location.search);
+    history.replaceState(null, "", location.pathname + location.search.replace(/[?&]mates\b/, ""));
   }
 
   /** For checking how a race feels on a bad connection. */
@@ -231,17 +264,17 @@ export class Mates {
 
   private joinTyped(): void {
     const typed = code(this.enter.value);
-    if (typed.length === CODE_LENGTH) void this.join(typed);
+    if (typed.length === CODE_LENGTH) void this.join(typed, false).then(() => this.link && this.ears.inside(false));
     else this.word.textContent = "A code is four letters.";
   }
 
-  private async join(asked: string): Promise<void> {
+  private async join(asked: string, ready = this.mode !== "quick"): Promise<void> {
     if (asked === this.info?.code) return;
     this.visit++;
     this.link?.leave();
     this.reset();
     this.asked = asked;
-    await this.connect("Joining", async (name, ears) => this.enterRace(asked, await findRace(asked), name, this.mode !== "quick", ears));
+    await this.connect("Joining", async (name, ears) => this.enterRace(asked, await findRace(asked), name, ready, ears));
   }
 
   private enterRace(asked: string, { fingerprint, town }: RaceNotice, name: string, ready: boolean, ears: LinkEars): Promise<Link> {
@@ -251,6 +284,7 @@ export class Mates {
     }
     // It is in another town, so start the page again there.
     if (this.mode === "quick") hop(asked);
+    else bring(asked, this.town && this.town.course.id); // the town we'd picked goes in the queue
     history.replaceState(null, "", linkTo(asked, town));
     location.reload();
     return new Promise(() => undefined);
@@ -303,7 +337,7 @@ export class Mates {
         gone: () => {
           if (!ours()) return;
           this.reset();
-          this.render("You lost the race's signal. Start a new one, or type the code to get back in.");
+          this.render("You lost the race's signal. Type the code to get back in, or start a new one.");
           this.ears.gone();
         },
       });
@@ -354,10 +388,11 @@ export class Mates {
   }
 
   private async sendLink(): Promise<void> {
-    const url = linkTo(this.info!.code, this.key);
+    const url = invite(this.info!, this.key);
+    const say = (text: string) => this.shares.forEach((share) => (share.textContent = text));
     const done = (text: string) => {
-      this.share.textContent = text;
-      setTimeout(() => (this.share.textContent = "Send the link"), 2000);
+      say(text);
+      setTimeout(() => say("Send the link"), 2000);
     };
     try {
       if (navigator.share && matchMedia("(pointer: coarse)").matches) {
@@ -372,17 +407,19 @@ export class Mates {
   }
 
   private render(word?: string): void {
-    const { info, me, mode } = this;
+    const { info, me, mode, planning } = this;
     this.lobby.dataset.mode = mode;
+    this.lobby.toggleAttribute("data-plan", planning);
     const shown = info?.code ?? this.asked;
     find("[data-heading]").textContent = { mates: "Race code", cup: "Road Trip Cup", quick: "Quick Race" }[mode];
     for (const at of document.querySelectorAll("[data-code]")) at.textContent = shown ?? "----";
-    this.share.hidden = !info;
-    const qr = find("[data-qr]");
-    qr.hidden = !info;
-    if (info && qr.dataset.for !== info.code) {
+    const open = info !== null && mode !== "quick"; // a quick race is with strangers, so there's nobody to send it to
+    for (const share of this.shares) share.hidden = !open;
+    for (const qr of document.querySelectorAll<HTMLElement>("[data-qr]")) {
+      qr.hidden = !open;
+      if (!open || qr.dataset.for === info.code) continue;
       const square = qrcode(0, "M");
-      square.addData(linkTo(info.code, this.key));
+      square.addData(invite(info, this.key));
       square.make();
       qr.innerHTML = square.createSvgTag({ scalable: true, margin: 2 });
       qr.dataset.for = info.code;
@@ -408,11 +445,11 @@ export class Mates {
     };
     const people = others.filter((p) => !p.bot);
     const spare = info ? Math.min(info.rules.bots, 7 - people.length) : 0;
-    find("[data-crew]").replaceChildren(
+    for (const crew of document.querySelectorAll("[data-crew]")) crew.replaceChildren(
       ...people.map((p) => row(p.slot, p.name, !p.here ? "Dropped out" : p.ready ? "Ready" : "Not ready", p.ready ? "ready" : "")),
       ...(spare > 0 ? [row(7, BOTS.slice(0, spare).map((b) => b.name).join(", "), spare > 1 ? "Bots" : "Bot", "bot")] : []),
     );
-    find("[data-other]").hidden = this.busy || this.asked !== null || people.length > 0 || mode !== "mates";
+    find("[data-other]").hidden = !planning;
 
     const going = info?.cup && info.cup.round > 0 && !info.cup.over;
     const go = this.busy
@@ -422,16 +459,21 @@ export class Mates {
           ? "Join the race"
           : mode === "quick"
             ? "Try again"
-            : "New race"
+            : "To the dog park"
         : me?.ready
           ? `Waiting for ${this.waitingFor ?? "the lights"}`
           : info.cup && !going
             ? "Start the cup"
-            : "I'm ready";
+            : mode === "mates" && !people.length && spare > 0
+              ? "Race the bots"
+              : "I'm ready";
     for (const button of [this.go, find<HTMLButtonElement>("[data-ready-too]")]) {
       button.disabled = this.busy;
       button.setAttribute("aria-pressed", String(me?.ready ?? false));
-      if (button.textContent !== go) button.textContent = go;
+      if (button.ariaLabel === go) continue;
+      button.ariaLabel = go;
+      if (planning && !this.busy) button.innerHTML = ARROW;
+      else button.textContent = go;
     }
 
     const wait = this.countdown;
@@ -446,9 +488,10 @@ export class Mates {
         : this.racing
           ? "They're racing now. You're in the next one."
           : starts ||
-            (people.length || info.rules.bots
+            (people.length || (info.rules.bots && info.cup)
               ? `It starts when everyone's ready.${info.next.length && !info.cup ? ` Next up: ${upNext(info)}.` : ""}`
-              : "Send a mate the link, or add some bots."));
+              : "Send a mate the link. The clock starts once they're in the park."));
+    find("[data-running]").textContent = info ? `First up: ${this.course.name}.${info.next.length ? ` Then ${upNext(info)}.` : ""}` : "";
     // The same thing in a few words, for when the panel is folded away.
     find("[data-brief]").textContent = !info
       ? this.busy
@@ -457,8 +500,10 @@ export class Mates {
       : this.racing
         ? "They're racing"
         : wait !== null
-          ? `Starts in ${wait} s`
-          : `${people.length + 1} here`;
+          ? `Off in ${wait} s`
+          : people.length || mode !== "mates"
+            ? `${people.length + 1} here`
+            : "Invite";
   }
 
   /** The cup's towns in order, with the ones we've been to ticked off. */
@@ -484,13 +529,14 @@ export class Mates {
 
   /** The switches. Only the host's do anything. */
   private renderRules(): void {
-    const { info, hosting } = this;
-    find("[data-rules]").hidden = !info || info.mode === "quick";
-    if (!info) return;
-    find("[data-bags]").setAttribute("aria-pressed", String(info.rules.items));
-    find("[data-knockout]").setAttribute("aria-pressed", String(info.rules.knockout));
-    find("[data-bots]").textContent = String(info.rules.bots);
-    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-rules] button")) button.disabled = !hosting || this.racing;
+    const { info, planning } = this;
+    const rules = info?.rules ?? (planning ? this.rules : null);
+    find("[data-rules]").hidden = !rules || info?.mode === "quick";
+    if (!rules) return;
+    find("[data-bags]").setAttribute("aria-pressed", String(rules.items));
+    find("[data-knockout]").setAttribute("aria-pressed", String(rules.knockout));
+    find("[data-bots]").textContent = String(rules.bots);
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-rules] button")) button.disabled = planning ? this.busy : !this.hosting || this.racing;
   }
 }
 

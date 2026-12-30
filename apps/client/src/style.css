@@ -854,6 +854,87 @@ input::placeholder {
   font-size: 24px;
 }
 
+/* Setting up a race: where it is, the rules, and off to the park. */
+[data-plan] > .ticket,
+[data-plan] [data-fold],
+[data-lobby]:not([data-plan]) > .spot {
+  display: none;
+}
+
+/* Joining a mate at the top, the arrows at the bottom, and the choices between. */
+[data-lobby][data-plan]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-plan] > * {
+  flex: none;
+}
+
+[data-plan] > :is(.spot, .row) {
+  margin-top: auto;
+}
+
+[data-plan] > .starts:has([data-word]:empty) {
+  display: none;
+}
+
+[data-lobby][data-plan] .row {
+  grid-template-columns: 76px 1fr;
+}
+
+[data-plan] .go svg {
+  display: block;
+  height: 60px;
+  margin: auto;
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+[data-plan] [data-leave] {
+  filter: grayscale(1);
+}
+
+.spot {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.spot svg {
+  display: block;
+  width: 72px;
+  height: 56px;
+}
+
+.spot path {
+  fill: none;
+  stroke: none;
+}
+
+.spot :is(.road, .flag) {
+  stroke: var(--navy);
+  stroke-width: 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.spot .flag {
+  stroke: var(--red);
+}
+
+.spot b {
+  display: block;
+  font: 400 24px/1.1 var(--chunky);
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+
 .go[aria-pressed="true"] {
   color: var(--line);
   background: linear-gradient(#fff, #e6eaf1 48%, #d6dce6 52%, #e4e8ef);
@@ -1930,11 +2011,6 @@ input::placeholder {
   border-radius: 6px;
 }
 
-/* A quick race is with strangers in a race that's already set up, so there's less to show. */
-[data-mode="quick"] :is(.qr, [data-share]) {
-  display: none;
-}
-
 /* Between towns, while the page comes back. */
 .away {
   display: none;
@@ -2105,7 +2181,7 @@ body:not(.touch) #intro .tap {
   pointer-events: auto;
 }
 
-.strip .panel {
+.strip > .panel {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2116,7 +2192,66 @@ body:not(.touch) #intro .tap {
   font: inherit;
 }
 
-.strip .panel b {
+.strip > .panel svg {
+  flex: none;
+  width: 24px;
+  margin-left: auto;
+  fill: none;
+  stroke: var(--navy);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: rotate 0.25s;
+}
+
+.strip.open > .panel svg {
+  rotate: 180deg;
+}
+
+/* The code, the link and who's here, let down from the strip and pulled up again. */
+.drop {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 0.25s, visibility 0.25s;
+}
+
+.strip.open .drop {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+
+.drop > .panel {
+  min-height: 0;
+  max-height: calc(100dvh - 96px - var(--top));
+  overflow: hidden auto;
+}
+
+.strip > .panel span {
+  white-space: nowrap;
+}
+
+.drop .running {
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 2px dotted #aeb6c6;
+}
+
+.drop .ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 2px dotted #aeb6c6;
+}
+
+.yard:has(.strip.open) #howls {
+  display: none;
+}
+
+.strip > .panel b {
   font: 400 24px/1 var(--chunky);
   color: var(--navy);
 }
@@ -2306,7 +2441,16 @@ body:has(#result:not([hidden])) .bag {
 
   .strip .go {
     font-size: 16px;
-    max-width: 150px;
+    max-width: 128px;
+  }
+
+  .strip > .panel {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .strip:has(.wait:not([hidden])) > .panel b {
+    display: none; /* the clock matters more by now, and the code's in the panel */
   }
 
   #title:has([data-lobby]:not([hidden])) h1 {
@@ -2521,8 +2665,13 @@ body:has(#result:not([hidden])) .bag {
   }
 
   .ticket h2,
-  .qr {
-    display: none; /* turn the phone upright for the square code */
+  [data-lobby] .qr {
+    display: none; /* it's on the panel in the park */
+  }
+
+  .drop .qr {
+    width: 104px;
+    height: 104px;
   }
 }
 

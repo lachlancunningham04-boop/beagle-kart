@@ -323,9 +323,9 @@ export class RaceRoom extends Room {
     this.tellAll();
   }
 
-  /** The clock in the park. After a race with mates it waits until one of them wants another. */
+  /** The clock in the park. With mates it waits for one to turn up, and after a race until one of them wants another. */
   private countDown(here: Player[]): void {
-    const enough = here.length + this.rules.bots >= 2;
+    const enough = here.length + (this.mode === "mates" ? 0 : this.rules.bots) >= 2;
     const wanted = this.race.phase === "waiting" || this.mode === "quick" || here.some((p) => p.ready);
     if (enough ? this.startTick || !wanted : !this.startTick) return;
     this.startTick = enough ? this.race.tick + PARK : 0;

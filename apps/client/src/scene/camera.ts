@@ -66,6 +66,7 @@ export class ChaseCamera {
     }
     this.heading += wrapAngle(kart.heading - this.heading) * (1 - Math.exp(-dt / FOLLOW));
     this.floor += (ground - this.floor) * (1 - Math.exp(-dt / SETTLE));
+    this.floor = THREE.MathUtils.clamp(this.floor, ground - 1, ground + 1); // after a stall it could be a whole hill behind, and under it
     const boosting = kart.boostLeft > 0 ? 1 : 0;
     this.stretch += (boosting - this.stretch) * (1 - Math.exp(-dt * 4));
     if (this.lastSpeed - kart.speed > 1.1) this.shake = 1; // clipped a barrier

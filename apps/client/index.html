@@ -8,7 +8,7 @@
     <script type="module" src="/src/main.ts"></script>
     <script>
       // Straight into somebody's race, or on to the next town: skip past the front page.
-      if (/^#\w{4}$/.test(location.hash)) {
+      if (/^#\w{4}$/.test(location.hash) || /[?&]mates\b/.test(location.search)) {
         const { classList } = document.documentElement;
         classList.add("arriving");
         setTimeout(() => classList.remove("arriving"), 15000); // in case the town never turns up
@@ -109,7 +109,7 @@
           <button type="button" class="cube" data-pick data-ring="race" data-trip data-hint="A few towns, one trophy" aria-label="Road Trip Cup" data-more="Race through a few towns in a row. Points for every finish, and a cup for whoever has the most." data-go="Start the trip" style="--tint: #f59a00">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 13H7c0 7 3 11 8 12M34 13h7c0 7-3 11-8 12"/><path d="M14 8h20v11c0 7-4 11-10 11s-10-4-10-11Z"/><path d="M24 30v9M15 40h18"/></svg>
           </button>
-          <button type="button" class="cube" data-pick data-ring="race" data-mates data-hint="Send them a code" aria-label="Race a mate" data-more="Meet at the dog park, muck about while you wait, then race together." data-go="Get a code" style="--tint: #ff6a1f">
+          <button type="button" class="cube" data-pick data-ring="race" data-mates data-hint="Send them a code" aria-label="Race a mate" data-more="Pick anywhere on Earth, meet at the dog park, then race together." data-go="Pick a place" style="--tint: #ff6a1f">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 15c2-7 20-7 22 0l-1 16c-2 11-18 11-20 0Z"/><path fill="currentColor" d="M14 11C5 9 3 19 5 29c1 5 7 4 8-1ZM34 11c9-2 11 8 9 18-1 5-7 4-8-1Z"/><path stroke="none" fill="currentColor" d="M20 29h8c0 4-2 5-4 5s-4-1-4-5Z"/><circle stroke="none" fill="currentColor" cx="19.5" cy="22" r="2"/><circle stroke="none" fill="currentColor" cx="28.5" cy="22" r="2"/></svg>
           </button>
           <button type="button" class="cube" data-pick data-ring="race" data-drive data-beside="course" data-hint="Just you and the clock" aria-label="Drive alone" data-more="No rivals and no snacks. Beat your own best time." data-go="Drive" style="--tint: #2378ff">
@@ -180,6 +180,11 @@
         </div>
       </div>
       <form class="deck" data-lobby hidden>
+        <label class="other" data-other>Join lobby
+          <input data-enter maxlength="4" placeholder="ABCD" aria-label="Race code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
+          <button type="button" class="small" data-pick data-join>Join</button>
+        </label>
+        <a class="panel spot" data-spot data-pick href="./place.html"><span data-lap></span><span><b data-spot-name></b><span>Pick somewhere else</span></span></a>
         <div class="starts"><p class="word" data-word role="status"></p><button type="button" class="small wait" data-pick data-wait aria-label="30 more seconds" hidden>+30</button></div>
         <section class="panel route" data-cup hidden>
           <header><h2>Road Trip Cup</h2><span data-round></span></header>
@@ -202,10 +207,6 @@
           <button type="button" data-pick data-knockout aria-pressed="false">Knockout</button>
           <div class="count">Bots <button type="button" data-pick data-fewer aria-label="Fewer bots">-</button><b data-bots>0</b><button type="button" data-pick data-more aria-label="More bots">+</button></div>
         </section>
-        <label class="other" data-other>Got a code?
-          <input data-enter maxlength="4" placeholder="ABCD" aria-label="Race code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
-          <button type="button" class="small" data-pick data-join>Join</button>
-        </label>
         <div class="row">
           <button type="button" class="tile" data-pick data-leave aria-label="Back">
             <svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M14 7 5 16l9 9v-5h12v-8H14Z" /></svg>
@@ -217,9 +218,23 @@
         </div>
       </form>
       <div class="strip" data-strip hidden>
-        <button type="button" class="panel" data-unfold aria-label="Show the race"><b data-code>----</b><span data-brief></span></button>
+        <button type="button" class="panel" data-drop aria-expanded="false" aria-label="Who's here, and the code"><b data-code>----</b><span data-brief></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7" /></svg></button>
         <button type="button" class="small wait" data-wait aria-label="30 more seconds" hidden>+30</button>
         <button type="button" class="go" data-ready-too>I'm ready</button>
+        <div class="drop">
+          <div class="panel">
+            <div class="ticket">
+              <div class="qr" data-qr hidden></div>
+              <div class="about">
+                <output data-code>----</output>
+                <button type="button" class="small" data-share>Send the link</button>
+              </div>
+            </div>
+            <div class="crew"><ul data-crew></ul></div>
+            <p class="running" data-running></p>
+            <p class="ends"><button type="button" class="small" data-unfold>Race options</button><button type="button" class="small" data-quit>Leave</button></p>
+          </div>
+        </div>
       </div>
     </main>
 

@@ -140,10 +140,10 @@ test("the dog park passes on where everyone is, the ball, and howls", async () =
 const left = (phone: Phone) => (phone.info.startTick - phone.state.tick) / 60;
 
 test("the park counts down 30 s once there's someone to race, and anyone can add more", async () => {
-  const host = await make({});
+  const host = await make({ rules: { ...RULES, bots: 2 } });
   await until(() => host.info && host.state);
   await wait(200);
-  expect(host.info).toMatchObject({ startTick: 0, canWait: false }); // nobody to race yet
+  expect(host.info).toMatchObject({ startTick: 0, canWait: false }); // bots don't count
   const mate = await join(host.info.code);
   await until(() => host.info.startTick && mate.info?.startTick && mate.state);
   expect(left(host)).toBeGreaterThan(28);
@@ -163,11 +163,22 @@ test("the park counts down 30 s once there's someone to race, and anyone can add
 });
 
 test("the countdown starts the race with nobody ready", async () => {
-  const me = await make({ rules: { ...RULES, bots: 1 } });
+  const me = await make({});
+  await until(() => me.info);
+  const mate = await join(me.info.code);
   await until(() => me.state?.phase === "countdown", 35000);
   expect(me.info.canWait).toBe(false);
+  await mate.room.leave();
   await me.room.leave();
 }, 40000);
+
+test("somebody alone with the bots can still start when they like", async () => {
+  const me = await make({ rules: { ...RULES, bots: 1 } });
+  await until(() => me.info);
+  me.room.send("ready", true);
+  await until(() => me.state?.phase === "countdown");
+  await me.room.leave();
+});
 
 test("strangers in a quick race can only hold it up twice", async () => {
   const found = (await (await fetch(`${at}/quick`)).json()) as QuickRace;
