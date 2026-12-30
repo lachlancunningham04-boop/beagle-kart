@@ -599,8 +599,8 @@ a.small {
   min-height: 1.2em;
 }
 
-/* One of them opened up, over the ring. */
-[data-home].opened :is(.wheel, .label) {
+/* One of them opened up, where the ring was. */
+[data-home].opened :is(.wheel, .cubes, .label) {
   display: none;
 }
 
