@@ -579,13 +579,23 @@ function raise(): void {
   const otto = lineUp(road, ["me"]).karts[0]!;
   intro = { space: new Space({ ...otto, x: 0, y: 0, s: 0, heading: 0 }, "Otto"), show, reel, root, veil: root.querySelector<HTMLElement>("i")!, white: 0, part: "spin", gone: false, ear: { id: "", away: 0, boost: 0, bend: 1 } };
   mode = "intro";
-  root.hidden = hear.hidden = false;
+  root.hidden = false;
   sound.tryWake();
+  intro.space!.waiting = true;
+  document.documentElement.classList.add("waiting");
   root.addEventListener("click", lower);
   addEventListener("keydown", lower, { capture: true });
 }
 
-/** Sound has to wait for a tap in most browsers, so there's one to tap that doesn't leave. */
+/** Sets off from space, with the sound on. Most browsers keep a page quiet until it's tapped, so the first tap's for this. */
+function setOff({ space, root }: Intro): void {
+  space!.waiting = false;
+  root.setAttribute("aria-label", "Go to the menu");
+  document.documentElement.classList.remove("waiting");
+  hear.hidden = false;
+  sound.wake();
+}
+
 const hear = document.querySelector<HTMLElement>("#hear")!;
 hear.addEventListener("click", () => (sound.on ? hush(true) : (sound.wake(), hush(false))));
 hear.addEventListener("pointerdown", (e) => e.stopPropagation()); // or it's already on by the time of the click
@@ -596,12 +606,13 @@ function hush(quiet: boolean): void {
   sound.mute(quiet);
 }
 
-/** A tap or a key, whenever it comes, goes to the home screen. */
+/** A tap or a key, once we're on the way, goes to the home screen. */
 function lower(e: Event): void {
   if (!intro) return;
   if (e instanceof KeyboardEvent && (e.ctrlKey || e.metaKey || e.altKey || e.key === "Shift")) return;
   e.preventDefault();
   e.stopImmediatePropagation(); // or it would press a button on the way through
+  if (intro.space?.waiting) return setOff(intro);
   removeEventListener("keydown", lower, { capture: true });
   intro.space?.dispose();
   intro.root.hidden = hear.hidden = true;
@@ -618,6 +629,7 @@ function lower(e: Event): void {
 /** Out in space, and down through the clouds. */
 function spaceFrame(on: Intro, space: Space, elapsed: number, dt: number): void {
   const { width, height } = renderer.domElement;
+  if (space.waiting && sound.on && !navigator.userActivation?.hasBeenActive) setOff(on); // it's allowed to play without being tapped
   const down = space.update(dt, width / height, Math.min(width, height), scenery !== null);
   on.veil.style.opacity = String(space.veil);
   if (scenery) pace(elapsed); // building the town is slow on anything

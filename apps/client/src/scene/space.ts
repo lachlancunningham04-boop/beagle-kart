@@ -175,6 +175,8 @@ export class Space {
   /** How white the screen is, for getting from one place to the next. */
   veil = 0;
   /** For the sound: which bit we're up to, and how near he is, 0 to 1. */
+  waiting = false; // the earth just turns until somebody taps
+  private idle = 0;
   part: "spin" | "over" | "leap" | "fall" = "spin";
   near = 0;
   private age = 0;
@@ -221,12 +223,13 @@ export class Space {
 
   /** `rows` is how many the picture has. True once he's through the clouds and there's a town under them. */
   update(dt: number, aspect: number, rows: number, ready: boolean): boolean {
-    this.age += dt;
+    if (this.waiting) this.idle += dt;
+    else this.age += dt;
     const { age, camera } = this;
     camera.aspect = aspect;
     const pixel = this.stars.material as THREE.ShaderMaterial;
     pixel.uniforms.pixel!.value = Math.max(1, Math.round(rows / 260));
-    pixel.uniforms.time!.value = age;
+    pixel.uniforms.time!.value = age + this.idle;
     const falling = age >= DOWN;
     this.part = falling ? "fall" : age >= LEAP ? "leap" : age >= OVER ? "over" : "spin";
     this.near = falling ? 0.7 : age >= LEAP ? 1 - (0.85 * (age - LEAP)) / (DOWN - LEAP) : ease((age - OVER) / (LEAP - OVER));
@@ -265,8 +268,11 @@ export class Space {
     const late = Math.max(0, DOWN - 0.6 - age);
     const spin = late > 4 ? (late - 2) * 0.45 : (late * late * 0.45) / 8;
     const near = ease((age - LEAP + 1) / (DOWN - LEAP));
-    this.earth.rotation.set(mix(0.12, HERE - THREE.MathUtils.degToRad(90 - HOME.lat), near), -Math.PI / 2 - THREE.MathUtils.degToRad(HOME.lon) - spin, 0, "XYZ");
-    this.drift.rotation.y = age * 0.05;
+    // However far round it got while we waited, it's back where it should be before he lands.
+    const round = Math.PI * 2;
+    const extra = this.idle ? mix((this.idle * 0.45) % round, round, ease(age / LEAP)) : 0;
+    this.earth.rotation.set(mix(0.12, HERE - THREE.MathUtils.degToRad(90 - HOME.lat), near), -Math.PI / 2 - THREE.MathUtils.degToRad(HOME.lon) - spin + extra, 0, "XYZ");
+    this.drift.rotation.y = (age + this.idle) * 0.05;
 
     const rise = ease((age - 1.2) / 3.4);
     const back = new THREE.Vector3(0, 2.4 + rise * 6.5, 33 - rise * 3);

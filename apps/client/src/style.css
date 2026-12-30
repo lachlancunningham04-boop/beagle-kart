@@ -2055,17 +2055,21 @@ input::placeholder {
   display: none;
 }
 
-.landed #intro > .skip,
+:is(.landed, .waiting) #intro > .skip,
 #intro > .begin {
   display: none;
 }
 
-.landed #intro > .begin {
+:is(.landed, .waiting) #intro > .begin {
   position: absolute;
   inset: auto 0 calc(12vh + var(--bottom));
   display: block;
   font-size: 32px;
   animation: blink 1.4s 3s steps(1) infinite backwards;
+}
+
+.waiting #intro > .begin {
+  animation-delay: 0s;
 }
 
 @keyframes blink {
