@@ -128,11 +128,12 @@ export class ChaseCamera {
   showOff(kart: KartState, mate: KartState | null, time: number, menu: { left: number; bottom: number }): void {
     const angle = kart.heading + 0.5 + Math.sin(time * 0.22) * 0.2;
     const tall = this.camera.aspect < 1;
-    const away = (tall ? 7.6 : 7) + (mate ? 3 : 0);
+    const whole = !tall && !menu.bottom; // the full height of the screen, so there's room for the start line
+    const away = (tall ? 7.6 : whole ? 8.4 : 7) + (mate ? 3 : 0);
     const x = mate ? (kart.x + mate.x) / 2 : kart.x;
     const y = mate ? (kart.y + mate.y) / 2 : kart.y;
     const floor = under(kart.x, kart.y, kart.s);
-    const centre = toWorld(x, y, floor + (tall ? 2.35 : 2.15));
+    const centre = toWorld(x, y, floor + (tall ? 2.35 : whole ? 1.35 : 2.15));
     this.camera.position.copy(
       toWorld(x + Math.cos(angle) * away, y + Math.sin(angle) * away, floor + 3),
     );

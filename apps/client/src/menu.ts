@@ -1,3 +1,4 @@
+import { Cubes } from "./cubes";
 import { stage } from "./stage";
 import { Wheel } from "./wheel";
 
@@ -8,7 +9,7 @@ export class Menu {
   private readonly choices: HTMLElement[];
   private chosen: HTMLElement | null = null;
   readonly wheel: Wheel;
-  /** Room for a panel down the left that says what's at the front. style.css has the same size. */
+  /** Room for the whole menu down the left, with what's at the front written under the ring. style.css has the same size. */
   private readonly roomy = matchMedia("(orientation: landscape) and (min-width: 1000px) and (min-height: 480px)");
 
   constructor(
@@ -16,16 +17,18 @@ export class Menu {
     private readonly moved: () => void,
   ) {
     this.choices = [...root.querySelectorAll<HTMLElement>("[data-pick]")];
-    this.wheel = new Wheel(pick(root, "[data-wheel]"), (coin) => {
-      this.choose(coin, !coin.offsetParent);
+    const backdrop = pick(root, "[data-stage]") as HTMLCanvasElement;
+    const cubes = new Cubes(pick(root, "[data-cubes]") as HTMLCanvasElement, backdrop, this.choices.filter((el) => el.matches(".cube")));
+    stage(backdrop, () => cubes.behind());
+    this.wheel = new Wheel(pick(root, "[data-wheel]"), cubes, (cube) => {
+      this.choose(cube, !cube.offsetParent);
       this.name();
     });
     this.wheel.lay();
-    stage(pick(root, "[data-stage]") as HTMLCanvasElement);
     this.roomy.addEventListener("change", () => this.shut());
     pick(root, "[data-act]").addEventListener("click", () => this.wheel.press());
     for (const el of this.choices) {
-      if (el.matches(".coin")) continue; // the ring says when one of those is chosen
+      if (el.matches(".cube")) continue; // the ring says when one of those is chosen
       el.addEventListener("focus", () => this.choose(el));
       el.addEventListener("pointermove", (e) => e.pointerType === "mouse" && this.choose(el)); // not pointerenter, or one that turns up under a resting mouse gets chosen
     }
@@ -40,7 +43,7 @@ export class Menu {
       const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.code];
       if (!step || document.body.classList.contains("yard")) return; // those keys are driving
       e.preventDefault();
-      if (this.chosen?.matches(".coin") || (inside && /Left|Right/.test(e.code))) {
+      if (this.chosen?.matches(".cube") || (inside && /Left|Right/.test(e.code))) {
         (document.activeElement as HTMLElement | null)?.blur(); // or Enter would press the one that was at the front before
         return this.wheel.step(step);
       }
@@ -68,32 +71,32 @@ export class Menu {
 
   /** What's written under the ring. Some of it changes, like whether the sound's on. */
   name(): void {
-    const coin = this.wheel.front;
-    if (!coin) return;
+    const cube = this.wheel.front;
+    if (!cube) return;
     const [name, hint] = pick(this.root, "[data-label]").children;
-    name!.textContent = coin.getAttribute("aria-label");
-    hint!.textContent = coin.matches("[data-mute]") ? (coin.getAttribute("aria-pressed") === "true" ? "On" : "Off") : coin.dataset.hint!;
-    pick(this.root, "[data-more-of]").textContent = coin.dataset.more ?? "";
+    name!.textContent = cube.getAttribute("aria-label");
+    hint!.textContent = cube.matches("[data-mute]") ? (cube.getAttribute("aria-pressed") === "true" ? "On" : "Off") : cube.dataset.hint!;
+    pick(this.root, "[data-more-of]").textContent = cube.dataset.more ?? "";
     const act = pick(this.root, "[data-act]");
-    act.textContent = coin.dataset.go ?? "";
-    act.hidden = !coin.dataset.go;
-    pick(this.root, "[data-info]").style.setProperty("--tint", coin.style.getPropertyValue("--tint"));
+    act.textContent = cube.dataset.go ?? "";
+    act.hidden = !cube.dataset.go;
+    pick(this.root, "[data-info]").style.setProperty("--tint", cube.style.getPropertyValue("--tint"));
     if (!this.roomy.matches) return;
-    for (const card of this.root.querySelectorAll<HTMLElement>("[data-info] > .card")) card.hidden = !card.matches(`[data-${coin.dataset.open ?? coin.dataset.beside}]`);
+    for (const card of this.root.querySelectorAll<HTMLElement>("[data-info] > .card")) card.hidden = !card.matches(`[data-${cube.dataset.open ?? cube.dataset.beside}]`);
   }
 
   private get opened(): boolean {
     return pick(this.root, "[data-home]").classList.contains("opened");
   }
 
-  /** Shows what's behind a coin where the ring was. */
-  private open(coin: HTMLElement): void {
+  /** Shows what's behind a cube where the ring was. */
+  private open(cube: HTMLElement): void {
     if (this.roomy.matches) {
-      const first = pick(this.root, `[data-${coin.dataset.open}]`).querySelector<HTMLElement>("[data-pick]");
+      const first = pick(this.root, `[data-${cube.dataset.open}]`).querySelector<HTMLElement>("[data-pick]");
       return first?.focus({ preventScroll: true });
     }
     pick(this.root, "[data-home]").classList.add("opened");
-    pick(this.root, `[data-${coin.dataset.open}]`).hidden = false;
+    pick(this.root, `[data-${cube.dataset.open}]`).hidden = false;
     const back = pick(this.root, "[data-back]");
     back.hidden = false;
     back.focus({ preventScroll: true });
@@ -118,9 +121,6 @@ export class Menu {
   /** How much of the window the menu covers, so the view can centre Otto in the rest. */
   cover(): { left: number; bottom: number } {
     if (this.root.classList.contains("folded")) return { left: 0, bottom: 0 };
-    if (this.roomy.matches && !pick(this.root, "[data-home]").hidden) {
-      return { left: pick(this.root, "[data-info]").getBoundingClientRect().right, bottom: innerHeight - this.wheel.top };
-    }
     const deck = pick(this.root, ".deck:not([hidden])").getBoundingClientRect();
     return deck.width < innerWidth ? { left: deck.right, bottom: 0 } : { left: 0, bottom: innerHeight - deck.top };
   }

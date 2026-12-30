@@ -162,8 +162,8 @@ export class Cards {
 
   private count(): void {
     const { size } = this.have;
-    const coin = find("[data-cards]");
-    coin.querySelector("b")!.textContent = size ? String(size) : "";
-    coin.dataset.hint = size ? `${size} ${size === 1 ? "card" : "cards"} so far` : "Tap landmarks to fill it";
+    const cube = find("[data-cards]");
+    cube.querySelector("b")!.textContent = size ? String(size) : "";
+    cube.dataset.hint = size ? `${size} ${size === 1 ? "card" : "cards"} so far` : "Tap landmarks to fill it";
   }
 }

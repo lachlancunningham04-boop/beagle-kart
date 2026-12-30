@@ -995,9 +995,9 @@ function describe(): void {
     document.querySelector("[data-credit]")!.textContent = made.credits.join(", ");
     document.body.classList.add("made");
   }
-  const coin = document.querySelector<HTMLElement>("[data-open='course']")!;
-  coin.setAttribute("aria-label", proper(course.name));
-  coin.dataset.hint = "The map and your best time";
+  const cube = document.querySelector<HTMLElement>("[data-open='course']")!;
+  cube.setAttribute("aria-label", proper(course.name));
+  cube.dataset.hint = "The map and your best time";
   document.querySelector("[data-length]")!.textContent = course.closed ? `${course.laps} laps, ${(road.length / 1000).toFixed(1)} km each` : `One way, ${(road.raceLength / 1000).toFixed(1)} km`;
   hud.drawMap(roadMap(road));
   try {

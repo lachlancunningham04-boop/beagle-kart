@@ -1,6 +1,8 @@
-// The home screen's ring of coins. Swipe it, scroll it, use the arrow keys or tap one to bring it round.
+import type { Cubes } from "./cubes";
 
-const STIFF = 150; // how hard it pulls to the next coin, and how soon it settles
+// The home screen's ring of cubes. Swipe it, scroll it, use the arrow keys or tap one to bring it round.
+
+const STIFF = 150; // how hard it pulls to the next cube, and how soon it settles
 const DAMP = 19;
 const DRAG = 8; // pixels before it's a swipe and not a tap
 const FLING = 0.16; // seconds of a swipe's speed that carry on after it
@@ -12,7 +14,7 @@ export interface Spot {
   turn: number; // degrees
 }
 
-/** Where a coin `off` places round from the front goes, out of `count`. They're spread out near the front, so the big ones don't bump. */
+/** Where a cube `off` places round from the front goes, out of `count`. They're spread out near the front, so the big ones don't bump. */
 export function spot(off: number, count: number): Spot {
   const round = (off / count) * Math.PI * 2;
   const at = round + 0.3 * Math.sin(round);
@@ -27,7 +29,7 @@ export const apart = (to: number, from: number, count: number) => {
 };
 
 export class Wheel {
-  private coins: HTMLElement[] = [];
+  private cubes: HTMLElement[] = [];
   private at = 0; // which one's at the front, and anywhere in between while it turns
   private to = 0;
   private speed = 0;
@@ -35,43 +37,38 @@ export class Wheel {
   private last = 0;
   private wide = 0;
   private deep = 0;
+  private cube = 0;
+  private floor = 0;
   front: HTMLElement | null = null;
   private held: { id: number; x: number; from: number; moved: boolean; seen: [x: number, t: number][] } | null = null;
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
 
   constructor(
     private readonly root: HTMLElement,
-    private readonly turned: (coin: HTMLElement) => void,
+    private readonly look: Cubes,
+    private readonly turned: (cube: HTMLElement) => void,
   ) {
-    for (const [n, coin] of root.querySelectorAll<HTMLElement>(".coin").entries()) {
-      const glass = document.createElement("span");
-      const face = document.createElement("span");
-      face.className = "face";
-      face.append(...coin.children);
-      const behind = face.cloneNode(true) as HTMLElement; // it spins, so there's a picture on both sides
-      behind.classList.add("behind");
-      const edge = document.createElement("u"); // the rest of it's flat, so there'd be nothing to see side on
-      glass.append(document.createElement("i"), document.createElement("i"), edge, behind, face);
-      glass.style.setProperty("--late", `${(-n * 1.3).toFixed(1)}s`);
-      coin.append(glass, document.createElement("b"));
-      coin.draggable = false;
-      coin.addEventListener("focus", () => !this.held && this.bring(coin));
+    for (const cube of root.querySelectorAll<HTMLElement>(".cube")) {
+      cube.append(document.createElement("b"));
+      cube.draggable = false;
+      cube.addEventListener("focus", () => !this.held && this.bring(cube));
     }
     this.listen();
     new ResizeObserver(() => this.measure()).observe(root);
   }
 
-  /** Works out which coins there are again, after some have been hidden. */
+  /** Works out which cubes there are again, after some have been hidden. */
   lay(): void {
-    this.coins = [...this.root.querySelectorAll<HTMLElement>(".coin:not([hidden])")];
-    this.at = this.to = Math.max(0, this.coins.indexOf(this.front!));
+    this.cubes = [...this.root.querySelectorAll<HTMLElement>(".cube:not([hidden])")];
+    this.look.hide(this.cubes);
+    this.at = this.to = Math.max(0, this.cubes.indexOf(this.front!));
     this.measure();
   }
 
   /** Comes round to the front from the far side, for when the menu turns up. */
   enter(): void {
     if (this.calm.matches) return;
-    this.at = this.to - this.coins.length / 2;
+    this.at = this.to - this.cubes.length / 2;
     this.speed = 0;
     this.go();
   }
@@ -80,12 +77,8 @@ export class Wheel {
     this.aim(Math.round(this.to) + by);
   }
 
-  bring(coin: HTMLElement): void {
-    this.aim(this.to + apart(this.coins.indexOf(coin), this.to, this.coins.length));
-  }
-
-  get top(): number {
-    return this.root.getBoundingClientRect().top;
+  bring(cube: HTMLElement): void {
+    this.aim(this.to + apart(this.cubes.indexOf(cube), this.to, this.cubes.length));
   }
 
   press(): void {
@@ -100,7 +93,7 @@ export class Wheel {
 
   private listen(): void {
     const { root } = this;
-    let blocked = false; // the click at the end of a swipe, or one that only brought a coin round
+    let blocked = false; // the click at the end of a swipe, or one that only brought a cube round
     root.addEventListener("pointerdown", (e) => {
       if (this.held || e.button) return;
       blocked = false;
@@ -137,12 +130,12 @@ export class Wheel {
     addEventListener("pointercancel", release);
     // Only the one at the front does anything. The rest come round to the front first.
     root.addEventListener("click", (e) => {
-      const coin = (e.target as Element).closest<HTMLElement>(".coin");
+      const cube = (e.target as Element).closest<HTMLElement>(".cube");
       const byHand = e.detail > 0; // not Enter, or a script
-      if (!byHand || !coin || (!blocked && coin === this.front)) return;
+      if (!byHand || !cube || (!blocked && cube === this.front)) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!blocked) this.bring(coin);
+      if (!blocked) this.bring(cube);
       blocked = false;
     }, { capture: true });
     let scrolled = 0;
@@ -160,21 +153,20 @@ export class Wheel {
 
   /** How far to swipe for the next one: as far as it is from the front to the one beside it. */
   private apiece(): number {
-    return Math.max(40, spot(1, this.coins.length).x * this.wide);
+    return Math.max(40, spot(1, this.cubes.length).x * this.wide);
   }
 
   private measure(): void {
     const { clientWidth: w, clientHeight: h } = this.root;
     if (!w || !h) return;
-    const coin = Math.min(h * 0.74, w * 0.32, 200);
-    this.wide = Math.min(w / 2 - coin * 0.31 - 10, coin * 2.7);
-    this.deep = Math.min(h - coin * 0.6, this.wide * (w > h * 1.4 ? 0.52 : 0.95));
-    const floor = Math.min(h - coin * 0.06, h / 2 + Math.max(coin, this.deep + coin * 0.36) / 2);
+    const cube = Math.min(h * 0.74, w * 0.37, 200);
+    this.wide = Math.min(w / 2 - cube * 0.31 - 6, cube * 2.7);
+    this.deep = Math.min(h - cube * 0.66, this.wide * (w > h * 1.4 ? 0.52 : 0.95));
+    this.cube = cube;
+    this.floor = Math.min(h - cube * 0.1, h / 2 + Math.max(cube, this.deep + cube * 0.36) / 2);
     const { style } = this.root;
-    style.setProperty("--coin", `${coin.toFixed(1)}px`);
-    style.setProperty("--wide", `${this.wide.toFixed(1)}px`);
-    style.setProperty("--deep", `${this.deep.toFixed(1)}px`);
-    style.setProperty("--floor", `${floor.toFixed(1)}px`);
+    style.setProperty("--cube", `${cube.toFixed(1)}px`);
+    style.setProperty("--floor", `${this.floor.toFixed(1)}px`);
     this.draw();
   }
 
@@ -201,16 +193,17 @@ export class Wheel {
   };
 
   private draw(): void {
-    const count = this.coins.length;
+    const count = this.cubes.length;
     if (!count) return;
-    this.coins.forEach((coin, i) => {
+    const left = this.root.offsetLeft + this.root.clientWidth / 2;
+    const top = this.root.offsetTop + this.floor;
+    this.cubes.forEach((cube, i) => {
       const { x, back, size, turn } = spot(apart(i, this.at, count), count);
-      coin.style.transform = `translate(${(x * this.wide).toFixed(1)}px, ${(-back * this.deep).toFixed(1)}px) scale(${size.toFixed(3)})`;
-      coin.style.zIndex = String(100 - Math.round(back * 99));
-      coin.style.setProperty("--back", back.toFixed(2));
-      coin.style.setProperty("--turn", `${turn.toFixed(1)}deg`);
+      cube.style.transform = `translate(${(x * this.wide).toFixed(1)}px, ${(-back * this.deep).toFixed(1)}px) scale(${size.toFixed(3)})`;
+      cube.style.zIndex = String(100 - Math.round(back * 99));
+      this.look.place(cube, { x: left + x * this.wide, y: top - back * this.deep, size: size * this.cube * 0.66, back, turn });
     });
-    const front = this.coins[((Math.round(this.at) % count) + count) % count]!;
+    const front = this.cubes[((Math.round(this.at) % count) + count) % count]!;
     if (front === this.front) return;
     this.front = front;
     this.turned(front);

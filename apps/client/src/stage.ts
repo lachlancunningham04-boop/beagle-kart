@@ -1,4 +1,4 @@
-// What the ring of coins stands on: tiles that run back along the floor, curve up and make a wall, with the sides coming round.
+// What's behind the ring of cubes: tiles that run back along the floor, curve up and make a wall, with the sides coming round.
 
 type Point = readonly [number, number, number]; // across, up, away
 
@@ -31,7 +31,7 @@ const circle = (x: number, y: number, w: number, h: number) => Array.from({ leng
 const PAW = [circle(0, -0.1, 0.15, 0.12), circle(-0.2, 0.06, 0.055, 0.075), circle(-0.075, 0.17, 0.055, 0.08), circle(0.075, 0.17, 0.055, 0.08), circle(0.2, 0.06, 0.055, 0.075)];
 
 /** Draws it once for each size it's given. */
-export function stage(canvas: HTMLCanvasElement): void {
+export function stage(canvas: HTMLCanvasElement, painted: () => void): void {
   new ResizeObserver(() => {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
@@ -42,15 +42,17 @@ export function stage(canvas: HTMLCanvasElement): void {
     if (!g) return;
     g.scale(sharp, sharp);
     paint(g, w, h);
+    painted();
   }).observe(canvas);
 }
 
 function paint(g: CanvasRenderingContext2D, w: number, h: number): void {
-  const zoom = h * 1.2;
-  const level = h * 0.3;
+  const tall = Math.min(h, w * 1.15); // down the side there's a lot of floor, and it shouldn't all get bigger
+  const zoom = tall * 1.2;
+  const level = tall * 0.3;
   const flat = ([x, y, z]: Point) => [w / 2 + (x * zoom) / z, level + ((EYE - y) * zoom) / z] as const;
   const fade = (stops: [number, string][]) => {
-    const down = g.createLinearGradient(0, 0, 0, h);
+    const down = g.createLinearGradient(0, 0, 0, tall);
     for (const [at, colour] of stops) down.addColorStop(at, colour);
     return down;
   };
@@ -95,8 +97,8 @@ function paint(g: CanvasRenderingContext2D, w: number, h: number): void {
   g.fillStyle = fade([[0, "rgb(90 104 140 / 0.1)"], [0.16, "rgb(90 104 140 / 0)"], [0.4, "rgb(90 104 140 / 0.2)"], [0.62, "rgb(90 104 140 / 0.05)"], [1, "rgb(255 255 255 / 0.15)"]]);
   g.fillRect(0, 0, w, h);
   g.save();
-  g.translate(w / 2, h * 0.72);
-  g.scale(1, Math.min(1, (h * 0.45) / (w * 0.5)));
+  g.translate(w / 2, tall * 0.72);
+  g.scale(1, Math.min(1, (tall * 0.45) / (w * 0.5)));
   const pool = g.createRadialGradient(0, 0, 0, 0, 0, w * 0.5);
   pool.addColorStop(0, "rgb(255 255 255 / 0.85)");
   pool.addColorStop(0.55, "rgb(255 255 255 / 0.4)");

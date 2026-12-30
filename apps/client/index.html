@@ -98,35 +98,36 @@
       <p class="away">Off to the park</p>
       <div class="deck" data-home>
         <canvas class="stage" data-stage aria-hidden="true"></canvas>
+        <canvas class="stage cubes" data-cubes aria-hidden="true"></canvas>
         <div class="wheel" data-wheel role="group" aria-label="Menu">
-          <button type="button" class="coin" data-pick data-quick data-hint="Strangers, bots and snack bags" aria-label="Quick Race" data-more="Seven other dogs, a town you didn't pick, and something in every snack bag." data-go="Race" style="--tint: #16b84a">
+          <button type="button" class="cube" data-pick data-quick data-hint="Strangers, bots and snack bags" aria-label="Quick Race" data-more="Seven other dogs, a town you didn't pick, and something in every snack bag." data-go="Race" style="--tint: #16b84a">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M11 42V9h27v19H11"/><path stroke="none" fill="currentColor" d="M11 9h9v9.5h-9ZM29 9h9v9.5h-9ZM20 18.5h9V28h-9Z"/></svg>
           </button>
-          <button type="button" class="coin" data-pick data-trip data-hint="A few towns, one trophy" aria-label="Road Trip Cup" data-more="Race through a few towns in a row. Points for every finish, and a cup for whoever has the most." data-go="Start the trip" style="--tint: #f59a00">
+          <button type="button" class="cube" data-pick data-trip data-hint="A few towns, one trophy" aria-label="Road Trip Cup" data-more="Race through a few towns in a row. Points for every finish, and a cup for whoever has the most." data-go="Start the trip" style="--tint: #f59a00">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 13H7c0 7 3 11 8 12M34 13h7c0 7-3 11-8 12"/><path d="M14 8h20v11c0 7-4 11-10 11s-10-4-10-11Z"/><path d="M24 30v9M15 40h18"/></svg>
           </button>
-          <button type="button" class="coin" data-pick data-mates data-hint="Send them a code" aria-label="Race a mate" data-more="Meet at the dog park, muck about while you wait, then race together." data-go="Get a code" style="--tint: #ff6a1f">
+          <button type="button" class="cube" data-pick data-mates data-hint="Send them a code" aria-label="Race a mate" data-more="Meet at the dog park, muck about while you wait, then race together." data-go="Get a code" style="--tint: #ff6a1f">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 15c2-7 20-7 22 0l-1 16c-2 11-18 11-20 0Z"/><path fill="currentColor" d="M14 11C5 9 3 19 5 29c1 5 7 4 8-1ZM34 11c9-2 11 8 9 18-1 5-7 4-8-1Z"/><path stroke="none" fill="currentColor" d="M20 29h8c0 4-2 5-4 5s-4-1-4-5Z"/><circle stroke="none" fill="currentColor" cx="19.5" cy="22" r="2"/><circle stroke="none" fill="currentColor" cx="28.5" cy="22" r="2"/></svg>
           </button>
-          <button type="button" class="coin" data-pick data-drive data-beside="course" data-hint="Just you and the clock" aria-label="Drive alone" data-more="No rivals and no snacks. Beat your own best time." data-go="Drive" style="--tint: #2378ff">
+          <button type="button" class="cube" data-pick data-drive data-beside="course" data-hint="Just you and the clock" aria-label="Drive alone" data-more="No rivals and no snacks. Beat your own best time." data-go="Drive" style="--tint: #2378ff">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20 5h8M24 5v6M36 12l3 3"/><circle cx="24" cy="27" r="15.5"/><path d="M24 18v9l6 4"/></svg>
           </button>
-          <button type="button" class="coin" data-pick data-open="course" data-hint="" aria-label="This town" style="--tint: #ee3b3b">
+          <button type="button" class="cube" data-pick data-open="course" data-hint="" aria-label="This town" style="--tint: #ee3b3b">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5c8 0 14 6 14 13 0 10-14 25-14 25S10 28 10 18C10 11 16 5 24 5Z"/><circle cx="24" cy="18" r="5"/></svg>
           </button>
-          <button type="button" class="coin" data-pick data-cards data-hint="" aria-label="Card book" data-more="Tap a landmark three times on the way past and Otto keeps a card of it." data-go="Open it" style="--tint: #f2489b">
+          <button type="button" class="cube" data-pick data-cards data-hint="" aria-label="Card book" data-more="Tap a landmark three times on the way past and Otto keeps a card of it." data-go="Open it" style="--tint: #f2489b">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 11V8h29v22h-4"/><rect x="5" y="15" width="32" height="25" rx="3"/><path d="m8 36 9-10 7 7 4-4 7 7"/><circle stroke="none" fill="currentColor" cx="28" cy="22" r="2.5"/></svg>
           </button>
-          <a class="coin" data-pick data-maker href="./maker.html" data-hint="Anywhere in the world" aria-label="Build a town" data-more="Type in any town on the map and race on its real streets." data-go="Start building" style="--tint: #00ab9b">
+          <a class="cube" data-pick data-maker href="./maker.html" data-hint="Anywhere in the world" aria-label="Build a town" data-more="Type in any town on the map and race on its real streets." data-go="Start building" style="--tint: #00ab9b">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 22v19h28V22"/><path d="M5 24 24 7l19 17"/><path d="M24 24v12M18 30h12"/></svg>
           </a>
-          <button type="button" class="coin" data-pick data-open="keys" data-hint="How to drive" aria-label="Controls" style="--tint: #7a58ee">
+          <button type="button" class="cube" data-pick data-open="keys" data-hint="How to drive" aria-label="Controls" style="--tint: #7a58ee">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 13h18c8 0 12 7 12 15 0 6-3 9-6 9-4.5 0-6-6-10-6H19c-4 0-5.5 6-10 6-3 0-6-3-6-9 0-8 4-15 12-15Z"/><path d="M15 18v8M11 22h8"/><circle stroke="none" fill="currentColor" cx="30" cy="24.5" r="2.4"/><circle stroke="none" fill="currentColor" cx="36" cy="20" r="2.4"/></svg>
           </button>
-          <button type="button" class="coin" data-pick data-open="settings" data-hint="Picture, time of day and weather" aria-label="Settings" style="--tint: #5b7290">
+          <button type="button" class="cube" data-pick data-open="settings" data-hint="Picture, time of day and weather" aria-label="Settings" style="--tint: #5b7290">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20.3 10.5L20.8 5.3L27.2 5.3L27.7 10.5L30.9 11.8L35.0 8.5L39.5 13.0L36.2 17.1L37.5 20.3L42.7 20.8L42.7 27.2L37.5 27.7L36.2 30.9L39.5 35.0L35.0 39.5L30.9 36.2L27.7 37.5L27.2 42.7L20.8 42.7L20.3 37.5L17.1 36.2L13.0 39.5L8.5 35.0L11.8 30.9L10.5 27.7L5.3 27.2L5.3 20.8L10.5 20.3L11.8 17.1L8.5 13.0L13.0 8.5L17.1 11.8Z"/><circle cx="24" cy="24" r="6"/></svg>
           </button>
-          <button type="button" class="coin" data-pick data-mute aria-pressed="true" data-hint="" aria-label="Sound" data-more="Engines, music and howling." data-go="Switch it" style="--tint: #10aee0">
+          <button type="button" class="cube" data-pick data-mute aria-pressed="true" data-hint="" aria-label="Sound" data-more="Engines, music and howling." data-go="Switch it" style="--tint: #10aee0">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 18.5h8L25 10v28l-11-8.5H6Z"/><path class="on" fill="none" d="M31 18a9 9 0 0 1 0 12M36 12.5a17 17 0 0 1 0 23"/><path class="off" d="m31.5 19 10 10m0-10-10 10"/></svg>
           </button>
         </div>
@@ -150,7 +151,7 @@
               <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
               <div><dt><kbd>Space</kbd></dt><dd>Hold to drift, let go to boost</dd></div>
               <div><dt><kbd>E</kbd></dt><dd>Use what was in the snack bag</dd></div>
-              <div><dt><kbd>C</kbd> or tap</dt><dd>Three times on a landmark for its card</dd></div>
+              <div><dt><kbd>C</kbd> or tap</dt><dd>A landmark, three times, for its card</dd></div>
               <div><dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd>Howl</dd></div>
               <div><dt><kbd>↓</kbd></dt><dd>Brake</dd></div>
               <div><dt><kbd>R</kbd></dt><dd>Start again</dd></div>

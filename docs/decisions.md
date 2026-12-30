@@ -4,6 +4,7 @@ Anything that changes the plan, newest first, with the date and who decided.
 
 | Date | Decision | Why | Who |
 |---|---|---|---|
+| 2026-12-30 | The coins are frosted cubes now, with nothing under them but the background. On wide screens the whole menu is the left quarter, and Otto at the start line gets the rest | Lachlan asked for it. The cubes are real 3D (`cubes.ts`) with their own small canvas, because soft see-through ones can't be done in CSS | Lachlan |
 | 2026-12-30 | On wide screens the menu's words and settings sit in a panel down the left quarter. The coins are grey-white glass that turns slowly on a round step, each with a one-colour icon, on a stage that curves up at the back | Lachlan asked for it, from a picture of a handheld menu. The spin is plain CSS and stops for people who ask for less motion | Lachlan |
 | 2026-12-29 | The home screen is a ring of glass coins, one for everything on it, in the bottom half. Swipe, scroll or use the arrow keys, and the front one opens | Lachlan asked for it in the style of a handheld console's menu | Lachlan |
 | 2026-12-29 | Cards say whether the landmark's real or Otto made it up. One we've put by the track in place of a real one out of town counts as the real one, and says it's been moved | About half the big things are made up, so the card shouldn't let anyone think otherwise | Lachlan |
