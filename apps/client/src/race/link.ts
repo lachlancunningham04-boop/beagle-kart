@@ -1,4 +1,4 @@
-import { Client, type Room } from "@colyseus/sdk";
+import { Client, CloseCode, type Room } from "@colyseus/sdk";
 import {
   PROTOCOL_VERSION,
   ROOM,
@@ -13,6 +13,12 @@ import {
 } from "@beagle/protocol";
 
 const SEAT = "beagle-kart:seat"; // lets a refreshed page have its kart back
+
+const CHECK = 500; // how often we check the line, in milliseconds
+// How many checks in a row can go by without a word. The room talks 20 times a second.
+const QUIET = 6;
+const CONNECTING = 8;
+const WAITING = 32; // the server can hold on to our old line for a while before it gives us the seat
 
 /** The server that sent us this page. The one-file build has none, so it can only race alone. */
 const server =
@@ -38,6 +44,8 @@ export interface Ears {
 export class Link {
   /** Extra delay for testing, in milliseconds there and back. */
   delay = 0;
+  private quiet = 0;
+  private line: WebSocket | null = null;
 
   private constructor(
     private readonly room: Room,
@@ -48,12 +56,16 @@ export class Link {
     room.onMessage("state", (state: RaceState) => this.later(() => ears.state(state)));
     room.onMessage("yard", (yard: Yard) => ears.yard(yard));
     room.onMessage("howl", (howl: FromServer["howl"]) => ears.howl(howl));
+    const heard = () => (this.quiet = 0);
+    for (const kind of ["room", "state", "yard", "howl"]) room.onMessage(kind, heard);
+    const checking = setInterval(() => this.check(), CHECK);
     room.onDrop(() => ears.dropped());
     room.onReconnect(() => {
       this.keepSeat();
       ears.back();
     });
     room.onLeave(() => {
+      clearInterval(checking);
       forgetSeat();
       ears.gone();
     });
@@ -92,6 +104,21 @@ export class Link {
 
   leave(): void {
     void this.room.leave();
+  }
+
+  /**
+   * A phone that swaps from wifi to 4G can be left on a line that's dead but never closes, and we'd
+   * sit there for good. So if it goes quiet we hang up and let the room get us back in. It counts
+   * checks and not time, so a phone that was asleep or busy isn't taken for a dead line.
+   */
+  private check(): void {
+    const { connection, reconnection } = this.room;
+    const line = (connection.transport as unknown as { ws: WebSocket }).ws;
+    if (line !== this.line) this.quiet = 0;
+    this.line = line;
+    if (line.readyState > WebSocket.OPEN) return; // it knows
+    const most = !reconnection.isReconnecting ? QUIET : line.readyState === WebSocket.OPEN ? WAITING : CONNECTING;
+    if (++this.quiet > most) connection.close(CloseCode.MAY_TRY_RECONNECT);
   }
 
   private later(act: () => void): void {
