@@ -17,7 +17,7 @@ const HILLS = "https://tiles.mapterhorn.com";
 const SEARCH = "https://nominatim.openstreetmap.org/search";
 const WIKIDATA = "https://query.wikidata.org/sparql";
 
-const REACH = 750; // metres of streets each way: enough for a lap anywhere near the middle
+export const REACH = 750; // metres of streets each way: enough for a lap anywhere near the middle
 const LOOK = 1800; // how far off the shops may be from where the search puts the town
 const VIEW = 1100; // metres of hills each way
 
@@ -25,6 +25,7 @@ export interface Found {
   name: string;
   long: string; // with its state and country
   where: [lat: number, lon: number];
+  side?: number; // metres across, when somebody drew a square round the bit they want
 }
 
 /** Turns a picture file into its pixels. The browser and the tests each have their own way. */
@@ -268,9 +269,9 @@ async function hills(flat: Flat, decode: Decode): Promise<Pick<Facts, "height" |
 }
 
 /** Everything about a place, in one go. `tell` hears what is still to come. */
-export async function gather(place: Pick<Found, "name" | "where">, decode: Decode, tell: (step: string) => void = () => {}): Promise<Facts> {
-  tell("Finding the main street");
-  const [where, base] = await Promise.all([mainStreet(place.where), release()]);
+export async function gather(place: Pick<Found, "name" | "where" | "side">, decode: Decode, tell: (step: string) => void = () => {}): Promise<Facts> {
+  if (!place.side) tell("Finding the main street");
+  const [where, base] = await Promise.all([place.side ? place.where : mainStreet(place.where), release()]);
   const flat = new Flat(...where);
   tell("Fetching streets, buildings and hills");
   const [{ ways, dots }, outlines, areas, high, known] = await Promise.all([streets(flat), buildings(base, flat), land(base, flat), hills(flat, decode), famous(flat)]);
@@ -282,6 +283,7 @@ export async function gather(place: Pick<Found, "name" | "where">, decode: Decod
   return {
     name: place.name,
     where,
+    ...(place.side ? { side: place.side } : {}),
     ways,
     dots,
     areas,

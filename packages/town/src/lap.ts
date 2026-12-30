@@ -342,6 +342,7 @@ export interface Sights {
 export interface Landmark {
   what: string;
   worth: number; // marks
+  ours?: true; // has a model of its own, so a lap past it goes to the front of the queue
   brief?: true; // gone in a moment, like a bridge overhead, so once past it is plenty
   near(x: number, y: number, way?: Way | null): boolean;
 }
@@ -561,8 +562,11 @@ function build(loop: Loop, line: number, id: string, name: string, rings: Throug
   return { ...file, fingerprint: courseFingerprint(file) };
 }
 
-/** The best few laps in town, or sprints if they're `open`, the best one first and no two of them much alike. */
-export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabout[], sights: Sights, name: string, id: string, most = 4, open = false): Lap[] {
+/**
+ * The best few laps in town, or sprints if they're `open`, the best one first and no two of them
+ * much alike. The ones that stay inside a `square` this many metres across get in first.
+ */
+export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabout[], sights: Sights, name: string, id: string, most = 4, open = false, square = Infinity): Lap[] {
   // Thousands of them, and lots are nearly the same.
   const step = Math.max(1, streets.length / ENOUGH);
   const good = streets
@@ -579,7 +583,12 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
     const whole = ringsOf(g.loop, met, sights.built).length;
     g.marks += Math.min(10, 5 * whole) - 7 * (met.length - whole);
   }
-  good.sort((a, b) => b.marks - a.marks);
+  const ours = new Set(sights.landmarks.filter((l) => l.ours).map((l) => l.what));
+  const rank = new Map(good.map((g) => {
+    const over = Math.max(...g.loop.dots.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))) - square / 2;
+    return [g, g.marks + 12 * g.passes.filter((p) => ours.has(p)).length - clamp(over * 0.5, 0, 60)];
+  }));
+  good.sort((a, b) => rank.get(b)! - rank.get(a)!);
   const out: Array<Lap & { dots: Point[] }> = [];
   const add = ({ loop, marks, why, passes, along }: (typeof good)[number], anyhow = false) => {
     if (out.length === most) return;
@@ -620,7 +629,7 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
   const passing = (is: (l: Landmark) => unknown) => (g: { passes: string[] }) => g.passes.some((p) => sights.landmarks.some((l) => l.what === p && is(l)));
   for (const g of good) if (out.length < most - 1) add(g);
   for (const wanted of [passing((l) => l.brief), passing((l) => l.worth > 2 && !l.brief)]) {
-    for (const g of good) if (!out.some(wanted) && wanted(g) && g.marks > good[0]!.marks - 30) add(g);
+    for (const g of good) if (!out.some(wanted) && wanted(g) && rank.get(g)! > rank.get(good[0]!)! - 30) add(g);
   }
   for (const g of good) add(g);
   // A town with no fair laps still gets one. It'll be a squeeze.

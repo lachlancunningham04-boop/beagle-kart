@@ -53,6 +53,7 @@ export interface Famous {
 export interface Facts {
   name: string;
   where: [lat: number, lon: number];
+  side?: number; // of the square somebody drew, in metres
   ways: Way[];
   dots: Dot[];
   areas: Area[];
