@@ -202,9 +202,12 @@ function drive(): void {
   sound.blip(true);
   if (!scenery) {
     const button = document.querySelector<HTMLElement>("[data-drive]")!;
-    button.textContent = "Loading";
+    const hint = button.dataset.hint;
+    button.dataset.hint = "Loading";
+    menu.name();
     return void loaded.then(() => {
-      button.textContent = "Drive alone";
+      button.dataset.hint = hint;
+      menu.name();
       if (mode === "title" && !lobby) drive();
     });
   }

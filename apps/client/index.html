@@ -100,16 +100,19 @@
         <canvas class="stage" data-stage aria-hidden="true"></canvas>
         <canvas class="stage cubes" data-cubes aria-hidden="true"></canvas>
         <div class="wheel" data-wheel role="group" aria-label="Menu">
-          <button type="button" class="cube" data-pick data-quick data-hint="Strangers, bots and snack bags" aria-label="Quick Race" data-more="Seven other dogs, a town you didn't pick, and something in every snack bag." data-go="Race" style="--tint: #16b84a">
+          <button type="button" class="cube" data-pick data-play data-hint="All the ways to race" aria-label="Play Game" data-more="Race strangers, race a mate, go for the cup or drive on your own." data-go="Pick a race" style="--tint: #16b84a">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M11 42V9h27v19H11"/><path stroke="none" fill="currentColor" d="M11 9h9v9.5h-9ZM29 9h9v9.5h-9ZM20 18.5h9V28h-9Z"/></svg>
           </button>
-          <button type="button" class="cube" data-pick data-trip data-hint="A few towns, one trophy" aria-label="Road Trip Cup" data-more="Race through a few towns in a row. Points for every finish, and a cup for whoever has the most." data-go="Start the trip" style="--tint: #f59a00">
+          <button type="button" class="cube" data-pick data-ring="race" data-quick data-hint="Strangers, bots and snack bags" aria-label="Quick Race" data-more="Seven other dogs, a town you didn't pick, and something in every snack bag." data-go="Race" style="--tint: #ee3b3b">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M27 5 11 27h12l-3 16 17-23H25Z"/></svg>
+          </button>
+          <button type="button" class="cube" data-pick data-ring="race" data-trip data-hint="A few towns, one trophy" aria-label="Road Trip Cup" data-more="Race through a few towns in a row. Points for every finish, and a cup for whoever has the most." data-go="Start the trip" style="--tint: #f59a00">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 13H7c0 7 3 11 8 12M34 13h7c0 7-3 11-8 12"/><path d="M14 8h20v11c0 7-4 11-10 11s-10-4-10-11Z"/><path d="M24 30v9M15 40h18"/></svg>
           </button>
-          <button type="button" class="cube" data-pick data-mates data-hint="Send them a code" aria-label="Race a mate" data-more="Meet at the dog park, muck about while you wait, then race together." data-go="Get a code" style="--tint: #ff6a1f">
+          <button type="button" class="cube" data-pick data-ring="race" data-mates data-hint="Send them a code" aria-label="Race a mate" data-more="Meet at the dog park, muck about while you wait, then race together." data-go="Get a code" style="--tint: #ff6a1f">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 15c2-7 20-7 22 0l-1 16c-2 11-18 11-20 0Z"/><path fill="currentColor" d="M14 11C5 9 3 19 5 29c1 5 7 4 8-1ZM34 11c9-2 11 8 9 18-1 5-7 4-8-1Z"/><path stroke="none" fill="currentColor" d="M20 29h8c0 4-2 5-4 5s-4-1-4-5Z"/><circle stroke="none" fill="currentColor" cx="19.5" cy="22" r="2"/><circle stroke="none" fill="currentColor" cx="28.5" cy="22" r="2"/></svg>
           </button>
-          <button type="button" class="cube" data-pick data-drive data-beside="course" data-hint="Just you and the clock" aria-label="Drive alone" data-more="No rivals and no snacks. Beat your own best time." data-go="Drive" style="--tint: #2378ff">
+          <button type="button" class="cube" data-pick data-ring="race" data-drive data-beside="course" data-hint="Just you and the clock" aria-label="Drive alone" data-more="No rivals and no snacks. Beat your own best time." data-go="Drive" style="--tint: #2378ff">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20 5h8M24 5v6M36 12l3 3"/><circle cx="24" cy="27" r="15.5"/><path d="M24 18v9l6 4"/></svg>
           </button>
           <button type="button" class="cube" data-pick data-open="course" data-hint="" aria-label="This town" style="--tint: #ee3b3b">
@@ -131,6 +134,7 @@
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 18.5h8L25 10v28l-11-8.5H6Z"/><path class="on" fill="none" d="M31 18a9 9 0 0 1 0 12M36 12.5a17 17 0 0 1 0 23"/><path class="off" d="m31.5 19 10 10m0-10-10 10"/></svg>
           </button>
         </div>
+        <button type="button" class="small out" data-out hidden>Back</button>
         <div class="info" data-info>
           <p class="label" data-label aria-hidden="true"><b></b><span></span></p>
           <p class="more" data-more-of aria-hidden="true"></p>

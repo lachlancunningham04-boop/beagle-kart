@@ -36,10 +36,13 @@ export class Menu {
 
     for (const el of root.querySelectorAll<HTMLElement>("[data-open]")) el.addEventListener("click", () => this.open(el));
     pick(root, "[data-back]").addEventListener("click", () => this.shut());
+    pick(root, "[data-play]").addEventListener("click", () => this.swap("race"));
+    pick(root, "[data-out]").addEventListener("click", () => this.swap(""));
     addEventListener("keydown", (e) => {
       if (this.root.hidden || e.target instanceof HTMLInputElement) return;
       const inside = this.roomy.matches && !!this.chosen?.closest("[data-info]");
       if (e.code === "Escape" && (this.opened || inside)) return this.shut();
+      if (e.code === "Escape" && this.wheel.ring && this.wheel.front?.offsetParent) return this.swap("");
       const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.code];
       if (!step || document.body.classList.contains("yard")) return; // those keys are driving
       e.preventDefault();
@@ -83,6 +86,14 @@ export class Menu {
     pick(this.root, "[data-info]").style.setProperty("--tint", cube.style.getPropertyValue("--tint"));
     if (!this.roomy.matches) return;
     for (const card of this.root.querySelectorAll<HTMLElement>("[data-info] > .card")) card.hidden = !card.matches(`[data-${cube.dataset.open ?? cube.dataset.beside}]`);
+  }
+
+  /** Brings out another ring of cubes: the races, or the main one again. */
+  private swap(ring: string): void {
+    (document.activeElement as HTMLElement | null)?.blur();
+    pick(this.root, "[data-out]").hidden = !ring;
+    this.wheel.lay(ring);
+    this.wheel.enter();
   }
 
   private get opened(): boolean {

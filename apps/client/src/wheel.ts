@@ -14,12 +14,13 @@ export interface Spot {
   turn: number; // degrees
 }
 
-/** Where a cube `off` places round from the front goes, out of `count`. They're spread out near the front, so the big ones don't bump. */
+/** Where a cube `off` places round from the front goes, out of `count`. They're spread out near the front, so the big ones don't bump. When there's only a few they all come nearer. */
 export function spot(off: number, count: number): Spot {
   const round = (off / count) * Math.PI * 2;
-  const at = round + 0.3 * Math.sin(round);
+  const few = count < 6;
+  const at = round + (few ? -0.15 : 0.3) * Math.sin(round);
   const back = (1 - Math.cos(at)) / 2;
-  return { x: Math.sin(at), back, size: 0.36 + 0.64 * (1 - back) ** 2.2, turn: Math.sin(at) * 52 };
+  return { x: Math.sin(at), back, size: 0.36 + 0.64 * (1 - back) ** (few ? 1.2 : 2.2), turn: Math.sin(at) * 52 };
 }
 
 /** The shortest way round from one place to another. */
@@ -40,6 +41,7 @@ export class Wheel {
   private cube = 0;
   private floor = 0;
   front: HTMLElement | null = null;
+  ring = ""; // which set of cubes is out: the main one, or a cube's data-ring
   private held: { id: number; x: number; from: number; moved: boolean; seen: [x: number, t: number][] } | null = null;
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -57,9 +59,12 @@ export class Wheel {
     new ResizeObserver(() => this.measure()).observe(root);
   }
 
-  /** Works out which cubes there are again, after some have been hidden. */
-  lay(): void {
-    this.cubes = [...this.root.querySelectorAll<HTMLElement>(".cube:not([hidden])")];
+  /** Works out which cubes there are again, after some have been hidden or it's another ring's turn. */
+  lay(ring = this.ring): void {
+    this.ring = ring;
+    const all = [...this.root.querySelectorAll<HTMLElement>(".cube")];
+    for (const cube of all) cube.classList.toggle("tucked", (cube.dataset.ring ?? "") !== ring);
+    this.cubes = all.filter((cube) => !cube.hidden && !cube.matches(".tucked"));
     this.look.hide(this.cubes);
     this.at = this.to = Math.max(0, this.cubes.indexOf(this.front!));
     this.measure();
@@ -132,7 +137,7 @@ export class Wheel {
     root.addEventListener("click", (e) => {
       const cube = (e.target as Element).closest<HTMLElement>(".cube");
       const byHand = e.detail > 0; // not Enter, or a script
-      if (!byHand || !cube || (!blocked && cube === this.front)) return;
+      if (!byHand || !cube || (!blocked && cube === this.front && Math.abs(this.to - this.at) < 0.5)) return; // not while it's flying round, or a double tap presses whatever's going past
       e.preventDefault();
       e.stopPropagation();
       if (!blocked) this.bring(cube);

@@ -559,6 +559,18 @@ a.small {
   outline: none;
 }
 
+.cube.tucked {
+  display: none;
+}
+
+/* Back to the main ring from the races. */
+.out {
+  position: absolute;
+  z-index: 1;
+  left: calc(12px + var(--left));
+  top: 12px;
+}
+
 /* cubes.ts draws these. */
 .cube svg {
   display: none;
@@ -567,8 +579,8 @@ a.small {
 .cube b {
   position: absolute;
   z-index: 1;
-  right: -4%;
-  top: 0;
+  right: 14%;
+  top: 32%; /* the corner of the cube, which doesn't fill the button */
   min-width: 28px;
   padding: 2px 6px;
   text-align: center;
