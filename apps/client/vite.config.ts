@@ -52,7 +52,7 @@ export default defineConfig(({ mode }) => ({
     target: "es2022",
     outDir: mode === "single" ? "dist-single" : "dist",
     chunkSizeWarningLimit: 900,
-    ...(mode === "single" ? { assetsInlineLimit: () => true, cssCodeSplit: false } : { rollupOptions: { input: ["index.html", "maker.html"] } }),
+    ...(mode === "single" ? { assetsInlineLimit: () => true, cssCodeSplit: false } : { rollupOptions: { input: ["index.html", "maker.html", "place.html"] } }),
   },
   // While developing, the race server is on its own port.
   server: { proxy: Object.fromEntries(["/towns", "/races", "/quick", "/featured"].map((path) => [path, "http://127.0.0.1:2567"])) },

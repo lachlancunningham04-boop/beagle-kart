@@ -46,10 +46,11 @@ port.onmessage = async ({ data }) => {
   }
 };
 
-/** The same place always gets the same id, and two towns with one name don't share it. */
-function idOf({ name, where }: Found): string {
+/** The same place always gets the same id, and two towns with one name don't share it. Squares are drawn by hand, so they're finer. */
+function idOf({ name, where, side }: Found): string {
   const slug = name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return [slug, ...where.map((v) => v.toFixed(2).replace("-", "m").replace(".", "_"))].filter(Boolean).join("-");
+  const spot = where.map((v) => v.toFixed(side ? 4 : 2).replace("-", "m").replace(".", "_"));
+  return [slug, ...spot, side ? String(Math.round(side)) : ""].filter(Boolean).join("-");
 }
 
 const decode: Decode = async (file) => {

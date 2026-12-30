@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#02030b" />
+    <title>Pick a place, Beagle Kart</title>
+    <script type="module" src="/src/place/main.ts"></script>
+  </head>
+  <body>
+    <main id="place">
+      <canvas data-earth></canvas>
+      <canvas data-flat></canvas>
+      <div class="square" data-square hidden><b data-size></b><i data-corner="-1,-1"></i><i data-corner="1,-1"></i><i data-corner="-1,1"></i><i data-corner="1,1"></i></div>
+      <header>
+        <a class="tile" href="./" data-home-link aria-label="Back to the menu">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M14 7 5 16l9 9v-5h12v-8H14Z" /></svg>
+        </a>
+        <p class="panel" data-says role="status"></p>
+        <form class="panel join" data-join>
+          <input data-code maxlength="4" placeholder="Code" aria-label="A mate's race code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
+          <button type="submit" class="small">Join</button>
+        </form>
+        <button type="button" class="small" data-skip hidden>Skip</button>
+      </header>
+      <footer>
+        <div class="panel list" data-places hidden></div>
+        <button type="button" class="go" data-find hidden>Find races here</button>
+        <form class="seek" data-seek>
+          <button type="button" class="tile" data-tool aria-pressed="false" aria-label="Mark out a square">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path stroke-dasharray="4.2 3.4" d="M7 7h18v18H7Z" /><path class="c" d="M4 4h6v6H4ZM22 4h6v6h-6ZM4 22h6v6H4ZM22 22h6v6h-6Z" /></svg>
+          </button>
+          <input name="where" type="search" autocomplete="off" enterkeyhint="search" placeholder="Search for a place" aria-label="Search for a place" />
+          <button type="submit" class="tile" aria-label="Search">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle class="a" cx="14" cy="14" r="8" /><path d="m20 20 7 7" /></svg>
+          </button>
+        </form>
+        <p class="credit"><a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright">Data from OpenStreetMap</a></p>
+      </footer>
+    </main>
+    <section id="maker" hidden>
+      <section class="map-view" aria-label="The place from above">
+        <canvas data-map hidden></canvas>
+        <div class="model" data-model hidden></div>
+        <button type="button" class="small flip" data-flip hidden>3D</button>
+        <p class="panel notice" data-notice role="status" hidden></p>
+        <p class="credit">
+          <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>,
+          <a href="https://docs.overturemaps.org/attribution/">Overture Maps Foundation</a>,
+          <a href="https://mapterhorn.com/attribution/">hills from Mapterhorn</a>,
+          <a href="https://www.wikidata.org/wiki/Wikidata:Licensing">places from Wikidata</a>
+        </p>
+      </section>
+      <section class="deck">
+        <div data-choice hidden>
+          <h2 data-name></h2>
+          <p data-about></p>
+          <div class="laps" data-laps></div>
+        </div>
+        <div class="row">
+          <button type="button" class="tile" data-back aria-label="Back to the map">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M14 7 5 16l9 9v-5h12v-8H14Z" /></svg>
+          </button>
+          <button type="button" class="go" data-go disabled>Race here</button>
+        </div>
+      </section>
+    </section>
+  </body>
+</html>
