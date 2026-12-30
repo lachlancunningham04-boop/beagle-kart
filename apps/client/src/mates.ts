@@ -134,6 +134,7 @@ export class Mates {
     this.lobby.addEventListener("submit", (e) => {
       e.preventDefault();
       if (document.activeElement === this.name) this.name.blur(); // done typing, not ready yet
+      else if (this.tinkering) this.ears.inside(true); // only the park's button starts a race
       else this.press();
     });
   }
@@ -153,6 +154,11 @@ export class Mates {
   /** Still choosing how to race, with no room yet. */
   private get planning(): boolean {
     return this.mode === "mates" && !this.info && !this.asked;
+  }
+
+  /** In a race with mates, having come back from the park to change something. */
+  private get tinkering(): boolean {
+    return this.mode === "mates" && this.info !== null;
   }
 
   private get hosting(): boolean {
@@ -407,9 +413,11 @@ export class Mates {
   }
 
   private render(word?: string): void {
-    const { info, me, mode, planning } = this;
+    const { info, me, mode, planning, tinkering } = this;
     this.lobby.dataset.mode = mode;
-    this.lobby.toggleAttribute("data-plan", planning);
+    this.lobby.toggleAttribute("data-plan", planning || tinkering);
+    this.lobby.toggleAttribute("data-inside", tinkering);
+    find("[data-spot]").toggleAttribute("inert", tinkering); // it's settled once there's a race
     const shown = info?.code ?? this.asked;
     find("[data-heading]").textContent = { mates: "Race code", cup: "Road Trip Cup", quick: "Quick Race" }[mode];
     for (const at of document.querySelectorAll("[data-code]")) at.textContent = shown ?? "----";
@@ -468,12 +476,14 @@ export class Mates {
               ? "Race the bots"
               : "I'm ready";
     for (const button of [this.go, find<HTMLButtonElement>("[data-ready-too]")]) {
+      const back = tinkering && button === this.go;
+      const says = back ? "Back to the dog park" : go;
       button.disabled = this.busy;
-      button.setAttribute("aria-pressed", String(me?.ready ?? false));
-      if (button.ariaLabel === go) continue;
-      button.ariaLabel = go;
-      if (planning && !this.busy) button.innerHTML = ARROW;
-      else button.textContent = go;
+      button.setAttribute("aria-pressed", String(!back && (me?.ready ?? false)));
+      if (button.ariaLabel === says) continue;
+      button.ariaLabel = says;
+      if (back || (planning && !this.busy)) button.innerHTML = ARROW;
+      else button.textContent = says;
     }
 
     const wait = this.countdown;
@@ -490,7 +500,9 @@ export class Mates {
           : starts ||
             (people.length || (info.rules.bots && info.cup)
               ? `It starts when everyone's ready.${info.next.length && !info.cup ? ` Next up: ${upNext(info)}.` : ""}`
-              : "Send a mate the link. The clock starts once they're in the park."));
+              : tinkering
+                ? ""
+                : "Send a mate the link. The clock starts once they're in the park."));
     find("[data-running]").textContent = info ? `First up: ${this.course.name}.${info.next.length ? ` Then ${upNext(info)}.` : ""}` : "";
     // The same thing in a few words, for when the panel is folded away.
     find("[data-brief]").textContent = !info

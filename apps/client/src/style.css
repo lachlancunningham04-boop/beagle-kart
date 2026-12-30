@@ -883,6 +883,15 @@ input::placeholder {
   grid-template-columns: 76px 1fr;
 }
 
+/* From the park there's one way to go: back to it. Leaving is in the park's panel. */
+[data-lobby][data-inside] .row {
+  grid-template-columns: 1fr;
+}
+
+[data-inside] :is([data-leave], .spot b + span) {
+  display: none;
+}
+
 [data-plan] .go svg {
   display: block;
   height: 60px;
