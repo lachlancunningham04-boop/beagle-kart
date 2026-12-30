@@ -490,7 +490,7 @@ a.small {
   box-shadow: 0 1px 0 #a6afc0;
 }
 
-/* The home screen's a ring of frosted cubes: the bottom half, or down the left on a wide screen. */
+/* The home screen's a ring of frosted cubes: the bottom half, or down the left on anything wide. */
 
 .deck[data-home] {
   position: relative;
@@ -2313,14 +2313,26 @@ body:has(#result:not([hidden])) .bag {
     font-size: clamp(36px, min(8.4vw, 13vh), 104px);
   }
 
-  #title:has([data-home]:not([hidden])) > * {
-    grid-column: 1;
+  /* The home screen goes down the left, and Otto gets the rest. */
+  #title:has([data-home]:not([hidden])) {
+    grid-template: auto minmax(0, 1fr) / calc(clamp(236px, 31%, 340px) + var(--left)) 1fr;
   }
 
-  /* Otto's in the middle, so the name goes beside him. */
   #title:has([data-home]:not([hidden])) h1 {
     justify-self: start;
-    margin-left: calc(3vw + var(--left));
+    margin-left: 2.5vw;
+  }
+
+  .deck[data-home] {
+    grid-area: 2 / 1;
+    padding-left: var(--left);
+    border-top: 0;
+    border-right: 3px solid var(--line);
+    box-shadow: 6px 0 18px rgb(40 52 90 / 0.28);
+  }
+
+  .card[data-course] {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .card[data-settings] .picks {
@@ -2425,39 +2437,25 @@ body:has(#result:not([hidden])) .bag {
   }
 
   /* Every bit of height goes to the cubes. */
-  .label {
-    display: flex;
-    justify-content: center;
-    align-items: baseline;
-    gap: 14px;
+  .label b {
+    font-size: 26px;
   }
 
   [data-credit] {
     padding-inline: 12px;
   }
 
-  /* Back goes beside what's open, so that gets all the height. */
-  [data-home].opened {
-    grid-template: minmax(0, 1fr) auto / 1fr auto;
-    column-gap: 14px;
-    padding-inline: calc(14px + var(--left)) calc(14px + var(--right));
-  }
-
-  [data-home].opened .card {
-    width: 100%;
-    min-height: 0;
+  [data-home] .card {
+    width: calc(100% - 20px);
   }
 
   [data-home] .view {
-    min-height: 124px;
+    min-height: 68px;
   }
 
-  [data-home].opened .shut {
-    align-self: center;
-  }
-
-  [data-home].opened [data-credit] {
-    grid-column: 1 / 3;
+  .card[data-course],
+  .card[data-course] .about {
+    gap: 4px;
   }
 
   .card .tip {
@@ -2540,36 +2538,26 @@ body:has(#result:not([hidden])) .bag {
 }
 
 /* The smallest phones on their side: just the two keys nobody would guess, and the switches. */
-@media (orientation: landscape) and (max-height: 350px) {
+@media (orientation: landscape) and (max-height: 330px) {
   .keys > :nth-last-child(2),
   .thumbs > :last-child {
     display: none;
   }
 }
 
-/* With room to spare it all goes down the left, and Otto gets the rest. menu.ts has the same size. */
+/* With room to spare, what's in each cube goes under the ring. menu.ts has the same size. */
 @media (orientation: landscape) and (min-width: 1000px) and (min-height: 480px) {
   #title:has([data-home]:not([hidden])) {
     grid-template: auto minmax(0, 1fr) / clamp(300px, 25%, 560px) 1fr;
   }
 
-  #title:has([data-home]:not([hidden])) > .bar {
-    grid-column: 1 / 3;
-  }
-
   #title:has([data-home]:not([hidden])) h1 {
-    grid-area: 2 / 2;
-    margin-left: 2.5vw;
     font-size: clamp(48px, min(7vw, 15vh), 132px);
   }
 
   .deck[data-home] {
-    grid-area: 2 / 1;
     grid-template-rows: min(42%, 22.5vw) minmax(0, 1fr);
     padding: 0 0 0 var(--left);
-    border-top: 0;
-    border-right: 3px solid var(--line);
-    box-shadow: 6px 0 18px rgb(40 52 90 / 0.28);
   }
 
   .info {
