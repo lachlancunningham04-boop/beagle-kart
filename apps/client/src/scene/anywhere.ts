@@ -28,6 +28,7 @@ import { painting } from "./skins";
 import { spans } from "./spans";
 import { banner, bumpPaint, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
 import * as town from "./town";
+import { bends, colours, missed, props, railOf, surroundings } from "./trackside";
 import { LAMP_HIGH } from "./works";
 
 const SKYLINE = 6; // storeys from which a building can be seen over the others
@@ -48,7 +49,10 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   await breathe();
   const sea = file.shore && buildSea(waters(file.shore, file.box));
   if (sea) root.add(sea.root);
-  root.add(roadPaint(road, start), ...tarmac(road, bends(road), bay, look, file.surfaces, file.lanes, file.bumps));
+  const beside = surroundings(road, file, bay);
+  const corners = bends(road);
+  const paint = colours(file);
+  root.add(roadPaint(road, start), ...tarmac(road, corners.map(({ s }) => s), beside, look, paint, file.surfaces, file.lanes, file.bumps));
   if (file.bumps?.length) root.add(...bumpPaint(road, file.bumps, look));
   await breathe();
 
@@ -69,7 +73,9 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     if (i % 120 === 119) await breathe();
   }
   const lines = file.lines ?? { rails: [], platforms: [], gaps: [], bridges: [], wires: [] };
-  fences(big, road, bay, (s, side) => road.isSoft(s) || lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, road.wrap(s))) < reach));
+  const wide = missed(road, corners);
+  const rail = (s: number, side: 1 | -1) => (wide(s, side) ? "tyres" : railOf(file.environment ?? "coast", beside(s, side)));
+  fences(big, road, rail, paint, (s, side) => road.isSoft(s) || lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, road.wrap(s))) < reach));
   for (const [s, paint] of file.gates) gateway(big, road, s, paint);
   for (const [x, y, turn] of things("van")) {
     const frame = new THREE.Matrix4().makeRotationY(turn).setPosition(x, height(x, y), -y);
@@ -112,14 +118,16 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     (lines.under ?? []).some(([at, reach]) => Math.abs(road.between(at, s)) < reach + 2);
   const lit = lamps(road, (x, y, r) => clear(x, y, r) && !on(x, y, "street", "lot", "water"), taken, things("lamp").map(([x, y]) => new THREE.Vector3(x, height(x, y) + LAMP_HIGH, -y)));
   root.add(lit.root);
+  const raceday = props(road, file, corners, clear, taken);
+  root.add(raceday);
   const harbour = marina(file, things, look);
   root.add(growing.root, harbour, horizon(file, things, look));
   if (file.poles.length) root.add(wires(road, file.poles));
   const cables = power(lines);
   if (cables) root.add(cables);
   for (const s of file.bunting) root.add(bunting(road, s));
-  root.add(banner(road, start + 1, file.course.name.toUpperCase()));
-  if (!road.course.closed) root.add(banner(road, road.course.gates.at(-1)! + 1, "FINISH"));
+  root.add(banner(road, start + 1, file.course.name.toUpperCase(), paint[0]));
+  if (!road.course.closed) root.add(banner(road, road.course.gates.at(-1)! + 1, "FINISH", paint[0]));
 
   const dogs = crowd(
     file.crowds.map(([middle, side, count]) =>
@@ -150,6 +158,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const boats = [...things("yacht"), ...things("cruiser")];
   const blockwise = inView([
     ...(clutter.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: SMALL_THINGS })),
+    ...(raceday.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
     ...(blocks.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
     ...(skyline.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: TOWERS })),
   ]);
@@ -229,21 +238,6 @@ function waters({ near, far }: NonNullable<TownFile["shore"]>, [west, south, eas
     ys: gridLines(-edge, south, north, edge, 9, 40),
     glints: [west, south, east, north] as const,
   };
-}
-
-/** The middles of the tight corners, which get striped kerbs. */
-function bends(road: Road): number[] {
-  const step = 4;
-  const turns = Array.from({ length: Math.floor(road.length / step) }, (_, i) => {
-    const d = road.at(i * step + 11).heading - road.at(i * step - 11).heading;
-    return { s: i * step, turn: Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) };
-  });
-  const out: number[] = [];
-  for (const { s, turn } of turns.sort((a, b) => b.turn - a.turn)) {
-    if (turn < 0.6) break;
-    if (out.every((c) => Math.abs(road.between(c, s)) > 30)) out.push(s);
-  }
-  return out;
 }
 
 const standing = ([x, y, turn, scale]: Put, up = height(x, y)) =>

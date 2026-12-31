@@ -51,11 +51,11 @@ export function buildBay(road: Road, around: Surroundings, models: Models): Scen
 
   const sea = buildSea(land);
   root.add(sky(), ground(place, painting(models.picture, TOWN)), sea.root, roadPaint(road, startLine));
-  root.add(...tarmac(road, Object.values(corner), bay));
+  root.add(...tarmac(road, Object.values(corner), (s, side) => (bay(s, side) ? "water" : "shops")));
 
   const big = new Batch(11);
   const small = new Batch(13);
-  fences(big, road, bay);
+  fences(big, road, (s, side) => (bay(s, side) ? "white" : "timber"));
   const gates = [startLine + 1, corner.park! + 26, corner.bakery! - 26];
   gates.forEach((s, i) => gateway(big, road, s, [PAINT.blue, PAINT.mustard, PAINT.red][i]!));
 
