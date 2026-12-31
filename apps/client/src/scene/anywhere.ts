@@ -25,7 +25,8 @@ import { SEA_LEVEL, buildSea } from "./sea";
 import { signs, wires, type Sign } from "./signs";
 import { sky } from "./sky";
 import { painting } from "./skins";
-import { spans } from "./spans";
+import { dig, outside, shortcuts } from "./shortcuts";
+import { spans, steps } from "./spans";
 import { banner, bumpPaint, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
 import * as town from "./town";
 import { bends, colours, missed, props, railOf, surroundings } from "./trackside";
@@ -46,14 +47,17 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const things = (kind: string): Put[] => file.things[kind] ?? [];
   const bay = waterside(road, file);
 
-  root.add(sky(look), ground(file, painting(picture(file, 3), file.box, look), file.shore !== null));
+  const above = picture(file, 3);
+  const holes = dig(above, road, file.box, 3);
+  root.add(sky(look), ground(file, painting(above, file.box, look, holes), file.shore !== null));
   await breathe();
   const sea = file.shore && buildSea(waters(file.shore, file.box));
   if (sea) root.add(sea.root);
   const beside = surroundings(road, file, bay);
   const corners = bends(road);
   const paint = colours(file);
-  root.add(roadPaint(road, start), ...tarmac(road, corners.map(({ s }) => s), beside, look, paint, file.surfaces, file.lanes, file.bumps));
+  const branches = road.forks.map((way) => ({ way, beside: surroundings(way.road, file, waterside(way.road, file)), corners: bends(way.road).map(({ s }) => s) }));
+  root.add(roadPaint(road, start), ...tarmac(road, corners.map(({ s }) => s), beside, look, paint, file.surfaces, file.lanes, file.bumps, branches));
   if (file.bumps?.length) root.add(...bumpPaint(road, file.bumps, look));
   await breathe();
 
@@ -62,9 +66,12 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const small = new Batch(13);
   const names: Sign[] = [];
   const open: Stall[] = [];
+  const under = shortcuts(big, road, look);
+  root.add(under.root);
   for (const [i, building] of file.buildings.entries()) {
     const { geo: shape, signs: hung, pots, stalls } = putUp(building, height, file.names);
     open.push(...stalls);
+    if (shape && under.beneath(building)) lift(shape);
     if (shape) (building.levels > SKYLINE ? high : big).give(shape);
     for (const { row, x, y, up, facing, width } of hung) {
       names.push({ row, frame: new THREE.Matrix4().makeRotationY(facing + Math.PI / 2).setPosition(x, up, -y), size: [width, Math.max(1, width / 6)], up: 0, out: 0.2 });
@@ -79,6 +86,9 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const wide = missed(road, corners);
   const rail = (s: number, side: 1 | -1) => (wide(s, side) ? "tyres" : railOf(file.environment ?? "coast", beside(s, side)));
   fences(big, road, rail, paint, (s, side) => road.isSoft(s) || lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, road.wrap(s))) < reach));
+  for (const { way: { kind, road: other, apart: [a, b] }, beside } of branches) {
+    fences(big, other, (s, side) => railOf(file.environment ?? "coast", beside(s, side)), paint, (s) => kind !== "street" && s > a - 1 && s < b + 1, false);
+  }
   for (const [s, paint] of file.gates) gateway(big, road, s, paint);
   for (const [x, y, turn] of things("van")) {
     const frame = new THREE.Matrix4().makeRotationY(turn).setPosition(x, height(x, y), -y);
@@ -110,18 +120,25 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   kit = new Map([...kit, ...bushland(look, (kind) => things(kind).length > 0)]);
   const stood = [...kit.keys()].flatMap((kind) => things(kind).map((put) => (kind === "car" ? parked(put) : tree(kind, put))));
   const growing = planted({ kit }, stood);
-  const clear = roomy(file, stood);
+  const clear = roomy(file, stood, road);
   const on = painted(file, look);
   const lawn = look.grassy.filter((p) => p !== "scrub");
   const summer = garden(road, (x, y) => look.mown > 0 && on(x, y, ...lawn), clear); // nobody waters a desert
   root.add(summer.root);
+  const splits = (s: number, side: number) => [0.5, 2.5].some((out) => {
+    const p = road.edge(s, side as 1 | -1, out);
+    return road.opens(p.x, p.y, road.wrap(s));
+  });
   const taken = (s: number, side: number) =>
     (side > 0 && file.poles.some((p) => Math.abs(road.between(p, s)) < 2)) ||
     [start, ...file.gates.map(([at]) => at)].some((at) => Math.abs(road.between(at, s)) < 3) ||
+    splits(s, side) ||
     lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, s)) < reach + 1) ||
     (lines.under ?? []).some(([at, reach]) => Math.abs(road.between(at, s)) < reach + 2);
   const lit = lamps(road, (x, y, r) => clear(x, y, r) && !on(x, y, "street", "lot", "water"), taken, things("lamp").map(([x, y]) => new THREE.Vector3(x, height(x, y) + LAMP_HIGH, -y)));
   root.add(lit.root);
+  const others = road.forks.filter((w) => w.kind === "street").map((way) => lamps(way.road, (x, y, r) => clear(x, y, r) && road.gap(x, y) > 1.5, way.mouth));
+  for (const each of others) root.add(each.root);
   const raceday = props(road, file, corners, clear, taken);
   root.add(raceday);
   const harbour = marina(file, things, look);
@@ -170,7 +187,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   return {
     root,
     ...(sight && { sight }),
-    update(time, eye, everything) {
+    update(time, eye, everything, tick) {
       sea?.update(time);
       dogs.update(time, eye);
       for (const flock of flying) flock.update(time);
@@ -179,10 +196,18 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
       known?.update(eye);
       summer.update(time);
       lit.update();
+      for (const each of others) each.update();
+      under.update(tick, eye);
       growing.update(time, eye, everything);
       harbour.visible = everything || boats.length === 0 || boats.some(([x, y]) => Math.hypot(eye.x - x, eye.z + y) < BOATS * 0.7);
     },
   };
+}
+
+/** A building goes down to the lowest bit of ground it's on, which can be right through a tunnel. This one stops just under the grass. */
+function lift(shape: THREE.BufferGeometry): void {
+  const at = shape.getAttribute("position");
+  for (let i = 0; i < at.count; i++) at.setY(i, Math.max(at.getY(i), height(at.getX(i), -at.getZ(i)) - 1));
 }
 
 /** Asks the picture of the ground what is painted at a spot. */
@@ -204,11 +229,13 @@ function shrunk(file: TownFile): ImageData {
 }
 
 /** Clear of buildings and of everything else that has been put down. */
-function roomy(file: TownFile, stood: Spot[]): (x: number, y: number, r: number) => boolean {
+function roomy(file: TownFile, stood: Spot[], road: Road): (x: number, y: number, r: number) => boolean {
   const apart = apartFrom(stood);
   const things = Object.values(file.things).flat();
+  const forks = road.forks.flatMap((way) => outside(way).flatMap(([from, to]) => steps(from, to, 1.5).map((d) => way.road.at(d))));
   return (x, y, r) =>
     apart(x, y, r) &&
+    !forks.some((p) => Math.hypot(p.x - x, p.y - y) < p.width / 2 + 1.4 + r) &&
     !things.some(([a, b]) => Math.hypot(a - x, b - y) < r) &&
     !file.buildings.some((b) => b.parts.some(([bx, by, w, d]) => Math.hypot(bx - x, by - y) < Math.hypot(w, d) / 2 + r));
 }

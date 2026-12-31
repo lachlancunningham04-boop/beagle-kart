@@ -12,11 +12,11 @@ import { ground as height, rise } from "./relief";
 import type { Skin } from "./skins";
 
 type Of<S extends Span["sort"]> = Extract<Span, { sort: S }>;
-type Coat = [paint: string, skin: Skin];
-type Corner = [across: number, out: number, up: number]; // -1 is the right edge and 1 the left, `out` is metres past it, and up is from the top of the bridge
+export type Coat = [paint: string, skin: Skin];
+export type Corner = [across: number, out: number, up: number]; // -1 is the right edge and 1 the left, `out` is metres past it, and up is from the top of the bridge
 
 /** What each sort of face is painted, and the trim round it. */
-const FACES: Record<Face, { wall: Coat; trim: string }> = {
+export const FACES: Record<Face, { wall: Coat; trim: string }> = {
   concrete: { wall: ["#d5d9e2", "concrete"], trim: "#f4f6fa" },
   sandstone: { wall: ["#e6cfa4", "block"], trim: "#f6e6c4" },
   bluestone: { wall: ["#7d8496", "block"], trim: "#a3abbd" },
@@ -33,11 +33,11 @@ const ROOF = 6.1;
 const HEAD = 11; // from the road to the end of the wall round a way in
 
 /** A way along the top of a bridge, whoever's it is. */
-interface Run {
+export interface Run {
   at: (d: number, corner: Corner) => THREE.Vector3;
 }
 
-function ours(road: Road, s: number): Run {
+export function ours(road: Road, s: number): Run {
   return {
     at(d, [across, out, up]) {
       const [l, r] = [road.edge(road.wrap(s + d), 1, out), road.edge(road.wrap(s + d), -1, out)];
@@ -70,19 +70,19 @@ function theirs({ line, wide }: Of<"over">): Run & { stops: number[] } {
 }
 
 /** How high the ground is at a spot on a run, from the top of the bridge. */
-const drop = (run: Run, d: number, across: number, out = 0) => {
+export const drop = (run: Run, d: number, across: number, out = 0) => {
   const p = run.at(d, [across, out, 0]);
   return height(p.x, -p.z) - p.y;
 };
 
 /** Places from one end to the other, no further apart than `step`. */
-const steps = (from: number, to: number, step: number) => {
+export const steps = (from: number, to: number, step: number) => {
   const n = Math.max(1, Math.ceil((to - from) / step));
   return Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
 };
 
 /** The same outline at one place after another, joined up. It goes round anticlockwise, looking along the run. */
-function loft(batch: Batch, rows: THREE.Vector3[][], [paint, skin]: Coat, closed = true): void {
+export function loft(batch: Batch, rows: THREE.Vector3[][], [paint, skin]: Coat, closed = true): void {
   const face = (list: THREE.Vector3[]) => {
     if (!list.length) return;
     const shape = new THREE.BufferGeometry().setFromPoints(list);
@@ -111,13 +111,13 @@ function slab(batch: Batch, run: Run, ds: number[], out: number, top: number, bo
 }
 
 /** Something that runs down one side: a wall, a rail or the edge of a girder. */
-function edge(batch: Batch, run: Run, ds: number[], side: 1 | -1, [near, far]: [number, number], [low, high]: [number, number], coat: Coat): void {
+export function edge(batch: Batch, run: Run, ds: number[], side: 1 | -1, [near, far]: [number, number], [low, high]: [number, number], coat: Coat): void {
   const [right, left] = side > 0 ? [near, far] : [far, near];
   loft(batch, ds.map((d) => ([[side, right, high], [side, left, high], [side, left, low], [side, right, low]] as Corner[]).map((c) => run.at(d, c))), coat);
 }
 
 /** A straight piece of anything between two places. */
-function beam(batch: Batch, a: THREE.Vector3, b: THREE.Vector3, thick: number, [paint, skin]: Coat, deep = thick): void {
+export function beam(batch: Batch, a: THREE.Vector3, b: THREE.Vector3, thick: number, [paint, skin]: Coat, deep = thick): void {
   const along = b.clone().sub(a);
   const frame = new THREE.Matrix4()
     .makeRotationFromEuler(new THREE.Euler(0, Math.atan2(-along.z, along.x), Math.atan2(along.y, Math.hypot(along.x, along.z)), "YXZ"))
@@ -125,7 +125,7 @@ function beam(batch: Batch, a: THREE.Vector3, b: THREE.Vector3, thick: number, [
   batch.within(frame, () => batch.box(along.length() + thick * 0.6, deep, thick, paint, { skin }));
 }
 
-const SIDES = [1, -1] as const;
+export const SIDES = [1, -1] as const;
 
 /** A pair of rails and posts, for anywhere there's nothing better to stop you falling off. */
 function railing(batch: Batch, run: Run, ds: number[], out: number, coat: Coat, high = 1.05): void {
@@ -229,8 +229,8 @@ function leg(batch: Batch, run: Run, d: number, [frame, face]: Build, out: numbe
 }
 
 /** A wall with a way through it. It faces +z, with its feet at 0. */
-function portal(batch: Batch, half: number, spring: number, crown: number, wide: number, high: number, face: Face): void {
-  const { wall, trim } = FACES[face];
+export function portal(batch: Batch, half: number, spring: number, crown: number, wide: number, high: number, face: Face | { wall: Coat; trim: string }): void {
+  const { wall, trim } = typeof face === "string" ? FACES[face] : face;
   const arch = (t: number, more = 0): [number, number] => [Math.cos(t) * (half + more), spring + Math.sin(t) * (crown - spring + more)];
   const shape = new THREE.Shape([[-wide, -1.5], [wide, -1.5], [wide, high * 0.86], [half * 1.35, high], [-half * 1.35, high], [-wide, high * 0.86]].map(([x, y]) => new THREE.Vector2(x, y)));
   shape.holes.push(new THREE.Path([new THREE.Vector2(-half, -1.4), new THREE.Vector2(half, -1.4), ...Array.from({ length: 15 }, (_, i) => new THREE.Vector2(...arch((i / 14) * Math.PI)))]));

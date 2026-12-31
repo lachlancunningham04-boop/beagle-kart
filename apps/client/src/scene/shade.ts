@@ -167,6 +167,9 @@ export function shaded(shader: Shader): void {
        float shut_ = min(1.0, (1.0 - seen_.r) * 1.7) * exp(-max(vStands.y - seen_.g, 0.0) / 2.4) * smoothstep(0.0, 0.03, min(rim_.x, rim_.y));
        reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.2, 0.24, 0.36), shut_);
        reflectedLight.directDiffuse *= 1.0 - 0.5 * shut_;
+       // Underground it's always the same time of day.
+       float deep_ = smoothstep(2.0, 6.0, seen_.g - vStands.y);
+       reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(0.27, 0.26, 0.33) * (0.8 + 0.2 * normal.y), deep_);
      }`,
   );
 }

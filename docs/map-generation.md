@@ -31,6 +31,9 @@ What the plan puts in, besides the buildings themselves:
 - **Shops** (`names.ts`): each sign has a trade (`sells`) and what's chalked on its board (`chalk`), in that
   state's words. The page draws the window (`scene/displays.ts`) and what's outside (`scene/wares.ts`) from the trade.
   A new kind of shop needs a line in `names.ts` and one in each of those two.
+- **Forks** (`forks.ts`): up to three places where the lap splits and joins up again. One can be a tunnel,
+  which has to save a good bit of the lap and have room for its ramps; the rest are real streets. A kart's
+  distance is always the lap's, whichever way it went. The page digs and draws the tunnels in `scene/shortcuts.ts`.
 
 ## Rules
 

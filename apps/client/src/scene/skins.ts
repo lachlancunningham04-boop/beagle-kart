@@ -707,6 +707,7 @@ export function painting(
   picture: HTMLImageElement | HTMLCanvasElement,
   [west, south, east, north]: readonly [number, number, number, number],
   look?: Look,
+  holes = false, // whether there are any parts you can see through
 ): THREE.MeshLambertMaterial {
   const mown = look?.mown ?? 1;
   const map = new THREE.Texture(picture);
@@ -740,6 +741,7 @@ export function painting(
         "#include <color_fragment>",
         `#include <color_fragment>
          vec2 spot = vec2(vGround.x - ${west.toFixed(1)}, -vGround.y - ${south.toFixed(1)}) / vec2(${(east - west).toFixed(1)}, ${(north - south).toFixed(1)});
+         ${holes ? "if (texture2D(picture, spot).a < 0.5) discard;" : ""}
          // Wobble the edges a little, so lawns end in a hand-drawn line and not in pixels.
          spot += (${layer("cloud", 9)}.rg - 0.5) * 0.0012;
          vec3 paint = texture2D(picture, spot).rgb;

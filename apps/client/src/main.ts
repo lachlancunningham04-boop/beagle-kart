@@ -40,7 +40,7 @@ import { Puffs } from "./scene/puffs";
 import { Skids } from "./scene/skids";
 import { Reel } from "./scene/reel";
 import { portrait, type Sight, type View } from "./scene/portrait";
-import { beneath, layOut, rise, stand } from "./scene/relief";
+import { beneath, ground, layOut, rise, stand } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { Spotter, watching } from "./scene/spotting";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
@@ -925,7 +925,7 @@ function frame(now: number): void {
   const done = mode === "title" ? 0 : progress(road, kart) / road.raceLength;
   const time = held ?? timeOf(done, hours);
   turn(time.gold, held ? Infinity : dt);
-  scenery.update(clock, chase.camera.position, stale.has("town"));
+  scenery.update(clock, chase.camera.position, stale.has("town"), race.state.tick);
   if (!held) {
     // It changes gently on the way round, and straight away for a new race or a press of the button.
     const turned = done > 0.42;
@@ -934,6 +934,8 @@ function frame(now: number): void {
   }
   above.update(clock, dt, chase.camera);
   drops.update(dt, chase.camera.position);
+  const { x, y, z } = chase.camera.position;
+  drops.root.visible = ground(x, -z) < y + 1.5; // it doesn't rain underground
   daylight.drift(time, held ? Infinity : dt);
   shadows("town");
   picture.draw(scene, chase.camera, chase.rush);

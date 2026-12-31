@@ -28,8 +28,8 @@ export interface Scenery {
   root: THREE.Group;
   /** What everybody knows the place by. */
   sight?: Sight;
-  /** `everything` is for a frame when the shadows are drawn: nothing may be left out. */
-  update(time: number, eye: THREE.Vector3, everything: boolean): void;
+  /** `everything` is for a frame when the shadows are drawn: nothing may be left out. `tick` is the race's own. */
+  update(time: number, eye: THREE.Vector3, everything: boolean, tick: number): void;
 }
 
 export const BOATS = 290; // metres away that the marina stops being drawn, seen from its middle

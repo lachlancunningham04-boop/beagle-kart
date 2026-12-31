@@ -18,7 +18,7 @@ Lachlan's list from 31 December 2026, in their own words. Tick things off as the
 - [x] Dirt trails with no fence posts (done: open sides you can run out onto, and dirt mounds to jump)
 - [x] Proper racing detail in bends and corners, with race props (done: tyre stacks, arrow boards, paw print countdowns, cones and flags; hay bales on dirt)
 - [ ] More uniqueness between levels
-- [ ] Underground shortcuts that are perilous but efficient for getting in front
+- [x] Underground shortcuts that are perilous but efficient for getting in front
 - [x] Wider roads, Roads are generated weirldy taking up 4/5ths of the road or doesnt generate a split four way road. (done: roads are at least 9 m, and a divided road is raced at its full width)
 - [x] Should benefit from going all around a roundabout massive speed boost. (done: all the way round is a massive boost)
 - [x] Map goes through dirt paths = no fences on each side rally looking race tracks wider (done: 10 m of dirt, rough edges, wheel ruts and no fences)
