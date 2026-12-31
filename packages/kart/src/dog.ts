@@ -1,5 +1,6 @@
 import type { RaceState } from "@beagle/protocol";
 import { type Controls, FEEL, followRoad, NO_INPUT, type SimKart, STEP_HZ } from "./kart";
+import { atan2, cos, sin, wrapAngle } from "./math";
 import { progress } from "./race";
 import { roll } from "./rng";
 import type { Ring, Road } from "./road";
@@ -46,6 +47,7 @@ export function dogDrives(road: Road, kart: SimKart, only: number | null = null,
     const along = road.between(r.from, kart.s);
     return along > -18 && along < r.span + 2;
   });
+  if (ring && lapOf(ring, kart)) return { ...followCircle(ring, kart), drift: false };
   if (ring && otherWay(road, ring, kart)) {
     const { detour } = ring;
     return followRoad(detour, { ...kart, s: detour.locate(kart.x, kart.y).s }, ring.turn * 0.8); // a bit wide, to miss the island
@@ -66,6 +68,23 @@ export function dogDrives(road: Road, kart: SimKart, only: number | null = null,
   }
   return followRoad(road, kart, lane);
 }
+
+/** Whether it's in the middle of a whole lap of one, for the massive boost. */
+function lapOf(ring: Ring, kart: SimKart): boolean {
+  if (kart.finishTick >= 0 || kart.round > 50) return false;
+  return Math.sqrt((kart.x - ring.x) ** 2 + (kart.y - ring.y) ** 2) < ring.outer - 1 && mood(kart, 5) === 4;
+}
+
+/** Round and round, holding a line half way out. */
+function followCircle(ring: Ring, kart: SimKart): Controls {
+  const ride = (ring.island + ring.outer) / 2 + 0.4;
+  const at = atan2(kart.y - ring.y, kart.x - ring.x) + (ring.turn * (4 + kart.speed * 0.12)) / ride;
+  const want = atan2(ring.y + sin(at) * ride - kart.y, ring.x + cos(at) * ride - kart.x);
+  return { ...NO_INPUT, steer: Math.min(1, Math.max(-1, -wrapAngle(want - kart.heading) * 3.5)), brake: kart.speed > FEEL.gripMost * 0.85 * ride };
+}
+
+/** What it feels like doing on this lap: 0 up to `of`. */
+const mood = (kart: SimKart, of: number) => [...kart.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, kart.lap * 7) % of;
 
 /** Whether to go round a roundabout the long way. They split up a bit, or it'd be no fun to watch. */
 function otherWay(road: Road, ring: Ring, kart: SimKart): boolean {

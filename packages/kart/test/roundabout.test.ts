@@ -106,7 +106,7 @@ describe.each([["straight over", 0], ["left", Math.PI / 2], ["right", -Math.PI /
     for (let a = 0; a < 6.28; a += 0.1) {
       const s = road.locate(9.5 * Math.cos(a), 9.5 * Math.sin(a)).s;
       expect(road.gap(9.5 * Math.cos(a), 9.5 * Math.sin(a), s)).toBeLessThan(0);
-      expect(road.wall(9.5 * Math.cos(a), 9.5 * Math.sin(a), s, 1.2, 0.8)).toBeNull();
+      expect(road.wall(9.5 * Math.cos(a), 9.5 * Math.sin(a), s, 0.8)).toBeNull();
       expect(road.gap(3 * Math.cos(a), 3 * Math.sin(a), s)).toBeGreaterThan(2);
     }
   });
@@ -183,4 +183,46 @@ test("a roundabout changes the fingerprint", () => {
   const { rounds: _, ...plain } = course;
   expect(courseFingerprint(plain)).not.toBe(courseFingerprint(course));
   expect(courseFingerprint({ ...plain, rounds: [] })).toBe(courseFingerprint(plain));
+});
+
+describe("right the way round", () => {
+  const road = through(0);
+  const [{ x, y, island, outer, turn }] = road.rings as [(typeof road.rings)[number]];
+  const ride = (island + outer) / 2 + 0.4;
+  const circling = (laps: number) => {
+    let turned = 0;
+    let last: number | null = null;
+    return (kart: SimKart): Controls => {
+      const at = Math.atan2(kart.y - y, kart.x - x);
+      if (Math.hypot(kart.x - x, kart.y - y) < outer - 1) {
+        if (last !== null) turned += wrapAngle(at - last);
+        last = at;
+        if (Math.abs(turned) < Math.PI * 2 * laps) {
+          const to = at + (turn * 6) / ride;
+          const want = Math.atan2(y + Math.sin(to) * ride - kart.y, x + Math.cos(to) * ride - kart.x);
+          return { steer: Math.max(-1, Math.min(1, -wrapAngle(want - kart.heading) * 3.5)), brake: kart.speed > 21, drift: false } as Controls;
+        }
+      }
+      return followRoad(road, kart, 0);
+    };
+  };
+
+  test("is worth a massive boost, and only once", () => {
+    let [most, given, was] = [0, 0, 0];
+    const watch = (kart: SimKart) => {
+      most = Math.max(most, kart.speed);
+      if (kart.turbo > was) given++;
+      was = kart.turbo;
+    };
+    expect(drive(road, "a", circling(1.05), watch)).toBeLessThan(3000);
+    expect(most).toBeGreaterThan(FEEL.boostSpeed + 4);
+    expect(given).toBe(1);
+    given = 0;
+    drive(road, "a", circling(2.1), watch);
+    expect(given).toBe(1);
+  });
+
+  test("but going straight through isn't", () => {
+    drive(road, "a", (kart) => followRoad(road, kart, 0), (kart) => expect(kart.turbo).toBe(0));
+  });
 });

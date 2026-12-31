@@ -1,4 +1,5 @@
 import { RULES, type CourseFile, type HotScent, type RaceState, type Rules } from "@beagle/protocol";
+import { hopOver } from "./air";
 import { bump } from "./bump";
 import { extras, onPad } from "./extras";
 import { scramble, tail } from "./items";
@@ -51,7 +52,7 @@ export function stepRace(
   const were = race.karts;
   const pressed = new Map<string, Controls>();
   race.karts = were.map((before) => {
-    if (before.outTick >= 0) return { ...before, speed: 0, boostLeft: 0 };
+    if (before.outTick >= 0) return { ...before, speed: 0, boostLeft: 0, turbo: 0, air: 0 };
     const input = before.finishTick >= 0 ? NO_INPUT : controls(before);
     if (!input) return coast(before, road);
     pressed.set(before.id, input);
@@ -62,7 +63,8 @@ export function stepRace(
     const { kart } = result;
     if (kart.finishTick < 0) {
       tail(kart, were);
-      if (onPad(road, kart)) kart.boostLeft = Math.max(kart.boostLeft, FEEL.dashBoost);
+      hopOver(kart, road, were);
+      if (kart.air <= 0 && onPad(road, kart)) kart.boostLeft = Math.max(kart.boostLeft, FEEL.dashBoost);
     }
     return kart;
   });

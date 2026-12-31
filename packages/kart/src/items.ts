@@ -56,6 +56,7 @@ function hit(kart: SimKart): void {
   }
   kart.dizzy = FEEL.dizzyFor;
   kart.boostLeft = 0;
+  kart.turbo = 0;
   kart.driftDir = 0;
   kart.driftCharge = 0;
   kart.tail = 0;
@@ -92,7 +93,7 @@ export function scramble(road: Road, race: RaceState, pressed: ReadonlyMap<strin
 
   race.loose = race.loose.filter((l) => {
     const reach = l.kind === "ball" ? BALL.reach : MUD.reach;
-    const found = on.find((k) => (k.id !== l.by || l.kind === "mud") && length(k.x - l.x, k.y - l.y) < reach + FEEL.kartHalfWidth * 0.4);
+    const found = on.find((k) => k.air <= 0 && (k.id !== l.by || l.kind === "mud") && length(k.x - l.x, k.y - l.y) < reach + FEEL.kartHalfWidth * 0.4);
     if (found) hit(found);
     return !found;
   });

@@ -15,6 +15,7 @@ export interface RoadSpot {
 
 const NEARBY = 14; // metres each way that a search near a kart looks
 const VERGE = 1.2; // from the edge of the road to the fence
+const FADE = 12; // metres it takes the fence to get out of the way, where a stretch without one starts
 const RUN_UP = 20; // metres of road either side of a roundabout that belong to its long way round
 const TURN = Math.PI * 2;
 
@@ -164,6 +165,22 @@ export class Road {
     return { s: this.wrap(ring.from + ring.span * share), lateral: (far - (ring.island + ring.outer) / 2) * ring.turn };
   }
 
+  /** Metres from the edge of the road to as far as a kart can go. There's a fence there, or on a dirt track the end of the rough. */
+  verge(s: number): number {
+    let most = VERGE;
+    for (const [from, to, rough] of this.course.soft ?? []) {
+      const half = (to - from) / 2;
+      const inside = half - Math.abs(this.between(from + half, s));
+      if (inside > 0) most = Math.max(most, VERGE + (rough - VERGE) * Math.min(1, inside / FADE));
+    }
+    return most;
+  }
+
+  /** Whether there's no fence here. */
+  isSoft(s: number): boolean {
+    return this.verge(s) > VERGE + 0.01;
+  }
+
   /** Metres off the edge of the road, below 0 on it. A roundabout's island is off it too. */
   gap(x: number, y: number, near?: number): number {
     const spot = this.nearest(x, y, near);
@@ -188,20 +205,17 @@ export class Road {
     return length(x - ring.x, y - ring.y) > ring.outer && this.inArm(ring, this.nearest(x, y, near), VERGE) ? null : ring;
   }
 
-  /**
-   * What's in the way of something `body` metres wide each side, that can go `verge` metres past
-   * the edge of the road. Null if nothing is.
-   */
-  wall(x: number, y: number, near: number, verge: number, body: number): Wall | null {
+  /** What's in the way of something `body` metres wide each side. Null if nothing is. */
+  wall(x: number, y: number, near: number, body: number): Wall | null {
     const spot = this.nearest(x, y, near);
     const here = this.at(spot.s);
-    const limit = here.width / 2 + verge - body;
+    const limit = here.width / 2 + this.verge(spot.s) - body;
     const over = Math.abs(spot.lateral) - limit;
     const ring = this.ringAt(x, y, near, 8);
     if (ring) {
       const [ex, ey] = [x - ring.x, y - ring.y];
       const far = Math.max(0.01, length(ex, ey));
-      const [least, most] = [ring.island + body, ring.outer + verge - body];
+      const [least, most] = [ring.island + body, ring.outer + VERGE - body];
       if (far >= least && far <= most) return null;
       const arm = far > most && this.inArm(ring, spot, Infinity);
       if (arm && over <= 0) return null;
@@ -218,7 +232,7 @@ export class Road {
     return { x: here.x + (x - here.x) * pull, y: here.y + (y - here.y) * pull, heading: here.heading, side: Math.sign(spot.lateral) };
   }
 
-  /** The point `out` metres past the edge of the road. Follows a roundabout all the way round. */
+  /** The point `out` metres past the edge of the road. Follows a roundabout all the way round. Where there's no fence, whatever would be past it goes past the rough. */
   edge(s: number, side: 1 | -1, out: number): RoadPose {
     const width = this.at(s).width;
     for (const ring of this.rings) {
@@ -230,7 +244,7 @@ export class Road {
       const r = ring.outer + out;
       return { x: ring.x + cos(a) * r, y: ring.y + sin(a) * r, heading: wrapAngle(a + (Math.sign(arc || 1) * Math.PI) / 2), width };
     }
-    return this.beside(s, side * (width / 2 + out));
+    return this.beside(s, side * (width / 2 + out + (out >= VERGE ? this.verge(s) - VERGE : 0)));
   }
 
   /** The kerbs round the outside of a roundabout: the angle each starts at and how far round it goes. The gaps are the streets. */
@@ -321,6 +335,8 @@ export class Road {
       gates: [0, path.length],
       scentLines: [],
       rounds: [],
+      humps: [],
+      soft: [],
     });
     return { x, y, island, outer, from, span, turn, start, sweep, detour };
   }

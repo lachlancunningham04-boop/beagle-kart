@@ -1,4 +1,5 @@
 import type { HotScent, InputPacket, KartState } from "@beagle/protocol";
+import { jump } from "./air";
 import { atan2, cos, length, sin, wrapAngle } from "./math";
 import type { Road } from "./road";
 
@@ -53,6 +54,20 @@ export const FEEL = {
   coneFor: 12,
   bumpSlow: 0.08, // most speed a bump can take, as a share
   bumpTurn: 0.05, // most a bump can turn you, rad
+  roughSpeed: 21, // off the side of a dirt track, where there's no fence
+  gravity: 20,
+  jumpFrom: 11, // any slower and it only rolls over a hump
+  jumpFor: [0.36, 0.72] as const, // seconds in the air: at that speed .. at top speed
+  airTurn: 0.55, // share of the steering that still works up there
+  thin: 9.4, // metres from fence to fence with no room to get past anybody
+  closeFar: 7, // metres behind someone that counts as stuck there
+  closeWide: 1.9,
+  closeFor: 2, // seconds of that before it goes over the top
+  hopFor: 1,
+  hopSpeed: 11, // faster than whoever it's going over
+  turboSpeed: 42, // after going right round a roundabout
+  turboFor: [4, 6.5] as const,
+  longWay: 2, // seconds of boost for going round the long side
 };
 
 export type Controls = Omit<InputPacket, "tick">;
@@ -92,6 +107,11 @@ export function spawn(id: string, slot: number, road: Road): SimKart {
     dizzy: 0,
     cone: 0,
     outTick: -1,
+    air: 0,
+    leap: 0,
+    close: 0,
+    round: 0,
+    turbo: 0,
     scent: road.course.scentLines.map(() => 0),
   };
 }
@@ -154,12 +174,13 @@ function cornering(road: Road, kart: KartState): number {
 function drive(kart: SimKart, input: Controls, road: Road, done: boolean): void {
   // Input arrives over the network, so don't trust its range.
   const steer = Number.isFinite(input.steer) ? Math.min(1, Math.max(-1, input.steer)) : 0;
-  const onVerge = road.gap(kart.x, kart.y, kart.s) > 0;
+  const flying = kart.air > 0;
+  const onVerge = !flying && road.gap(kart.x, kart.y, kart.s) > 0;
   if (spinning(kart)) input = NO_INPUT;
 
   // Drift: hold to slide, let go to spend the charge.
   if (kart.driftDir === 0) {
-    if (input.drift && Math.abs(steer) > 0.25 && kart.speed > FEEL.driftMinSpeed && !done) {
+    if (input.drift && !flying && Math.abs(steer) > 0.25 && kart.speed > FEEL.driftMinSpeed && !done) {
       kart.driftDir = steer > 0 ? 1 : -1;
       kart.driftCharge = 0;
     }
@@ -187,6 +208,7 @@ function drive(kart: SimKart, input: Controls, road: Road, done: boolean): void 
     const most = Math.max(FEEL.gripTurn, Math.min(FEEL.gripMost, need * FEEL.bite[0]));
     yaw = steer * Math.min(most, kart.speed * FEEL.tightest);
   }
+  if (flying) yaw *= FEEL.airTurn;
   const slip = -kart.driftDir * FEEL.driftSlip;
   kart.slip += (slip - kart.slip) * Math.min(1, DT * 9);
   kart.heading = wrapAngle(kart.heading - yaw * DT);
@@ -195,11 +217,36 @@ function drive(kart: SimKart, input: Controls, road: Road, done: boolean): void 
   const turning = kart.driftDir ? kart.driftDir * steer : Math.abs(steer);
   const most = kart.driftDir ? FEEL.driftMost : FEEL.gripMost;
   const hold = turning > 0.5 ? Math.max(FEEL.liftTo, (most * FEEL.lift) / Math.max(1e-3, need / Math.max(1, kart.speed))) : Infinity;
-  engine(kart, input.brake, onVerge, hold);
+  engine(kart, input.brake, onVerge && (road.isSoft(kart.s) ? FEEL.roughSpeed : FEEL.vergeSpeed), hold);
+  const { x, y, s } = kart;
   kart.x += cos(kart.heading) * kart.speed * DT;
   kart.y += sin(kart.heading) * kart.speed * DT;
   scrape(kart, road);
   kart.s = road.locate(kart.x, kart.y, kart.s).s;
+  circle(kart, road, x, y);
+  jump(kart, road, s);
+}
+
+const HAD_IT = 99;
+
+/** Keeps count of how far round a roundabout it's been. The long side is worth a boost, and the whole way round a massive one. */
+function circle(kart: SimKart, road: Road, x: number, y: number): void {
+  const ring = road.rings.find((r) => length(kart.x - r.x, kart.y - r.y) < r.outer);
+  if (ring) {
+    if (kart.round === HAD_IT) return;
+    kart.round += wrapAngle(atan2(kart.y - ring.y, kart.x - ring.x) - atan2(y - ring.y, x - ring.x));
+    if (Math.abs(kart.round) < Math.PI * 1.9) return;
+    // Enough to win back what the lap of it cost, and some more.
+    const [least, most] = FEEL.turboFor;
+    kart.turbo = Math.min(most, Math.max(least, (ring.island + ring.outer) * 0.36));
+    kart.round = HAD_IT;
+    return;
+  }
+  if (kart.round !== 0 && kart.round !== HAD_IT) {
+    const last = road.rings.find((r) => length(kart.x - r.x, kart.y - r.y) < r.outer + 4);
+    if (last && kart.round * last.turn < 0 && last.sweep < Math.PI * 0.85 && Math.abs(kart.round) > Math.PI * 0.8) kart.boostLeft = Math.max(kart.boostLeft, FEEL.longWay);
+  }
+  kart.round = 0;
 }
 
 /** Metres there'll be, a moment from now, between a sliding kart and the rail it's sliding round, or the island. */
@@ -215,7 +262,7 @@ function inside(road: Road, kart: SimKart): number {
   const { s, lateral } = road.locate(kart.x, kart.y, kart.s);
   const here = road.at(s);
   const into = -wrapAngle(kart.heading - here.heading) * kart.driftDir;
-  return reach(here.width) + kart.driftDir * lateral - kart.speed * FEEL.insideSight * Math.max(0, sin(into));
+  return reach(road, s) + kart.driftDir * lateral - kart.speed * FEEL.insideSight * Math.max(0, sin(into));
 }
 
 /** How sharply the road turns about here, 1/m. On a roundabout it's the circle you're on, whichever way you go. */
@@ -235,11 +282,11 @@ function curve(road: Road, s: number): number {
 }
 
 /** Karts accelerate by themselves, so speed only depends on what they are doing. */
-function engine(kart: SimKart, brake: boolean, onVerge: boolean, hold = Infinity): void {
-  const boosting = kart.boostLeft > 0;
-  let target = boosting ? FEEL.boostSpeed : FEEL.topSpeed;
+function engine(kart: SimKart, brake: boolean, rough: number | false, hold = Infinity): void {
+  const boosting = kart.boostLeft > 0 || kart.turbo > 0;
+  let target = kart.turbo > 0 ? FEEL.turboSpeed : boosting ? FEEL.boostSpeed : FEEL.topSpeed;
   if (kart.driftDir !== 0) target *= FEEL.driftDrag;
-  if (onVerge && !boosting) target = Math.min(target, FEEL.vergeSpeed);
+  if (rough && !boosting) target = Math.min(target, rough);
   target = Math.min(target, hold);
   if (spinning(kart)) target = Math.min(target, FEEL.spinSpeed);
   if (brake || kart.rev < 0) target = 0;
@@ -253,8 +300,10 @@ function engine(kart: SimKart, brake: boolean, onVerge: boolean, hold = Infinity
         ? FEEL.brake
         : FEEL.coast;
   const gap = target - kart.speed;
-  kart.speed += Math.sign(gap) * Math.min(Math.abs(gap), rate * DT);
+  if (kart.air <= 0) kart.speed += Math.sign(gap) * Math.min(Math.abs(gap), rate * DT); // no wheels on the ground, no difference
+  kart.air = Math.max(0, kart.air - DT);
   kart.boostLeft = Math.max(0, kart.boostLeft - DT);
+  kart.turbo = Math.max(0, kart.turbo - DT);
   kart.dizzy = Math.max(0, kart.dizzy - DT);
   kart.cone = Math.max(0, kart.cone - DT);
   kart.rev = Math.min(0, kart.rev + DT);
@@ -268,15 +317,17 @@ export function coast(before: SimKart, road: Road): SimKart {
   const detour = road.detourAt(before.x, before.y, before.s)?.detour;
   if (detour) {
     const kart = coast({ ...before, s: detour.locate(before.x, before.y).s }, detour);
-    const { x, y } = road.wall(kart.x, kart.y, before.s, FEEL.vergeWidth, FEEL.kartHalfWidth) ?? kart; // off the island
+    const { x, y } = road.wall(kart.x, kart.y, before.s, FEEL.kartHalfWidth) ?? kart; // off the island
     return { ...kart, x, y, s: road.locate(x, y, before.s).s };
   }
   const kart: SimKart = { ...before, scent: [...before.scent] };
   const spot = road.locate(kart.x, kart.y, kart.s);
   const here = road.at(spot.s);
+  // Doing a whole lap of a roundabout, they're going backwards down the long side of it.
+  const back = cos(kart.heading - here.heading) < 0 ? Math.PI : 0;
   const across = wrapAngle(kart.heading - here.heading);
-  engine(kart, false, Math.abs(spot.lateral) > here.width / 2);
-  const limit = reach(here.width);
+  engine(kart, false, Math.abs(spot.lateral) > here.width / 2 && (road.isSoft(spot.s) ? FEEL.roughSpeed : FEEL.vergeSpeed));
+  const limit = reach(road, spot.s);
   const lateral = Math.min(limit, Math.max(-limit, spot.lateral + sin(across) * kart.speed * DT));
   // The inside of a bend is shorter than the middle of the road.
   const bend = wrapAngle(road.at(spot.s + 1).heading - road.at(spot.s - 1).heading) / 2;
@@ -285,16 +336,17 @@ export function coast(before: SimKart, road: Road): SimKart {
   kart.x = next.x;
   kart.y = next.y;
   kart.s = road.wrap(s);
-  kart.heading = wrapAngle(next.heading + across * 0.96);
+  kart.heading = wrapAngle(next.heading + back + wrapAngle(across - back) * 0.96);
+  jump(kart, road, before.s);
   return kart;
 }
 
 /** How far off the centreline a kart can get before it touches the barrier. */
-const reach = (width: number) => width / 2 + FEEL.vergeWidth - FEEL.kartHalfWidth;
+const reach = (road: Road, s: number) => road.at(s).width / 2 + road.verge(s) - FEEL.kartHalfWidth;
 
 /** Barriers: slide along them and lose a little speed, never stop dead. */
 export function scrape(kart: SimKart, road: Road): void {
-  const wall = road.wall(kart.x, kart.y, kart.s, FEEL.vergeWidth, FEEL.kartHalfWidth);
+  const wall = road.wall(kart.x, kart.y, kart.s, FEEL.kartHalfWidth);
   if (!wall) return;
   kart.x = wall.x;
   kart.y = wall.y;

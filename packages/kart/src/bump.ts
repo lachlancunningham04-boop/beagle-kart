@@ -1,3 +1,4 @@
+import { height, hopping } from "./air";
 import { FEEL, type SimKart, scrape } from "./kart";
 import { cos, sin, wrapAngle } from "./math";
 import type { Road } from "./road";
@@ -16,6 +17,7 @@ export function bump(road: Road, karts: SimKart[], mine?: string): void {
       const a = karts[i]!;
       const b = karts[j]!;
       if (a.outTick >= 0 || b.outTick >= 0) continue;
+      if (hopping(a) || hopping(b) || Math.abs(height(a) - height(b)) > 0.7) continue; // over the top
       if (mine === undefined || a.id === mine || b.id === mine) touch(road, a, b);
     }
   }
