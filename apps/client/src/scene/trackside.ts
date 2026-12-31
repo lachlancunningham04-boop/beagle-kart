@@ -8,6 +8,7 @@ import { Batch, PAINT, besideRoad, toWorld } from "./kit";
 import { Ball, Cone, Drum } from "./lowpoly";
 import { rise } from "./relief";
 import type { Bay } from "./street";
+import { feather, onSand, patrol, rack } from "./surf";
 
 /** What there is just over the fence. */
 export type Beside = "water" | "shops" | "homes" | "bush" | "open";
@@ -226,10 +227,11 @@ export const missed = (road: Road, corners: Bend[]) => (s: number, side: 1 | -1)
   });
 
 /** Boards, cones, flags and bales. `free` says if there's room on the ground, `busy` if something's on the fence there. */
-export function props(road: Road, file: TownFile, corners: Bend[], free: (x: number, y: number, r: number) => boolean, busy: (s: number, side: number) => boolean): THREE.Group {
+export function props(road: Road, file: TownFile, corners: Bend[], free: (x: number, y: number, r: number) => boolean, busy: (s: number, side: number) => boolean, bay: Bay = () => false): THREE.Group {
   const b = new Batch(37);
   const [one, two] = colours(file);
   const half = (s: number) => road.at(s).width / 2;
+  const sand = onSand(file);
   const crowded = (s: number, side: number) => file.crowds.some(([at, on, count]) => on === side && Math.abs(road.between(at, s)) < count * 1.2 + 1.5);
   /** Puts something `out` metres off the edge if there's room for it. The fence is at 1.3, and dirt's rough is added on. */
   const stand = (s: number, side: 1 | -1, out: number, r: number, build: () => void, among = false) => {
@@ -275,7 +277,9 @@ export function props(road: Road, file: TownFile, corners: Bend[], free: (x: num
       post(0, 3.1);
       for (const [i, [x, y]] of [[0.35, 2.75], [0.35, 2.3], [1.05, 2.7], [1.05, 2.25], [1.75, 2.62], [1.75, 2.17]].entries()) b.box(0.71, 0.46, 0.03, (i + (i >> 1)) % 2 ? "#3b4668" : PAINT.white, { at: [x!, y!, i < 2 ? 0 : i < 4 ? 0.07 : -0.03], turn: [0, i < 2 ? -0.2 : i < 4 ? 0.15 : 0.25, 0] });
     });
-    if (soft) {
+    if (soft && sand(bend.s)) {
+      for (let i = -4; i <= 6; i++) stand(bend.s + i * 1.6, out, 1.5, 0.4, () => rack(b, i + 4, [one, two]), true);
+    } else if (soft) {
       // Bales along the outside of the dirt, stacked like bricks.
       for (let i = -3; i <= 5; i++) {
         const s = bend.s + i * 1.9;
@@ -296,6 +300,11 @@ export function props(road: Road, file: TownFile, corners: Bend[], free: (x: num
         });
       }
     }
+  }
+  // Down on the sand there's nothing to say where the edge is, so there's a flag every so often: ours up the beach, and the lifesavers' by the water.
+  for (let s = 0; s < road.length; s += 16) {
+    if (![-6, 0, 6].every((d) => sand(road.wrap(s + d))) || road.at(s).width < 9) continue;
+    for (const side of [1, -1] as const) stand(s, side, 1.5, 0.3, () => (bay(s, side) ? patrol(b) : feather(b, one, two)));
   }
   // Bendy flags either side of a mound, so you know where to aim.
   for (const [s, what] of file.bumps ?? []) {

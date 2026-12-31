@@ -14,7 +14,7 @@ const PLACES: Record<Environment, string> = {
 };
 
 /** What to call the things a lap goes past. */
-const SIGHTS: Record<string, string> = { sea: "the sea", railway: "the railway", station: "the station", silos: "the silos", river: "the water", park: "the park", factories: "the factories" };
+const SIGHTS: Record<string, string> = { beach: "the beach", sea: "the sea", railway: "the railway", station: "the station", silos: "the silos", river: "the water", park: "the park", factories: "the factories" };
 
 const pick = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 

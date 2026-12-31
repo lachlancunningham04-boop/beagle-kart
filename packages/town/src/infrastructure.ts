@@ -583,7 +583,7 @@ export function furnish(site: Site, laid: Laid, buildings: Building[], bays: Rea
         const off = side * (width / 2 + dice.between(0.3, 1.3));
         const p: Point = [x - Math.sin(along) * off, y + Math.cos(along) * off];
         const roll = dice.roll();
-        if (roll > 0.6 || used.near(...p, 0.4) || solid.near(...p, 0.4) || site.gap(...p).gap < 2) continue;
+        if (roll > 0.6 || used.near(...p, 0.4) || solid.near(...p, 0.4) || site.beach.near(...p, 3) || site.gap(...p).gap < 2) continue;
         const what = roll < (dry ? 0.3 : 0.14) ? "stone" : dry ? "tuft" : "reeds";
         if ((count[what] ??= 0) >= 220) continue;
         count[what]!++;

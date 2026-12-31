@@ -481,7 +481,9 @@ function offRoad(kart: KartState): boolean {
 function underfoot(kart: KartState): Muck | null {
   const off = offRoad(kart);
   const way = road.forks[kart.fork - 1];
-  const dirt = way ? way.kind === "mine" : (made?.surfaces?.some(([from, to, of]) => of === "dirt" && kart.s >= from && kart.s < to) ?? false);
+  const on = way ? null : made?.surfaces?.find(([from, to]) => kart.s >= from && kart.s < to)?.[2];
+  if (on === "sand") return "sand";
+  const dirt = way ? way.kind === "mine" : on === "dirt";
   if (!dirt && !(off && road.isSoft(kart.s))) return null;
   if (air.wet.value > 0.5) return "mud";
   return dirt || look.grassy.length < 3 ? "sand" : "leaves";
@@ -552,6 +554,7 @@ const SMOKE = new THREE.Color("#ffffff");
 const CRUMBS = ["#f4483f", "#ffbf2e", "#ffffff"].map((paint) => new THREE.Color(paint));
 const DUST = new THREE.Color("#ffe3a6");
 const DROP = new THREE.Color("#8fe0f5");
+const FOAM = new THREE.Color("#ffffff");
 const SPRAY = new THREE.Color("#c3d6e6");
 const FLAME = new THREE.Color("#ff9d2e");
 const HOT = ["#ff5a2e", "#ffd23c", "#ffffff"].map((paint) => new THREE.Color(paint));
@@ -591,6 +594,7 @@ function trails(kart: KartState, dt: number): void {
   const onVerge = offRoad(kart) && kart.speed > 4;
   const turbo = kart.turbo > 0;
   const boosting = turbo || kart.boostLeft > 0;
+  const wading = kart.speed > 5 && kart.fork === 0 && (scenery?.surf?.over(kart.x, kart.y, kart.s) ?? false);
   const splashing = air.wet.value > 0.5 && kart.speed > 8;
   const revving = kart.rev !== 0 || (mode !== "title" && spinningUp(kart));
   const up = height(kart);
@@ -598,7 +602,7 @@ function trails(kart: KartState, dt: number): void {
   else if (flying.delete(kart.id)) puffUp(kart);
   if (up > 0 && !boosting) return;
   const dirty = underfoot(kart) !== null && kart.speed > 6;
-  if (kart.driftDir === 0 && !onVerge && !boosting && !splashing && !revving && !dirty) return;
+  if (kart.driftDir === 0 && !onVerge && !boosting && !splashing && !revving && !dirty && !wading) return;
   let due = (smoke.get(kart.id) ?? 0) + dt * (kart.id === race.myId ? 42 : 24);
   const facing = kart.heading + kart.slip;
   const floor = beneath(kart) + up;
@@ -612,6 +616,7 @@ function trails(kart: KartState, dt: number): void {
     push.z += Math.random() - 0.5;
     push.y = 0.6 + Math.random() * 0.8;
     if (up > 0) push.y = 0;
+    else if (wading) puffs.puff(at, push.setY(2 + Math.random() * 2.5), Math.random() < 0.3 ? SPRAY : FOAM, 0.5, 1.5, 0.5, 0.75);
     else if (dirty) puffs.puff(at, push, splashing ? EARTH : DUST, 0.35, kart.driftDir !== 0 || revving ? 2.3 : 1.6, 0.75, 0.5);
     else if (kart.driftDir !== 0 || revving) puffs.puff(at, push, SMOKE, 0.35, 1.7, 0.7, 0.42);
     else if (splashing) puffs.puff(at, push, SPRAY, 0.2, 0.9, 0.45, 0.3);

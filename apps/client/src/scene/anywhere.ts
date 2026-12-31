@@ -28,6 +28,7 @@ import { painting } from "./skins";
 import { dig, outside, shortcuts } from "./shortcuts";
 import { spans, steps } from "./spans";
 import { banner, bumpPaint, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
+import { onSand, waves } from "./surf";
 import * as town from "./town";
 import { bends, colours, missed, props, railOf, surroundings } from "./trackside";
 import { wares } from "./wares";
@@ -53,12 +54,14 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   await breathe();
   const sea = file.shore && buildSea(waters(file.shore, file.box));
   if (sea) root.add(sea.root);
+  const surf = waves(road, file, bay);
+  if (surf) root.add(surf.mesh);
   const beside = surroundings(road, file, bay);
   const corners = bends(road);
   const paint = colours(file);
   const branches = road.forks.map((way) => ({ way, beside: surroundings(way.road, file, waterside(way.road, file)), corners: bends(way.road).map(({ s }) => s) }));
   root.add(roadPaint(road, start), ...tarmac(road, corners.map(({ s }) => s), beside, look, paint, file.surfaces, file.lanes, file.bumps, branches));
-  if (file.bumps?.length) root.add(...bumpPaint(road, file.bumps, look));
+  if (file.bumps?.length) root.add(...bumpPaint(road, file.bumps, look, onSand(file)));
   await breathe();
 
   const big = new Batch(11);
@@ -135,11 +138,12 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     splits(s, side) ||
     lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, s)) < reach + 1) ||
     (lines.under ?? []).some(([at, reach]) => Math.abs(road.between(at, s)) < reach + 2);
-  const lit = lamps(road, (x, y, r) => clear(x, y, r) && !on(x, y, "street", "lot", "water"), taken, things("lamp").map(([x, y]) => new THREE.Vector3(x, height(x, y) + LAMP_HIGH, -y)));
+  const sandy = onSand(file);
+  const lit = lamps(road, (x, y, r) => clear(x, y, r) && !on(x, y, "street", "lot", "water"), (s, side) => taken(s, side) || (sandy(s) && bay(s, side > 0 ? 1 : -1)), things("lamp").map(([x, y]) => new THREE.Vector3(x, height(x, y) + LAMP_HIGH, -y)));
   root.add(lit.root);
   const others = road.forks.filter((w) => w.kind === "street").map((way) => lamps(way.road, (x, y, r) => clear(x, y, r) && road.gap(x, y) > 1.5, way.mouth));
   for (const each of others) root.add(each.root);
-  const raceday = props(road, file, corners, clear, taken);
+  const raceday = props(road, file, corners, clear, taken, bay);
   root.add(raceday);
   const harbour = marina(file, things, look);
   root.add(growing.root, harbour, horizon(file, things, look));
@@ -187,8 +191,10 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   return {
     root,
     ...(sight && { sight }),
+    ...(surf && { surf }),
     update(time, eye, everything, tick) {
       sea?.update(time);
+      surf?.update(time);
       dogs.update(time, eye);
       for (const flock of flying) flock.update(time);
       bone.update(time);

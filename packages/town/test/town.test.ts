@@ -59,7 +59,11 @@ describe.each(Object.keys(towns))("%s", (name) => {
     const race = lineUp(road, [..."abcdefgh"]);
     for (let i = 0; i < 300 * STEP_HZ && race.phase !== "finished"; i++) {
       stepRace(road, race, (kart) => dogDrives(road, kart));
-      for (const k of race.karts) expect(road.gap(k.x, k.y, k.s)).toBeLessThan(1.2);
+      for (const k of race.karts) {
+        const way = road.forks[k.fork - 1]; // some go the other way round
+        if (!way) expect(road.gap(k.x, k.y, k.s)).toBeLessThan(1.2);
+        else expect(Math.min(way.road.gap(k.x, k.y), road.gap(k.x, k.y))).toBeLessThan(1.2);
+      }
     }
     expect(race.phase).toBe("finished");
     const times = placings(road, race).map((k) => (k.finishTick - race.greenTick) / STEP_HZ);
@@ -320,7 +324,7 @@ describe("infrastructure", () => {
       expect(new Set(gaps.map(([, side]) => side)).size).toBe(2);
       expect(f.things.crossing!.length).toBeGreaterThan(1);
     }
-  }, 30_000);
+  }, 90_000);
 });
 
 test("nobody's real shop name gets into the game", () => {

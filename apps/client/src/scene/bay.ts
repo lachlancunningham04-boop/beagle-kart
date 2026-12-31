@@ -22,12 +22,15 @@ import { CHIPS, signs, wires, type Sign } from "./signs";
 import { sky } from "./sky";
 import { painted, painting, type Skin } from "./skins";
 import { banner, bunting, fences, gateway, halfWidth, roadPaint, tarmac } from "./street";
+import type { Surf } from "./surf";
 import * as town from "./town";
 
 export interface Scenery {
   root: THREE.Group;
   /** What everybody knows the place by. */
   sight?: Sight;
+  /** The waves on the beach, if the race goes along one. */
+  surf?: Surf;
   /** `everything` is for a frame when the shadows are drawn: nothing may be left out. `tick` is the race's own. */
   update(time: number, eye: THREE.Vector3, everything: boolean, tick: number): void;
 }

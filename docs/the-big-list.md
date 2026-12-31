@@ -22,7 +22,7 @@ Lachlan's list from 31 December 2026, in their own words. Tick things off as the
 - [x] Wider roads, Roads are generated weirldy taking up 4/5ths of the road or doesnt generate a split four way road. (done: roads are at least 9 m, and a divided road is raced at its full width)
 - [x] Should benefit from going all around a roundabout massive speed boost. (done: all the way round is a massive boost)
 - [x] Map goes through dirt paths = no fences on each side rally looking race tracks wider (done: 10 m of dirt, rough edges, wheel ruts and no fences)
-- [ ] Map pathways can go onto a beach with beach effects wider paths though for opportunities to overtake
+- [x] Map pathways can go onto a beach with beach effects wider paths though for opportunities to overtake (done: 15 m wide, waves run up over the sea side of it. Only where the real beach is long enough)
 - [x] Where there are speedbumps or pedestrian walk ways cause you to jump for a little while (done: humps, raised crossings and zebras all throw you up)
 
 ## 3. Driving effects

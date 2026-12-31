@@ -34,6 +34,10 @@ What the plan puts in, besides the buildings themselves:
 - **Forks** (`forks.ts`): up to three places where the lap splits and joins up again. One can be a tunnel,
   which has to save a good bit of the lap and have room for its ramps; the rest are real streets. A kart's
   distance is always the lap's, whichever way it went. The page digs and draws the tunnels in `scene/shortcuts.ts`.
+- **Beaches** (`sands.ts`): a real beach over 110 m long, near enough to streets, gets a 15 m track along the sand
+  and 9 m ways up to the nearest streets. It's handed to the lap search as if it were on the map, and one lap with a
+  good run of sand is always tried for. The page draws the waves in `scene/surf.ts`. They're only for looks: water
+  doesn't slow anyone down.
 
 ## Rules
 

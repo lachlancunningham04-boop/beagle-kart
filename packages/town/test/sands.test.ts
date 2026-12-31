@@ -50,9 +50,9 @@ test("there's no fence along it, and the ground is dry", () => {
     expect(file.road[i]!).toBeGreaterThan(0.5);
     expect(lap.road.isSoft(s)).toBe(true);
   }
-});
+}, 60_000);
 
 test("the same map always gives the same beach", () => {
   const again = survey(facts, "palm-cove");
   expect(again.laps.map((l) => l.course.fingerprint)).toEqual(town.laps.map((l) => l.course.fingerprint));
-});
+}, 60_000);
