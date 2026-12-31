@@ -33,7 +33,9 @@ const lanesOf = ({ tags }: Way) => clamp(Number.parseInt(tags.lanes ?? "") || 0,
 /** Kerb to kerb: measured if somebody has, then by its lanes, then by what sort of road it is. */
 export function widthOf(way: Way): number {
   const { highway = "", width = "", oneway } = way.tags;
-  const said = Number.parseFloat(width);
+  const metric = /^([0-9]+(?:[.][0-9]+)?) *(?:m)?$/i.exec(width.trim());
+  const feet = /^([0-9]+(?:[.][0-9]+)?) *(?:ft|' *(?:(\d+)")?)$/i.exec(width.trim());
+  const said = metric ? Number(metric[1]) : feet ? (Number(feet[1]) + Number(feet[2] ?? 0) / 12) * 0.3048 : 0;
   if (said >= (onFoot(way) ? 1.2 : 2.5) && said <= 30) return said;
   const usual = WIDTHS[highway] ?? WALKS[highway] ?? 5;
   if (onFoot(way)) return usual;

@@ -33,6 +33,8 @@ export interface Area {
 }
 
 export interface Outline {
+  roofColor?: string | undefined;
+  facadeColor?: string | undefined;
   shape: Point[];
   kind: string; // what it is used for, or ""
   height: number; // metres, 0 if nobody knows

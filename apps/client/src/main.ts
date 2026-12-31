@@ -1118,7 +1118,15 @@ async function whichTown(): Promise<TownFile | null> {
 
 /** The town in `?town=`: one built on this device, or one the server has. A lone page only has Nelson Bay. */
 async function builtHere(): Promise<TownFile | null> {
-  const id = new URLSearchParams(location.search).get("town");
+  const query = new URLSearchParams(location.search);
+  // Developer comparison laps never overwrite a town on the player's shelf.
+  if (import.meta.env.DEV && query.get("review") === "nelson-bay") {
+    const json = query.has("original")
+      ? await import("../../../tools/reference/original.json?raw")
+      : await import("../../../tools/reference/nelson-bay.json?raw");
+    return JSON.parse(json.default) as TownFile;
+  }
+  const id = query.get("town");
   if (!id || import.meta.env.MODE === "single") return null;
   const file = await (isKey(id) ? fetchTown(id) : take(id)).catch(() => null);
   if (!file) location.replace("./maker.html");

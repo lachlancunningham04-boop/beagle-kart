@@ -162,6 +162,12 @@ function around(flat: Flat, zoom: number, reach: number): Point[] {
   return out;
 }
 
+export function paintColor(value: unknown): string | undefined {
+  if (typeof value !== "string") return;
+  if (/^#[a-f0-9]{6}$/i.test(value)) return value.toLowerCase();
+  if (/^#[a-f0-9]{3}$/i.test(value)) return value.toLowerCase().replace(/[a-f0-9]/g, "$&$&");
+}
+
 async function buildings(base: string, flat: Flat): Promise<Outline[]> {
   const out = new Map<string, Outline>();
   const pieces = new Map<string, Outline & { of: string }>();
@@ -172,7 +178,7 @@ async function buildings(base: string, flat: Flat): Promise<Outline[]> {
     // One that sits across two tiles turns up in both, cut off at the edge: keep the bigger.
     const had = (layer === "building" ? out : pieces).get(id);
     if (shape.length < 3 || (had && Math.abs(area(had.shape)) >= Math.abs(area(shape)))) return;
-    const outline = { shape, kind: String(props.class ?? props.subtype ?? ""), height: Number(props.height ?? 0), floors: Number(props.num_floors ?? 0) };
+    const outline = { shape, roofColor: paintColor(props.roof_color), facadeColor: paintColor(props.facade_color), kind: String(props.class ?? props.subtype ?? ""), height: Number(props.height ?? 0), floors: Number(props.num_floors ?? 0) };
     if (layer === "building") out.set(id, outline);
     else if (layer === "building_part") pieces.set(id, { ...outline, of: String(props.building_id) });
   });
@@ -230,7 +236,7 @@ async function land(base: string, flat: Flat): Promise<Area[]> {
 }
 
 /** Every metre of hill comes in pictures, with the height hidden in the colours. */
-async function hills(flat: Flat, decode: Decode): Promise<Pick<Facts, "height" | "coarse">> {
+export async function hills(flat: Flat, decode: Decode): Promise<Pick<Facts, "height" | "coarse">> {
   const load = async (zoom: number) => {
     const held = new Map<string, { size: number; rgba: ArrayLike<number> }>();
     await Promise.all(
@@ -243,27 +249,38 @@ async function hills(flat: Flat, decode: Decode): Promise<Pick<Facts, "height" |
     return { zoom, held, whole: held.size === around(flat, zoom, VIEW).length };
   };
   // Lidar where there is some, the satellites' coarser map where there isn't.
-  let map = await load(14);
-  if (!map.whole) map = await load(12);
-  if (!map.held.size) throw new Error("No hills on the map there");
-  const { zoom, held } = map;
-  const pixel = (px: number, py: number, size: number): number | null => {
-    const tile = held.get(`${Math.floor(px / size)} ${Math.floor(py / size)}`);
-    if (!tile) return null;
-    const k = ((((py % size) + size) % size) * size + (((px % size) + size) % size)) * 4;
-    return tile.rgba[k]! * 256 + tile.rgba[k + 1]! + tile.rgba[k + 2]! / 256 - 32768;
-  };
-  const { size } = held.values().next().value!;
-  const metres = (40075017 * Math.cos((flat.lat * Math.PI) / 180)) / 2 ** zoom / size;
+  const fine = await load(14);
+  const coarse = fine.whole ? null : await load(12);
+  const maps = [fine, coarse].flatMap((map) => {
+    const tile = map?.held.values().next().value;
+    return map && tile ? [{ ...map, size: tile.size }] : [];
+  });
+  const first = maps[0];
+  if (!first) throw new Error("No hills on the map there");
   return {
-    coarse: metres,
+    coarse: (40075017 * Math.cos((flat.lat * Math.PI) / 180)) / 2 ** first.zoom / first.size,
     height(x, y) {
-      const [tx, ty] = tileAt(zoom, ...flat.lonlat(x, y));
-      const [u, v] = [tx * size - 0.5, ty * size - 0.5];
-      const [i, j] = [Math.floor(u), Math.floor(v)];
-      const [a, b] = [u - i, v - j];
-      const at = (di: number, dj: number) => pixel(i + di, j + dj, size) ?? 0;
-      return (1 - b) * ((1 - a) * at(0, 0) + a * at(1, 0)) + b * ((1 - a) * at(0, 1) + a * at(1, 1));
+      const ll = flat.lonlat(x, y);
+      let sum = 0;
+      let weight = 0;
+      for (const { zoom, held, size } of maps) {
+        const [tx, ty] = tileAt(zoom, ...ll);
+        const u = tx * size - 0.5, v = ty * size - 0.5;
+        const i = Math.floor(u), j = Math.floor(v);
+        // Only fill the missing share of the bilinear sample from lower resolution.
+        const remaining = 1 - weight;
+        for (const px of [i, i + 1]) for (const py of [j, j + 1]) {
+          const tile = held.get(`${Math.floor(px / size)} ${Math.floor(py / size)}`);
+          if (!tile) continue;
+          const k = ((py % size) * size + px % size) * 4;
+          const w = remaining * (1 - Math.abs(px - u)) * (1 - Math.abs(py - v));
+          sum += w * (tile.rgba[k]! * 256 + tile.rgba[k + 1]! + tile.rgba[k + 2]! / 256 - 32768);
+          weight += w;
+        }
+        if (weight >= 1 - 1e-10) break;
+      }
+      if (!weight) throw new Error("Missing elevation data inside the town");
+      return sum / weight;
     },
   };
 }
