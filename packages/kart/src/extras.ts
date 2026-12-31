@@ -2,6 +2,7 @@
 // doesn't mention them. They go by the shape of the road, so every phone and the server put
 // them in the same places, on towns built before there were any too.
 
+import { storey } from "./fork";
 import { FEEL, type SimKart } from "./kart";
 import { cos, length, sin, wrapAngle } from "./math";
 import type { Road } from "./road";
@@ -43,6 +44,7 @@ function lay(road: Road): Extras {
   const free = (d: number, room: number) =>
     d > 90 &&
     d < finish - 50 &&
+    !road.forks.some((f) => [f.from, f.from + f.span - 24].some((s) => near(road, start + d, s - room, s + 24 + room))) &&
     !road.rings.some((r) => near(road, start + d, r.from - room - 12, r.from + r.span + room)) &&
     !road.scents.some((t) => near(road, start + d, t.start - room, t.end + room));
 
@@ -94,6 +96,7 @@ function near(road: Road, s: number, from: number, to: number): boolean {
 
 /** Whether a kart is on an arrow, and going the way it points. */
 export function onPad(road: Road, kart: SimKart): boolean {
+  if (storey(road, kart)) return false;
   return extras(road).pads.some(({ x, y, heading }) => {
     const [dx, dy] = [kart.x - x, kart.y - y];
     if (length(dx, dy) > 6) return false;

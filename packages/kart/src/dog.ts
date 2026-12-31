@@ -1,9 +1,10 @@
 import type { RaceState } from "@beagle/protocol";
+import { perils } from "./fork";
 import { type Controls, FEEL, followRoad, NO_INPUT, type SimKart, STEP_HZ } from "./kart";
 import { atan2, cos, sin, wrapAngle } from "./math";
 import { progress } from "./race";
 import { roll } from "./rng";
-import type { Ring, Road } from "./road";
+import type { Ring, Road, Way } from "./road";
 
 const WORTH_IT = 1.45; // how much further a dog will go for a change
 
@@ -43,6 +44,11 @@ export function botDrives(road: Road, race: RaceState, kart: SimKart, bot: Bot):
 
 /** The dog takes the wheel: it follows the road, and its nose where there is a scent. `only` keeps it to one lane. */
 export function dogDrives(road: Road, kart: SimKart, only: number | null = null, usual = 0): Controls {
+  const down = road.forks[kart.fork - 1] ?? road.forks.find((w, i) => {
+    const along = road.between(w.from, kart.s);
+    return along > -2 && along < w.apart[0] && fancies(kart, i, w.kind === "street" ? 2 : 3);
+  });
+  if (down) return { ...followRoad(down.road, { ...kart, s: down.inner(kart.s) }, dodge(down, kart)), drift: false };
   const ring = road.rings.find((r) => {
     const along = road.between(r.from, kart.s);
     return along > -18 && along < r.span + 2;
@@ -73,6 +79,17 @@ export function dogDrives(road: Road, kart: SimKart, only: number | null = null,
 function lapOf(ring: Ring, kart: SimKart): boolean {
   if (kart.finishTick >= 0 || kart.round > 50) return false;
   return Math.sqrt((kart.x - ring.x) ** 2 + (kart.y - ring.y) ** 2) < ring.outer - 1 && mood(kart, 5) === 4;
+}
+
+/** Whether it'll go down a fork on this lap: about one time in `of`. */
+const fancies = (kart: SimKart, i: number, of: number): boolean => kart.finishTick < 0 && mood({ ...kart, lap: kart.lap * 3 + i } as SimKart, of) === 0;
+
+/** Where to be for the next thing to watch out for down there. Some days it forgets to look. */
+function dodge(way: Way, kart: SimKart): number {
+  if (mood(kart, 4) === 3) return 0;
+  const along = way.inner(kart.s);
+  const next = perils(way).find((p) => p.along > along - 1);
+  return next && next.along - along < 24 ? -next.side * 1.7 : 0;
 }
 
 /** Round and round, holding a line half way out. */

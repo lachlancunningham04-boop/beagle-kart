@@ -5,7 +5,8 @@
 // v7 has the ways to play (mates, a cup, a quick race), bots, points, items, the start boost and
 // tailing, and what goes on in the Yard before a race. v8 lets anyone
 // ask for more time before it starts. v9 has jumps, hopping over people, the boost for a whole lap
-// of a roundabout, roads with no fence, and what everybody's wearing. Every change bumps PROTOCOL_VERSION.
+// of a roundabout, roads with no fence, what everybody's wearing, and places the road splits in
+// two, one way of it maybe underground. Every change bumps PROTOCOL_VERSION.
 //
 // Units everywhere: metres, seconds, radians.
 // Axes: x east, y north. Heading 0 points along +x and grows anticlockwise, so steering
@@ -60,6 +61,7 @@ export interface KartState {
   close: number; // seconds stuck behind somebody where there's no room to pass
   round: number; // radians turned round the roundabout it's in; 99 once it's had its boost
   turbo: number; // seconds left of the big boost, on top of boostLeft
+  fork: number; // which of CourseFile.forks it's gone down, counting from 1; 0 on the lap
 }
 
 /** Something loose on the road. */
@@ -70,6 +72,7 @@ export interface Loose {
   y: number;
   s: number;
   lateral: number;
+  fork: number; // as for a kart; `s` and `lateral` are still the lap's `s` and that way's lateral
   untilTick: number;
 }
 
@@ -252,6 +255,20 @@ export type Round = [x: number, y: number, island: number, outer: number];
 /** Where there's no fence, and how many metres of rough there is each side to run wide on. */
 export type Soft = [from: number, to: number, rough: number];
 
+/** What the other way at a fork is. A street is out in the open and the rest are underground. */
+export type ForkKind = "street" | "drain" | "mine" | "cave" | "ice";
+
+/**
+ * Another way to get from one place on the lap to a later one. Its path starts and ends on the
+ * centreline, pointing the way the race goes, and only leaves it once.
+ */
+export interface Fork {
+  kind: ForkKind;
+  from: number; // s where it leaves
+  to: number; // and where it's back
+  path: Array<[x: number, y: number, width: number]>; // every 2 m
+}
+
 /** A frozen course edition: the same file on every phone and the server. */
 export interface CourseFile {
   id: string;
@@ -266,6 +283,7 @@ export interface CourseFile {
   rounds?: Round[]; // roundabouts the road goes through, open all the way round
   humps?: number[]; // s of everything that sends a kart into the air
   soft?: Soft[]; // stretches with no fence
+  forks?: Fork[]; // other ways round
   grid: Array<[x: number, y: number, heading: number]>; // front row first
 }
 
@@ -300,6 +318,7 @@ export function courseFingerprint(course: Omit<CourseFile, "fingerprint">): stri
     ...(course.rounds ?? []).flatMap((r) => ["r", ...r.map(cm)]),
     ...(course.humps?.length ? ["h", ...course.humps.map(cm)] : []),
     ...(course.soft ?? []).flatMap((s) => ["f", ...s.map(cm)]),
+    ...(course.forks ?? []).flatMap((f) => ["w", f.kind, cm(f.from), cm(f.to), ...f.path.flatMap((p) => p.map(cm))]),
   ].join(",");
   let hash = 0xcbf29ce484222325n;
   for (let i = 0; i < text.length; i++) {

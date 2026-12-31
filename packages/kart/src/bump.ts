@@ -1,4 +1,5 @@
 import { height, hopping } from "./air";
+import { aside, choose, storey } from "./fork";
 import { FEEL, type SimKart, scrape } from "./kart";
 import { cos, sin, wrapAngle } from "./math";
 import type { Road } from "./road";
@@ -17,6 +18,7 @@ export function bump(road: Road, karts: SimKart[], mine?: string): void {
       const a = karts[i]!;
       const b = karts[j]!;
       if (a.outTick >= 0 || b.outTick >= 0) continue;
+      if (storey(road, a) !== storey(road, b)) continue; // one of them is underneath
       if (hopping(a) || hopping(b) || Math.abs(height(a) - height(b)) > 0.7) continue; // over the top
       if (mine === undefined || a.id === mine || b.id === mine) touch(road, a, b);
     }
@@ -55,8 +57,10 @@ function touch(road: Road, a: SimKart, b: SimKart): void {
     a.speed *= slow;
     b.speed *= slow;
   }
-  scrape(a, road);
-  scrape(b, road);
+  for (const kart of [a, b]) {
+    aside(kart, road, (on) => scrape(kart, on));
+    choose(kart, road);
+  }
 }
 
 /** Move two karts apart by the same amount each, along and across the way they face. */

@@ -1,4 +1,4 @@
-import type { CourseFile } from "@beagle/protocol";
+import type { CourseFile, Fork, ForkKind } from "@beagle/protocol";
 import { atan2, cos, length, sin, wrapAngle } from "./math";
 
 export interface RoadPose {
@@ -44,6 +44,22 @@ export interface Ring {
   detour: Road;
 }
 
+/** The other way at a fork, as a road of its own. */
+export interface Way {
+  kind: ForkKind;
+  from: number; // s where it leaves the lap
+  span: number; // metres of lap it goes round
+  road: Road;
+  apart: [number, number]; // metres along it where it's clear of the lap, and where it isn't any more
+  /** Metres along it for somewhere on the lap, and back. */
+  inner: (s: number) => number;
+  outer: (along: number) => number;
+  /** Whether it and the lap are still side by side there. */
+  mouth: (along: number) => boolean;
+  /** Whether that part of the lap is next to one of its ends. */
+  near: (s: number) => boolean;
+}
+
 /** One side of the road going past a roundabout: where its edge leaves the street for the ring. */
 interface Rim {
   from: number; // metres from the ring's own `from`
@@ -68,6 +84,8 @@ export class Road {
   readonly raceLength: number;
   readonly scents: Scent[];
   readonly rings: Ring[];
+  readonly forks: Way[];
+  private leaves: [lap: Road, way: Way] | null = null; // what it comes off, on the road down a fork
   private readonly rims = new Map<string, Rim>();
   private readonly line: CourseFile["centreline"];
   private readonly s: number[] = [0];
@@ -93,6 +111,7 @@ export class Road {
     this.raceLength = closed ? this.length * course.laps : gates[gates.length - 1]! - gates[0]!;
     this.rings = [];
     for (const round of course.rounds ?? []) this.rings.push(this.ring(round));
+    this.forks = (course.forks ?? []).map((fork) => this.way(fork));
     this.scents = course.scentLines.map(({ width, path }) => {
       const spots = path.map(([x, y]) => this.locate(x, y));
       const [mx, my] = path[path.length >> 1]!;
@@ -183,6 +202,13 @@ export class Road {
 
   /** Metres off the edge of the road, below 0 on it. A roundabout's island is off it too. */
   gap(x: number, y: number, near?: number): number {
+    const gap = this.off(x, y, near);
+    if (gap <= 0 || near === undefined) return gap;
+    return Math.min(gap, ...this.beyond(near).map(([road, s]) => road.off(x, y, s)));
+  }
+
+  /** The same, of this road alone. */
+  private off(x: number, y: number, near?: number): number {
     const spot = this.nearest(x, y, near);
     const arm = Math.abs(spot.lateral) - this.at(spot.s).width / 2;
     const ring = this.ringAt(x, y, near, Infinity);
@@ -205,8 +231,28 @@ export class Road {
     return length(x - ring.x, y - ring.y) > ring.outer && this.inArm(ring, this.nearest(x, y, near), VERGE) ? null : ring;
   }
 
-  /** What's in the way of something `body` metres wide each side. Null if nothing is. */
+  /** What's in the way of something `body` metres wide each side. Null if nothing is, or it's where a fork opens up. */
   wall(x: number, y: number, near: number, body: number): Wall | null {
+    const wall = this.fence(x, y, near, body);
+    return wall && this.beyond(near).some(([road, s]) => !road.fence(x, y, s, body)) ? null : wall;
+  }
+
+  /** The other ways there are to go from here, where they're still side by side. */
+  private beyond(near: number): Array<[road: Road, s: number]> {
+    if (this.leaves) {
+      const [lap, way] = this.leaves;
+      return way.mouth(near) ? [[lap, way.outer(near)]] : [];
+    }
+    return this.forks.filter((w) => w.near(near)).map((w) => [w.road, w.inner(near)]);
+  }
+
+  /** Whether the fence is open for a fork round about here. */
+  isOpen(s: number): boolean {
+    return this.beyond(s).length > 0;
+  }
+
+  /** What's in the way with no fork to go down. */
+  fence(x: number, y: number, near: number, body: number): Wall | null {
     const spot = this.nearest(x, y, near);
     const here = this.at(spot.s);
     const limit = here.width / 2 + this.verge(spot.s) - body;
@@ -273,6 +319,41 @@ export class Road {
     return s + step;
   }
 
+  /** Works out the road down a fork, and where it's clear of this one. */
+  private way({ kind, from, to, path }: Fork): Way {
+    const road = this.other(path);
+    const span = this.wrap(to - from);
+    const { length: long } = road;
+    const clear = (first: number, step: number) => {
+      let along = first;
+      for (; along > 0 && along < long; along += step) {
+        const p = road.at(along);
+        const { s, lateral } = this.nearest(p.x, p.y, from + (step > 0 ? along : span - (long - along)));
+        if (Math.abs(lateral) > this.at(s).width / 2 + this.verge(s) + p.width / 2 + VERGE) break;
+      }
+      return along;
+    };
+    const apart: [number, number] = [clear(1, 0.5), clear(long - 1, -0.5)];
+    // It keeps step with the lap at both ends, so nothing jumps, and makes up the difference in between.
+    const [a, b] = [apart[0], Math.max(apart[0] + 1, apart[1])];
+    const [near, far] = [a, span - (long - b)];
+    const share = Math.max(1, far - near) / (b - a);
+    const inner = (s: number) => {
+      const d = this.between(from, s);
+      return d <= near ? d : d >= far ? d - far + b : a + (d - near) / share;
+    };
+    const outer = (d: number) => this.wrap(from + (d <= a ? d : d >= b ? d - b + far : near + (d - a) * share));
+    const mouth = (d: number) => (d > 0 && d < a) || (d > b && d < long);
+    const way: Way = { kind, from, span, road, apart, inner, outer, mouth, near: (s) => mouth(inner(s)) };
+    road.leaves = [this, way];
+    return way;
+  }
+
+  /** An open bit of road with nothing on it, on the same course. */
+  private other(centreline: CourseFile["centreline"]): Road {
+    return new Road({ ...this.course, closed: false, laps: 1, centreline, gates: [0, centreline.length], scentLines: [], rounds: [], humps: [], soft: [], forks: [] });
+  }
+
   /** Works out everything about a roundabout from the circle it is and the road through it. */
   private ring([x, y, island, outer]: readonly [number, number, number, number]): Ring {
     const away = (s: number) => {
@@ -327,17 +408,7 @@ export class Road {
         path[i] = [mx, my];
       }
     }
-    const detour = new Road({
-      ...this.course,
-      closed: false,
-      laps: 1,
-      centreline: path.map(([a, b]) => [a, b, outer - island]),
-      gates: [0, path.length],
-      scentLines: [],
-      rounds: [],
-      humps: [],
-      soft: [],
-    });
+    const detour = this.other(path.map(([a, b]) => [a, b, outer - island]));
     return { x, y, island, outer, from, span, turn, start, sweep, detour };
   }
 

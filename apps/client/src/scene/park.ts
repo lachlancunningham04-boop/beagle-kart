@@ -377,7 +377,7 @@ const GRASS = new THREE.Color("#8ed968");
 function parked(id: string, x: number, y: number): KartState {
   return {
     id, x, y, heading: Math.PI / 2, slip: 0, speed: 0, driftDir: 0, driftCharge: 0, boostLeft: 0, scent: [], s: 0, lap: 0, nextGate: 0, finishTick: -1,
-    bot: false, rev: 0, tail: 0, item: null, bags: 0, dizzy: 0, cone: 0, outTick: -1, air: 0, leap: 0, close: 0, round: 0, turbo: 0,
+    bot: false, rev: 0, tail: 0, item: null, bags: 0, dizzy: 0, cone: 0, outTick: -1, air: 0, leap: 0, close: 0, round: 0, turbo: 0, fork: 0,
   };
 }
 

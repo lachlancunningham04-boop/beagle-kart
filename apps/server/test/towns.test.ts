@@ -94,6 +94,7 @@ test("anything that isn't a sound town is turned away", async () => {
     "its grid": bent((f) => f.course.grid.pop()),
     "its laps": bent((f) => (f.course.laps = 1e9)),
     "its roundabouts": bent((f) => (f.course.rounds![0]![0] += 300)),
+    "its other ways round": bent((f) => (f.course.forks = [{ kind: "drain", from: 100, to: 300, path: Array.from({ length: 30 }, (_, i) => [i * (i > 9 ? 9 : 2), 0, 6]) }])),
     "its landmarks": bent((f) => (f.landmarks = [["<img>" as "q1", 0, 0, 0, 0]])),
     "its garden fences": bent((f) => (f.fences = [["<img>" as "brick", 0, [[0, 0], [4, 0]]]])),
     "its buildings": { ...town, buildings: null as unknown as [] },

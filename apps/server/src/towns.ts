@@ -180,9 +180,14 @@ export function checkTown(file: unknown): CourseFile {
       rounds.every((r) => place(r, 4) && number(r[2], 2, 40) && number(r[3], r[2] + 4, r[2] + 20) && line.some(([x, y]) => Math.abs(Math.hypot(x - r[0], y - r[1]) - (r[2] + r[3]) / 2) < 6)),
     "its roundabouts",
   );
-  const { humps = [], soft = [] } = course;
+  const { humps = [], soft = [], forks = [] } = course;
   need(list(humps, 0, 60) && humps.every((s) => number(s, 0, long)), "its humps");
   need(list(soft, 0, 200) && soft.every((r) => list(r, 3, 3) && number(r[0], 0, long) && number(r[1], r[0] + 1, long + 1) && number(r[2], 1, 12)), "its rough");
+  need(
+    list(forks, 0, 6) &&
+      forks.every((f) => thing(f) && /^(street|drain|mine|cave|ice)$/.test(String(f.kind)) && number(f.from, 0, long) && number(f.to, f.from + 40, long) && list(f.path, 20, 500) && f.path.every((p) => place(p, 3) && number(p[2], 3, 20)) && f.path.every(([x, y], i) => !i || number(Math.hypot(x - f.path[i - 1]![0], y - f.path[i - 1]![1]), 0.5, 4))),
+    "its other ways round",
+  );
   need(courseFingerprint(course) === course.fingerprint, "its fingerprint");
 
   need(list(file.box, 4, 4) && file.box.every((v) => number(v, -FURTHEST, FURTHEST)), "its edges");
@@ -210,6 +215,7 @@ export function checkTown(file: unknown): CourseFile {
     ...(rounds.length ? { rounds } : {}),
     ...(course.humps && { humps }),
     ...(course.soft && { soft }),
+    ...(course.forks && { forks: forks.map(({ kind, from, to, path }) => ({ kind, from, to, path })) }),
   };
   return withHumps(race, bumps as Array<[number, string]>); // the ones built before anything could jump
 }

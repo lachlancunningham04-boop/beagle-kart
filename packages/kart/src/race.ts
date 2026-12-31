@@ -2,7 +2,8 @@ import { RULES, type CourseFile, type HotScent, type RaceState, type Rules } fro
 import { hopOver } from "./air";
 import { bump } from "./bump";
 import { extras, onPad } from "./extras";
-import { scramble, tail } from "./items";
+import { caught } from "./fork";
+import { hit, scramble, tail } from "./items";
 import { type Controls, coast, FEEL, NO_INPUT, rev, type SimKart, STEP_HZ, spawn, step } from "./kart";
 import { Road } from "./road";
 
@@ -62,9 +63,10 @@ export function stepRace(
     }
     const { kart } = result;
     if (kart.finishTick < 0) {
-      tail(kart, were);
+      tail(kart, road, were);
       hopOver(kart, road, were);
       if (kart.air <= 0 && onPad(road, kart)) kart.boostLeft = Math.max(kart.boostLeft, FEEL.dashBoost);
+      if (caught(road, kart, race.tick)) hit(kart);
     }
     return kart;
   });

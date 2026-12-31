@@ -1,5 +1,6 @@
 import type { HotScent, InputPacket, KartState } from "@beagle/protocol";
 import { jump } from "./air";
+import { aside, choose } from "./fork";
 import { atan2, cos, length, sin, wrapAngle } from "./math";
 import type { Road } from "./road";
 
@@ -112,6 +113,7 @@ export function spawn(id: string, slot: number, road: Road): SimKart {
     close: 0,
     round: 0,
     turbo: 0,
+    fork: 0,
     scent: road.course.scentLines.map(() => 0),
   };
 }
@@ -144,7 +146,8 @@ export function step(
 ): StepResult {
   const kart: SimKart = { ...before, scent: [...before.scent] };
   const done = kart.finishTick >= 0;
-  drive(kart, done ? afterFlag(road, kart) : input, road, done);
+  aside(kart, road, (on) => drive(kart, done ? afterFlag(on, kart) : input, on, done));
+  choose(kart, road);
   if (done) return { kart, lit: [] };
   passGates(kart, road, before.s, tick);
   return { kart, lit: sniff(kart, road, tick, hotScents) };
@@ -260,6 +263,7 @@ function inside(road: Road, kart: SimKart): number {
     return far - ring.island - FEEL.kartHalfWidth - (kart.speed * FEEL.insideSight * Math.max(0, c * x + d * y)) / Math.max(1, far);
   }
   const { s, lateral } = road.locate(kart.x, kart.y, kart.s);
+  if (road.isOpen(s)) return Infinity; // it might be going down there
   const here = road.at(s);
   const into = -wrapAngle(kart.heading - here.heading) * kart.driftDir;
   return reach(road, s) + kart.driftDir * lateral - kart.speed * FEEL.insideSight * Math.max(0, sin(into));
@@ -314,6 +318,13 @@ function engine(kart: SimKart, brake: boolean, rough: number | false, hold = Inf
  * up to the road and keep going. A phone uses this for everyone else.
  */
 export function coast(before: SimKart, road: Road): SimKart {
+  const way = road.forks[before.fork - 1];
+  if (way) {
+    const kart = coast({ ...before, s: way.inner(before.s) }, way.road);
+    kart.s = way.outer(kart.s);
+    choose(kart, road);
+    return kart;
+  }
   const detour = road.detourAt(before.x, before.y, before.s)?.detour;
   if (detour) {
     const kart = coast({ ...before, s: detour.locate(before.x, before.y).s }, detour);
@@ -392,6 +403,7 @@ function sniff(kart: SimKart, road: Road, tick: number, hotScents: readonly HotS
   const lit: number[] = [];
   road.scents.forEach(({ start, end, width, path, needs }, i) => {
     const followed = kart.scent[i]!;
+    if (kart.fork) return;
     if (kart.s < start || followed < 0) return;
     const off = Math.min(...path.map(([x, y]) => length(x - kart.x, y - kart.y)));
     const on = off <= width / 2;

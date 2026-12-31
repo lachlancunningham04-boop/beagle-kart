@@ -1,6 +1,7 @@
 // Getting off the ground: over humps and crossings, and over whoever's in front where there's no
 // room to go round them. The road's flat as far as the race knows, so a jump is only a time.
 
+import { aside, storey } from "./fork";
 import { DT, FEEL, type SimKart } from "./kart";
 import { cos, sin } from "./math";
 import type { Road } from "./road";
@@ -32,8 +33,8 @@ export const thin = (road: Road, s: number): boolean => road.at(s).width < FEEL.
 export function hopOver(kart: SimKart, road: Road, others: readonly SimKart[]): void {
   if (kart.air > 0) return;
   const [c, s] = [cos(kart.heading), sin(kart.heading)];
-  const stuck = kart.speed < 9 || !thin(road, kart.s) ? undefined : others.find((o) => {
-    if (o.id === kart.id || o.outTick >= 0 || o.air > 0) return false;
+  const stuck = kart.speed < 9 || !aside(kart, road, (on) => thin(on, kart.s)) ? undefined : others.find((o) => {
+    if (o.id === kart.id || o.outTick >= 0 || o.air > 0 || storey(road, o) !== storey(road, kart)) return false;
     const [dx, dy] = [o.x - kart.x, o.y - kart.y];
     const ahead = dx * c + dy * s;
     return ahead > FEEL.kartLength * 0.5 && ahead < FEEL.closeFar && Math.abs(dy * c - dx * s) < FEEL.closeWide && cos(o.heading - kart.heading) > 0.6;

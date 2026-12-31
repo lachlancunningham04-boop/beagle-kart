@@ -2,6 +2,7 @@ export * from "./air";
 export * from "./bump";
 export * from "./dog";
 export * from "./extras";
+export * from "./fork";
 export * from "./items";
 export * from "./kart";
 export * from "./race";

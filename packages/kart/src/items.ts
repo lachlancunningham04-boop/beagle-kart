@@ -3,6 +3,7 @@
 
 import type { Item, Loose, RaceState } from "@beagle/protocol";
 import { BAG_REACH, extras } from "./extras";
+import { aside, storey } from "./fork";
 import { type Controls, DT, FEEL, type SimKart, STEP_HZ, spinning } from "./kart";
 import { cos, length, sin } from "./math";
 import { progress } from "./race";
@@ -31,10 +32,10 @@ export function rummage(seed: number, kart: SimKart, behind: number): Item {
 }
 
 /** Sit on a tail until the ears go flat, then pull out: that's a slingshot. Changes the kart. */
-export function tail(kart: SimKart, others: readonly SimKart[]): void {
+export function tail(kart: SimKart, road: Road, others: readonly SimKart[]): void {
   const [c, s] = [cos(kart.heading), sin(kart.heading)];
   const on = others.some((o) => {
-    if (o.id === kart.id || o.outTick >= 0 || o.speed < 14) return false;
+    if (o.id === kart.id || o.outTick >= 0 || o.speed < 14 || storey(road, o) !== storey(road, kart)) return false;
     const [dx, dy] = [o.x - kart.x, o.y - kart.y];
     const ahead = dx * c + dy * s;
     return ahead > FEEL.kartLength * 0.8 && ahead < FEEL.tailFar && Math.abs(dy * c - dx * s) < FEEL.tailWide && cos(o.heading - kart.heading) > 0.8;
@@ -47,7 +48,7 @@ export function tail(kart: SimKart, others: readonly SimKart[]): void {
 }
 
 /** Something hit it. A cone takes one for you. */
-function hit(kart: SimKart): void {
+export function hit(kart: SimKart): void {
   if (kart.dizzy > 0) return;
   if (kart.cone > 0) {
     kart.cone = 0;
@@ -81,6 +82,7 @@ export function scramble(road: Road, race: RaceState, pressed: ReadonlyMap<strin
     if ((race.bags[i] ?? 0) > tick) return;
     let [winner, nearest]: [SimKart | null, number] = [null, BAG_REACH];
     for (const kart of on) {
+      if (storey(road, kart)) continue;
       const far = length(kart.x - bag.x, kart.y - bag.y);
       if (far < nearest) [winner, nearest] = [kart, far];
     }
@@ -93,7 +95,7 @@ export function scramble(road: Road, race: RaceState, pressed: ReadonlyMap<strin
 
   race.loose = race.loose.filter((l) => {
     const reach = l.kind === "ball" ? BALL.reach : MUD.reach;
-    const found = on.find((k) => k.air <= 0 && (k.id !== l.by || l.kind === "mud") && length(k.x - l.x, k.y - l.y) < reach + FEEL.kartHalfWidth * 0.4);
+    const found = on.find((k) => k.air <= 0 && storey(road, k) === storey(road, l) && (k.id !== l.by || l.kind === "mud") && length(k.x - l.x, k.y - l.y) < reach + FEEL.kartHalfWidth * 0.4);
     if (found) hit(found);
     return !found;
   });
@@ -105,19 +107,27 @@ function use(road: Road, race: RaceState, kart: SimKart, item: Item): void {
   else {
     const away = item === "ball" ? 2.6 : -3.6; // one's thrown, the other's kicked out behind
     const [x, y] = [kart.x + cos(kart.heading) * away, kart.y + sin(kart.heading) * away];
-    const { s, lateral } = road.locate(x, y, kart.s);
-    race.loose.push({ kind: item, by: kart.id, x, y, s, lateral, untilTick: race.tick + (item === "ball" ? BALL : MUD).ticks });
+    const { lateral } = aside(kart, road, (on) => on.locate(x, y, kart.s));
+    race.loose.push({ kind: item, by: kart.id, x, y, s: kart.s, lateral, fork: kart.fork, untilTick: race.tick + (item === "ball" ? BALL : MUD).ticks });
     if (race.loose.length > MOST_LOOSE) race.loose.shift();
   }
 }
 
 /** A ball runs along the road, and leans towards whoever is next. */
 function bounce(road: Road, ball: Loose, karts: readonly SimKart[]): Loose {
+  const way = road.forks[ball.fork - 1];
+  if (way) {
+    const [from, down] = [way.inner(ball.s), karts.filter((k) => k.fork === ball.fork).map((k) => ({ ...k, s: way.inner(k.s), fork: 0 }))];
+    const next = { ...bounce(way.road, { ...ball, s: from, fork: 0 }, down), fork: ball.fork };
+    if (next.s < way.apart[1]) return { ...next, s: way.outer(next.s) };
+    const { s, lateral } = road.locate(next.x, next.y, way.outer(next.s)); // out the other end
+    return { ...next, s, lateral, fork: 0 };
+  }
   const s = road.wrap(ball.s + BALL.speed * DT);
   let [aim, nearest] = [ball.lateral, BALL.sees];
   for (const kart of karts) {
     const ahead = road.between(ball.s, kart.s);
-    if (kart.id === ball.by || ahead <= 0 || ahead >= nearest) continue;
+    if (kart.id === ball.by || kart.fork || ahead <= 0 || ahead >= nearest) continue;
     [aim, nearest] = [road.locate(kart.x, kart.y, kart.s).lateral, ahead];
   }
   const most = road.at(s).width / 2;
