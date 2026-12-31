@@ -133,7 +133,9 @@ export function homes(site: Site, buildings: Building[], { ground, bays }: Paint
     const [right, rightUp] = reach(long, 1, SIDE, (a) => [at(a, -1.5), at(a, -deep * 0.6)]);
     const [behind, behindUp] = reach(-deep, -1, BACK, (o) => [at(long * 0.25, o), at(long * 0.75, o)]);
     const [a0, a1, back] = [-left, long + right, -deep - behind];
-    const front = Math.min(gap, 14) - 2.1; // behind the footpath
+    // Behind the footpath, wherever that is.
+    let front = Math.min(gap, 14) - 2.1;
+    for (let go = 0; go < 9 && hard.near(...at(long / 2, front), 0.4); go++) front -= 0.35;
 
     const terrace = b.style === "terrace" || (left < 1.2 && right < 1.2);
     const mix = kit.fronts ?? FRONTS[environment];

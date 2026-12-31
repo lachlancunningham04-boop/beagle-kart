@@ -87,7 +87,7 @@ function firstRoom(site: Site, wide: number, deep: number) {
   return null;
 }
 
-function trees(site: Site, kinds: Growing, buildings: Building[], { islands, gardens }: Painting, put: Put): void {
+function trees(site: Site, kinds: Growing, buildings: Building[], { islands, strip, gardens }: Painting, put: Put): void {
   const { survey, box, road, dice, taken } = site;
   const { facts } = survey;
   const spots: Array<{ x: number; y: number; kind: string; scale: number; far: number }> = [];
@@ -106,6 +106,14 @@ function trees(site: Site, kinds: Growing, buildings: Building[], { islands, gar
   for (const [x, y] of islands) {
     crowns.disc(x, y, 1.6);
     spots.push({ x, y, kind: dice.pick(kinds.street), scale: dice.between(0.6, 0.8), far: site.gap(x, y).gap });
+  }
+
+  // Street trees, on the grass by the kerb. `free` says no this close to a street.
+  for (const [x, y] of strip) {
+    const { gap } = site.gap(x, y);
+    if (dice.roll() < 0.62 || gap < FENCE + 1.5 || site.solid.near(x, y, 2.4) || crowns.near(x, y, 3) || survey.seaward(x, y) > -3) continue;
+    crowns.disc(x, y, 1.6);
+    spots.push({ x, y, kind: dice.pick(kinds.street), scale: dice.between(0.55, 0.9), far: gap });
   }
 
   const needles = [kinds.wild.find((k) => k.endsWith("fir")) ?? "pine"];

@@ -409,6 +409,16 @@ describe("environments", () => {
     }
   });
 
+  test("side streets have a footpath, and nobody has built on it or raced over it", { timeout: 30_000 }, () => {
+    for (const name of ["nelson-bay", "temora"] as const) {
+      const file = planTown(towns[name]!, towns[name]!.laps[0]!);
+      const road = new Road(file.course);
+      const walks = file.ground.flatMap((s) => (s.paint === "path" && "line" in s && s.width === 1.5 ? [s.line] : []));
+      expect(walks.reduce((sum, line) => sum + geo.lengthOf(line), 0)).toBeGreaterThan(1000);
+      for (const line of walks) for (const [x, y] of line) expect(road.gap(x, y)).toBeGreaterThan(3);
+    }
+  });
+
   test("the lap is made of what the map says the street is", { timeout: 30_000 }, () => {
     const facts = saved("temora");
     const dirt = survey({ ...facts, ways: facts.ways.map((w) => ({ ...w, tags: { ...w.tags, surface: "unpaved" } })) }, "temora");

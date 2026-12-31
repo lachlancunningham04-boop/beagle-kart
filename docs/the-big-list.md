@@ -5,7 +5,7 @@ Lachlan's list from 31 December 2026, in their own words. Tick things off as the
 ## 1. World generation
 - [ ] Closer to 1:1 with the real towns
 - [ ] More of the real road network used
-- [ ] Footpaths
+- [x] Footpaths (done: real ones where the map has them, and a nature strip and footpath on other streets with houses)
 - [ ] More 3D elements overall
 - [ ] More dynamic buildings
 - [x] Better foliage (done: 18 new plants, chosen by where the town is)

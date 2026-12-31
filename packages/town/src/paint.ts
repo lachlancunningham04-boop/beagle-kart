@@ -2,6 +2,7 @@
 // game does the painting, so a whole town of it is only a few kilobytes.
 
 import { cornersOf } from "./buildings";
+import { footpaths } from "./footpaths";
 import type { Laid } from "./infrastructure";
 import { area, away, inside, lengthOf, middle, round, simplify } from "./geo";
 import type { Shores } from "./shore";
@@ -16,6 +17,7 @@ export interface Painting {
   ground: Stroke[];
   bays: Array<[x: number, y: number, turn: number]>; // to park a car in
   islands: Point[]; // a tree between the cars
+  strip: Point[]; // room for a tree between the kerb and the footpath
   gardens: Mask; // round the back of the shops
 }
 
@@ -79,7 +81,8 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
 
   for (const a of facts.areas) if (/^land_use:(pitch|track)$/.test(a.kind)) fill(ground, "pitch", a.rings, 0.5);
   ground.push(...laid.ground);
-  for (const w of streets) if (w.tags.highway !== "service") line(ground, "kerb", w.line, widthOf(w) + 3.4);
+  const { sides, paths, strip } = footpaths(site, buildings, streets, ways);
+  for (const side of [...sides, ...paths]) line(ground, side.paint, side.line, side.width);
 
   const lots = facts.ways.filter((w) => w.tags.amenity === "parking" && !/underground|multi-storey/.test(w.tags.parking ?? "") && w.line.length > 3).map((w) => w.line);
   const plan = yards(site, buildings, (full) => {
@@ -183,7 +186,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
   for (const a of facts.areas) if (/^land_use:(pitch|track|railway)$/.test(a.kind) || /^water:/.test(a.kind)) taken.fill(a.rings);
   // As many cars as a phone will draw, the ones you'll drive past first.
   const parked = bays.filter(() => dice.roll() < 0.42).map((bay) => ({ bay, far: site.gap(bay[0], bay[1]).gap }));
-  return { cover, ground, bays: parked.sort((a, b) => a.far - b.far).slice(0, CARS).map((p) => p.bay), islands, gardens: plan.spare };
+  return { cover, ground, bays: parked.sort((a, b) => a.far - b.far).slice(0, CARS).map((p) => p.bay), islands, strip, gardens: plan.spare };
 }
 
 const dot = ([x, y]: Point | readonly [number, number, ...number[]]): Point => [round(x), round(y)];
