@@ -4,7 +4,8 @@
 // you can take either way round. v6 lets a room line up towns and move on to the next one.
 // v7 has the ways to play (mates, a cup, a quick race), bots, points, items, the start boost and
 // tailing, and what goes on in the Yard before a race. v8 lets anyone
-// ask for more time before it starts. Every change bumps PROTOCOL_VERSION.
+// ask for more time before it starts. v9 has jumps, hopping over people, the boost for a whole lap
+// of a roundabout, and roads with no fence. Every change bumps PROTOCOL_VERSION.
 //
 // Units everywhere: metres, seconds, radians.
 // Axes: x east, y north. Heading 0 points along +x and grows anticlockwise, so steering
@@ -12,7 +13,7 @@
 // "s" is distance along the centreline from its first point. "Lateral" is distance off
 // the centreline, positive to the driver's left.
 
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /** What a phone sends, 60 times a second. Karts accelerate by themselves. */
 export interface InputPacket {
@@ -50,6 +51,11 @@ export interface KartState {
   dizzy: number; // seconds since something hit it, counting down; it can't be hit again until it's 0
   cone: number; // seconds left wearing one
   outTick: number; // when it was knocked out, or -1
+  air: number; // seconds until it's back on the ground
+  leap: number; // and how long that jump is in all
+  close: number; // seconds stuck behind somebody where there's no room to pass
+  round: number; // radians turned round the roundabout it's in; 99 once it's had its boost
+  turbo: number; // seconds left of the big boost, on top of boostLeft
 }
 
 /** Something loose on the road. */
@@ -234,6 +240,9 @@ export interface ScentLine {
  */
 export type Round = [x: number, y: number, island: number, outer: number];
 
+/** Where there's no fence, and how many metres of rough there is each side to run wide on. */
+export type Soft = [from: number, to: number, rough: number];
+
 /** A frozen course edition: the same file on every phone and the server. */
 export interface CourseFile {
   id: string;
@@ -246,6 +255,8 @@ export interface CourseFile {
   gates: number[]; // s of each gate in order; the first is the start line, and on a sprint the last is the finish
   scentLines: ScentLine[];
   rounds?: Round[]; // roundabouts the road goes through, open all the way round
+  humps?: number[]; // s of everything that sends a kart into the air
+  soft?: Soft[]; // stretches with no fence
   grid: Array<[x: number, y: number, heading: number]>; // front row first
 }
 
@@ -270,6 +281,8 @@ export function courseFingerprint(course: Omit<CourseFile, "fingerprint">): stri
     "k",
     ...course.grid.flatMap(([x, y, heading]) => [cm(x), cm(y), Math.round(heading * 1000)]),
     ...(course.rounds ?? []).flatMap((r) => ["r", ...r.map(cm)]),
+    ...(course.humps?.length ? ["h", ...course.humps.map(cm)] : []),
+    ...(course.soft ?? []).flatMap((s) => ["f", ...s.map(cm)]),
   ].join(",");
   let hash = 0xcbf29ce484222325n;
   for (let i = 0; i < text.length; i++) {
