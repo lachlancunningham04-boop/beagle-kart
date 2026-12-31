@@ -49,7 +49,7 @@ export function footpaths(site: Site, buildings: Building[], streets: Way[], way
       out.sides.push({ paint: "kerb", line: way.line, width: wide + 3.4 });
       continue;
     }
-    out.sides.push(surfaceOf(way) === "dirt" ? { paint: "dirt", line: way.line, width: wide + 1.8 } : { paint: "kerb", line: way.line, width: wide + 0.8 });
+    out.sides.push(/dirt|sand/.test(surfaceOf(way)) ? { paint: surfaceOf(way) as "dirt" | "sand", line: way.line, width: wide + 1.8 } : { paint: "kerb", line: way.line, width: wide + 0.8 });
     const far = share(6.4) > 0.2 ? 2.3 : 3.1;
     const quiet = /residential|unclassified/.test(highway);
     for (const side of [1, -1] as const) {
@@ -58,7 +58,7 @@ export function footpaths(site: Site, buildings: Building[], streets: Way[], way
       const [x, y, along] = spots[0]!;
       const sunny = -Math.sin(along) * side * 0.6 + Math.cos(along) * side * 0.8 > 0;
       const none = /^(no|none|separate)$/.test(sidewalk || both) || (sidewalk === "left" && side < 0) || (sidewalk === "right" && side > 0);
-      if (!mapped && !none && surfaceOf(way) !== "dirt" && (sunny || !quiet || /left|right|both|yes/.test(sidewalk || both)) && lived.at(x, y)) {
+      if (!mapped && !none && !/dirt|sand/.test(surfaceOf(way)) && (sunny || !quiet || /left|right|both|yes/.test(sidewalk || both)) && lived.at(x, y)) {
         const line = [...walk(way.line, 2.5, 0.1)].map((s) => beside(s, side, far));
         for (const run of clear(site, line, 3.4, (a, b) => !tar.near(a, b, 0.4) && !solid.near(a, b, 0.7))) out.paths.push({ paint: "path", line: run, width: 1.5 });
       }

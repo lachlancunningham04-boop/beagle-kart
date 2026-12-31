@@ -4,6 +4,7 @@ import { Dice, away, clamp, ease, holds, inside, makeGrid, readGrid, round } fro
 import type { Lap } from "./lap";
 import { Mask } from "./mask";
 import { regionOf, type Kit } from "./regions";
+import { beachOf } from "./sands";
 import { dug, reaches, type Reach } from "./spans";
 import { creeksOf, type Creek } from "./water";
 import { EDGE, type Survey } from "./survey";
@@ -61,9 +62,7 @@ export class Site {
     this.box = [snap(Math.min(...xs), -1), snap(Math.min(...ys), -1), snap(Math.max(...xs), 1), snap(Math.max(...ys), 1)];
     this.solid = new Mask(this.box, 1);
     this.taken = new Mask(this.box, 1);
-    this.beach = new Mask(this.box, 2);
-    for (const a of survey.facts.areas) if (/^land:(beach|sand)$/.test(a.kind)) this.beach.fill(a.rings);
-    for (const w of survey.facts.ways) if (w.tags.natural === "beach") this.beach.fill([w.line]);
+    this.beach = beachOf(survey.facts, this.box);
     this.lines = new Mask(this.box, 2);
     this.creeks = creeksOf(survey, this.box);
     for (const c of this.creeks) this.lines.line(c.line, c.width);

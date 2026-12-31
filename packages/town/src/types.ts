@@ -121,7 +121,7 @@ export type Environment = "coast" | "bush" | "outback" | "desert" | "tropics" | 
 export type Winter = "mild" | "cool" | "snowy";
 
 /** What a street is made of. */
-export type Surface = "asphalt" | "concrete" | "setts" | "dirt";
+export type Surface = "asphalt" | "concrete" | "setts" | "dirt" | "sand";
 
 /** What there is to bounce over. A raised crossing is a zebra on top of a table. */
 export type Bump = "mound" | "hump" | "table" | "raised" | "rumble" | "zebra";

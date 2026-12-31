@@ -113,7 +113,7 @@ export function calm(site: Site, { stands, over, busy, raised }: Laid): NonNulla
   for (let s = 0; s < road.length; s += 4) {
     const straight = [-8, 0, 12, 24].every((d) => Math.abs(Math.sin(road.at(road.wrap(s + d)).heading - road.at(road.wrap(s - 8)).heading)) < 0.12);
     const way = lap.under(s);
-    if (!way || surfaceOf(way) !== "dirt" || !road.isSoft(s)) from = s;
+    if (!way || !/dirt|sand/.test(surfaceOf(way)) || !road.isSoft(s)) from = s;
     else if (straight && s - from >= MOUNDS / 2) {
       add(s, "mound");
       from = s + MOUNDS / 2;

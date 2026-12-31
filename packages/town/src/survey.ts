@@ -9,6 +9,7 @@ import { LANDMARKS, type Known } from "./icons";
 import { bestLaps, type Landmark, type Lap, type Sights } from "./lap";
 import { Mask } from "./mask";
 import { shortCuts } from "./cuts";
+import { alongTheSand } from "./sands";
 import { kerbed } from "./kerbs";
 import { bridged, crossings } from "./spans";
 import { Underfoot, everyLap, everySprint, outdoors, raceable, roundabouts, subway } from "./streets";
@@ -78,8 +79,16 @@ export function survey(found: Facts, id: string): Survey {
     ways: [],
     landmarks: [...(sea ? [{ what: "sea", worth: 9, near: (x: number, y: number) => seaward(x, y) > -90 }] : []), ...landmarks(facts, wet.filter((a) => !salt.at(...middle(a.rings[0]!))))],
   };
-  const streets = outdoors(raceable(facts.ways, facts.areas), built);
+  let streets = outdoors(raceable(facts.ways, facts.areas), built);
   sights.landmarks.push(...levels(facts.ways, streets), ...icons(facts));
+  let sand: Way[] = [];
+  if (sea) ({ sand, streets } = alongTheSand(facts, streets, seaward, water, built));
+  if (sand.length) {
+    const track = new Mask(WHOLE, 4);
+    for (const { line } of sand) track.line(line, 10);
+    sights.landmarks.push({ what: "beach", worth: 12, ours: true, near: (x, y) => track.at(x, y) });
+  }
+  streets = [...streets, ...sand];
   const ways = [...streets, ...shortCuts(facts, streets, water, built)];
   sights.ways = ways;
   const environment = environmentOf(facts, sea);

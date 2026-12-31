@@ -39,7 +39,7 @@ const COVER: Array<[RegExp, Paint]> = [
 const CARS = 340;
 const PATCH = 6; // metres of our lap at a time
 
-const STREET: Record<Surface, Paint> = { asphalt: "street", concrete: "concrete", setts: "setts", dirt: "dirt" };
+const STREET: Record<Surface, Paint> = { asphalt: "street", concrete: "concrete", setts: "setts", dirt: "dirt", sand: "sand" };
 
 export function paintTown(site: Site, buildings: Building[], shores: Shores, laid: Laid): Painting {
   const { survey, box, road, taken, dice } = site;
@@ -117,7 +117,7 @@ export function paintTown(site: Site, buildings: Building[], shores: Shores, lai
     const { highway = "", surface = "" } = w.tags;
     if (highway === "pedestrian") line(ground, surfaceOf(w) === "setts" ? "setts" : "brick", w.line, widthOf(w));
     else if (/^(footway|path|cycleway|steps|track|bridleway)$/.test(highway) && w.tags.footway !== "crossing" && w.tags.footway !== "sidewalk") {
-      line(ground, /^(dirt|sand|ground|earth)$/.test(surface) || highway === "track" ? "dirt" : "path", w.line, widthOf(w));
+      line(ground, surface === "sand" ? "sand" : /^(dirt|ground|earth)$/.test(surface) || highway === "track" ? "dirt" : "path", w.line, widthOf(w));
     }
   }
   for (const w of facts.ways) if (w.tags.highway === "pedestrian" && w.tags.area === "yes") fill(ground, "brick", [w.line], 0.4);

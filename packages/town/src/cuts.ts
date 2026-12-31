@@ -3,6 +3,7 @@
 
 import { area, walk } from "./geo";
 import { Mask } from "./mask";
+import { sandy } from "./sands";
 import { OFF_LIMITS } from "./streets";
 import type { Box, Facts, Point, Way } from "./types";
 
@@ -26,12 +27,12 @@ export function shortCuts(facts: Facts, streets: Way[], water: Mask, built: Mask
   const doors = new Map<number, Point>();
   for (const w of streets) w.nodes.forEach((n, i) => Math.hypot(...w.line[i]!) < REACH && doors.set(n, w.line[i]!));
   const lawns = [
-    ...facts.areas.filter((a) => OPEN.test(a.kind)).map((a) => a.rings),
-    ...facts.ways.filter((w) => w.tags.amenity === "parking" && !/underground|multi-storey/.test(w.tags.parking ?? "") && !/private|^no$/.test(w.tags.access ?? "")).map((w) => [w.line]),
-  ].filter(([ring]) => ring!.length > 3 && ring!.some((p) => Math.hypot(...p) < REACH) && Math.abs(area(ring!)) > ROOMY);
+    ...facts.areas.filter((a) => OPEN.test(a.kind)).map((a) => ({ rings: a.rings, surface: sandy(a.kind) ? "sand" : "dirt" })),
+    ...facts.ways.filter((w) => w.tags.amenity === "parking" && !/underground|multi-storey/.test(w.tags.parking ?? "") && !/private|^no$/.test(w.tags.access ?? "")).map((w) => ({ rings: [w.line], surface: "dirt" })),
+  ].filter(({ rings: [ring] }) => ring!.length > 3 && ring!.some((p) => Math.hypot(...p) < REACH) && Math.abs(area(ring!)) > ROOMY);
 
   const tracks: Array<{ way: Way; long: number }> = [];
-  for (const rings of lawns) {
+  for (const { rings, surface } of lawns) {
     const grass = new Mask(boxOf(rings[0]!), 3).fill(rings);
     const near = [...doors].filter(([, p]) => grass.near(...p, 9));
     if (near.length < 2) continue;
@@ -51,7 +52,7 @@ export function shortCuts(facts: Facts, streets: Way[], water: Mask, built: Mask
             return k * 3 < 9 || k > spots.length - 4 || !roads.near(x, y, 5);
           });
         });
-        if (line) found.push({ way: { tags: { highway: "path", surface: "dirt", cut: "yes" }, nodes: line.map((_, k) => (k === 0 ? from : k === line.length - 1 ? to : 0)), line }, long });
+        if (line) found.push({ way: { tags: { highway: "path", surface, cut: "yes" }, nodes: line.map((_, k) => (k === 0 ? from : k === line.length - 1 ? to : 0)), line }, long });
       }
     }
     found.sort((a, b) => b.long - a.long);

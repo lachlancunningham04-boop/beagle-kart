@@ -49,13 +49,14 @@ const ROUGH = 5.5; // metres each side of a dirt track to run wide on, and past 
 const GRASS = 3.5; // and of a path through a park
 const CHUNK = 12; // metres. How often that can change
 
-const dirt = (way: Way) => surfaceOf(way) === "dirt";
-const roadWidth = (way: Way | null) => (way ? Math.max(ROOM[dirt(way) ? "dirt" : onFoot(way) ? "walk" : "street"], widthOf(way)) : ROOM.walk);
+/** Dirt or sand: anything with no kerb and no fence. */
+const loose = (way: Way) => /dirt|sand/.test(surfaceOf(way));
+const roadWidth = (way: Way | null) => (way ? Math.max(ROOM[loose(way) ? "dirt" : onFoot(way) ? "walk" : "street"], widthOf(way)) : ROOM.walk);
 
 const FOOTPATH: Way = { tags: { highway: "footway" }, line: [], nodes: [] };
 
 /** How much rough there'd be beside it with nothing in the way. */
-const roughOf = (way: Way | null) => (!way || way.tags.bridge || way.tags.tunnel ? 0 : dirt(way) ? ROUGH : /^(footway|cycleway|path)$/.test(way.tags.highway ?? "") && surfaceOf(way) !== "setts" ? GRASS : 0);
+const roughOf = (way: Way | null) => (!way || way.tags.bridge || way.tags.tunnel ? 0 : loose(way) ? ROUGH : /^(footway|cycleway|path)$/.test(way.tags.highway ?? "") && surfaceOf(way) !== "setts" ? GRASS : 0);
 
 /** Corners that have to stay put, and how far they may be cut. */
 type Pins = Map<Point, number>;
@@ -439,8 +440,9 @@ function start(loop: Loop, { shops, main }: Sights, rings: Through[]): { line: n
       return true;
     };
     if (!clear(-24, 30)) continue;
-    // Eight karts want a street under them, not a footpath.
-    if ([-22, -12, 0, 12].some((d) => { const way = loop.under(line + d); return !way || onFoot(way) || widthOf(way) < 5; })) continue;
+    // Eight karts want a street under them, not a footpath. Out on the sand there's room for everybody.
+    const beach = (way: Way) => way.tags.beach === "yes" && widthOf(way) >= STARTING;
+    if ([-22, -12, 0, 12].some((d) => { const way = loop.under(line + d); return !way || (onFoot(way) && !beach(way)) || widthOf(way) < 5; })) continue;
     let run = 30;
     while (run < 130 && Math.abs(loop.bend(line + run)) < GENTLE) run += 4;
     const [x, y] = loop.pose(line);
@@ -448,7 +450,7 @@ function start(loop: Loop, { shops, main }: Sights, rings: Through[]): { line: n
     // They all get to the first corner together, so it wants to be a wide one.
     const bend = first(line);
     const slim = bend !== undefined && [-12, 0, 12].some((d) => roadWidth(loop.under(bend.s + d)) < 8);
-    const good = peak(run, 30, 85, 190) * 2 - (slim ? 4 : 0) + Math.min(1.5, busy / 6) + 1.5 * main(x, y, loop.under(line)) - (rings.some((r) => onGrid(loop, r, line)) ? 5 : 0);
+    const good = peak(run, 30, 85, 190) * 2 - (slim ? 4 : 0) - (loop.under(line)?.tags.beach ? 4 : 0) + Math.min(1.5, busy / 6) + 1.5 * main(x, y, loop.under(line)) - (rings.some((r) => onGrid(loop, r, line)) ? 5 : 0);
     if (!best || good > best.good) best = { line, good };
   }
   return best;
@@ -705,6 +707,14 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
   // One of them goes under or over a bridge, and one goes past something, if anything does and it's still a good race.
   const passing = (is: (l: Landmark) => unknown) => (g: { passes: string[] }) => g.passes.some((p) => sights.landmarks.some((l) => l.what === p && is(l)));
   for (const g of good) if (out.length < most - 1) add(g);
+  // Nobody comes to the seaside to stay off the sand, so one of them always goes along it.
+  const ashore = (long: number, under: (s: number) => Way | null) => {
+    let sand = 0;
+    for (let s = 0; s < long; s += 6) if (under(s)?.tags.beach) sand += 6;
+    return sand > 150;
+  };
+  const onSand = () => out.some((l) => ashore(l.road.length, l.under));
+  for (const g of good.filter(passing((l) => l.what === "beach"))) if (!onSand() && ashore(g.loop.length, (s) => g.loop.under(s))) add(g);
   for (const wanted of [passing((l) => l.brief), passing((l) => l.worth > 2 && !l.brief)]) {
     for (const g of good) if (!out.some(wanted) && wanted(g) && rank.get(g)! > rank.get(good[0]!)! - 30) add(g);
   }

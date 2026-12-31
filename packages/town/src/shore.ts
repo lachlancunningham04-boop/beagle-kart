@@ -2,7 +2,7 @@
 
 import { lengthOf, simplify } from "./geo";
 import type { Site } from "./site";
-import type { Point } from "./types";
+import type { Box, Point } from "./types";
 
 const CELL = 4;
 
@@ -14,7 +14,7 @@ export interface Shores {
 export function shores(site: Site): Shores {
   const out: Shores = { beach: [], stone: [] };
   if (!site.survey.sea) return out;
-  for (const line of contour(site)) {
+  for (const line of contour(site.box, site.survey.seaward)) {
     let run: Point[] = [];
     let sandy: boolean | null = null;
     const end = () => {
@@ -35,10 +35,11 @@ export function shores(site: Site): Shores {
   return out;
 }
 
-function contour({ box, survey: { seaward } }: Site): Point[][] {
+/** Where `out` goes from below 0 to above it, as lines. */
+export function contour(box: Box, value: (x: number, y: number) => number): Point[][] {
   const across = Math.round((box[2] - box[0]) / CELL) + 1;
   const down = Math.round((box[3] - box[1]) / CELL) + 1;
-  const out = Float32Array.from({ length: across * down }, (_, k) => seaward(box[0] + (k % across) * CELL, box[1] + Math.floor(k / across) * CELL) || 0.01);
+  const out = Float32Array.from({ length: across * down }, (_, k) => value(box[0] + (k % across) * CELL, box[1] + Math.floor(k / across) * CELL) || 0.01);
   // Every cut is named after the side of a square it is on, so the ends of two pieces match.
   const links = new Map<number, number[]>();
   const at = new Map<number, Point>();

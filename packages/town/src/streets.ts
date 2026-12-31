@@ -54,7 +54,8 @@ export function painted(way: Way): number {
 export function surfaceOf({ tags: { surface = "", highway = "" } }: Way): Surface {
   if (/^concrete/.test(surface)) return "concrete";
   if (/cobble|^sett|^paving_stones|^brick/.test(surface)) return "setts";
-  if (/^(unpaved|dirt|earth|ground|sand|mud|clay|gravel|fine_gravel|compacted|pebblestone|grass|woodchips)$/.test(surface)) return "dirt";
+  if (surface === "sand") return "sand";
+  if (/^(unpaved|dirt|earth|ground|mud|clay|gravel|fine_gravel|compacted|pebblestone|grass|woodchips)$/.test(surface)) return "dirt";
   if (surface) return "asphalt";
   return highway === "pedestrian" ? "setts" : /^(footway|steps)$/.test(highway) ? "concrete" : /^(path|track|bridleway)$/.test(highway) ? "dirt" : "asphalt";
 }
