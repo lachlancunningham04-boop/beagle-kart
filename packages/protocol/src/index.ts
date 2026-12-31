@@ -260,6 +260,14 @@ export interface CourseFile {
   grid: Array<[x: number, y: number, heading: number]>; // front row first
 }
 
+/** A course with everything that's been put across its road as something to jump off. A rumble strip only rattles. */
+export function withHumps<C extends CourseFile>(course: C, bumps: ReadonlyArray<readonly [s: number, what: string]> = []): C {
+  const humps = bumps.filter(([, what]) => what !== "rumble").map(([s]) => s);
+  if (course.humps || !humps.length) return course; // it's been done
+  const file = { ...course, humps };
+  return { ...file, fingerprint: courseFingerprint(file) };
+}
+
 /**
  * Fingerprint of everything in a course that can change a result, so every phone and the
  * server can check they hold the same road. Works on whole centimetres (and heading in

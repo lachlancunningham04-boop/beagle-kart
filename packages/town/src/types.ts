@@ -124,7 +124,7 @@ export type Winter = "mild" | "cool" | "snowy";
 export type Surface = "asphalt" | "concrete" | "setts" | "dirt";
 
 /** What there is to bounce over. A raised crossing is a zebra on top of a table. */
-export type Bump = "hump" | "table" | "raised" | "rumble" | "zebra";
+export type Bump = "mound" | "hump" | "table" | "raised" | "rumble" | "zebra";
 
 export type Stroke =
   | { paint: Paint; fill: Point[][] } // rings after the first are holes

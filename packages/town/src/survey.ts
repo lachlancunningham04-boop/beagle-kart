@@ -1,6 +1,7 @@
 // Reads the raw facts for what matters to a race: where the water is, where the shops are and
 // which laps are any good. One survey does for every lap somebody might pick.
 
+import { zipped } from "./divided";
 import { Flat, area, clamp, lengthOf, makeGrid, middle, readGrid } from "./geo";
 import { downtownOf, type Downtown } from "./downtown";
 import { environmentOf } from "./environment";
@@ -36,7 +37,7 @@ export interface Survey {
 }
 
 export function survey(found: Facts, id: string): Survey {
-  const facts = { ...found, ways: kerbed(found) };
+  const facts = { ...found, ways: kerbed({ ...found, ways: zipped(found) }) };
   const land = lieOfTheLand(facts);
   const wet = facts.areas.filter((a) => a.kind.startsWith("water:") && !/swimming_pool|wastewater|fountain/.test(a.kind));
   const salt = new Mask(WHOLE, 2);

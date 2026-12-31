@@ -7,7 +7,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from "n
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
-import { courseFingerprint, type CourseFile } from "@beagle/protocol";
+import { courseFingerprint, withHumps, type CourseFile } from "@beagle/protocol";
 
 /** Real towns come to about 170 KB zipped and 600 KB not. */
 export const BIGGEST = 500_000;
@@ -180,6 +180,9 @@ export function checkTown(file: unknown): CourseFile {
       rounds.every((r) => place(r, 4) && number(r[2], 2, 40) && number(r[3], r[2] + 4, r[2] + 20) && line.some(([x, y]) => Math.abs(Math.hypot(x - r[0], y - r[1]) - (r[2] + r[3]) / 2) < 6)),
     "its roundabouts",
   );
+  const { humps = [], soft = [] } = course;
+  need(list(humps, 0, 60) && humps.every((s) => number(s, 0, long)), "its humps");
+  need(list(soft, 0, 200) && soft.every((r) => list(r, 3, 3) && number(r[0], 0, long) && number(r[1], r[0] + 1, long + 1) && number(r[2], 1, 12)), "its rough");
   need(courseFingerprint(course) === course.fingerprint, "its fingerprint");
 
   need(list(file.box, 4, 4) && file.box.every((v) => number(v, -FURTHEST, FURTHEST)), "its edges");
@@ -188,11 +191,11 @@ export function checkTown(file: unknown): CourseFile {
   }
   const { lanes = [], bumps = [], landmarks = [] } = file;
   need(list(lanes, 0, 500) && lanes.every((l) => list(l, 3, 3) && l.every((v) => number(v, 0, long + 1)) && number(l[2], 0, 8)), "its lanes");
-  need(list(bumps, 0, 60) && bumps.every((b) => list(b, 2, 2) && number(b[0], 0, long) && /^(hump|table|raised|rumble|zebra)$/.test(String(b[1]))), "its bumps");
+  need(list(bumps, 0, 60) && bumps.every((b) => list(b, 2, 2) && number(b[0], 0, long) && /^(mound|hump|table|raised|rumble|zebra)$/.test(String(b[1]))), "its bumps");
   need(list(landmarks, 0, 12) && landmarks.every((l) => list(l, 5, 5) && typeof l[0] === "string" && /^[a-z0-9]{2,20}$/.test(l[0]) && l.slice(1).every((v) => number(v, -FURTHEST, FURTHEST))), "its landmarks");
   need(thing(file.things) && Object.values(file.things).every((spots) => list(spots, 0, 5000)), "its things");
   const { id, name, fingerprint, closed, laps, centreline, barriers, scentLines, grid } = course;
-  return {
+  const race: CourseFile = {
     id,
     name,
     fingerprint,
@@ -204,5 +207,8 @@ export function checkTown(file: unknown): CourseFile {
     scentLines: scentLines.map(({ path, width }) => ({ path, width })),
     grid,
     ...(rounds.length ? { rounds } : {}),
+    ...(course.humps && { humps }),
+    ...(course.soft && { soft }),
   };
+  return withHumps(race, bumps as Array<[number, string]>); // the ones built before anything could jump
 }

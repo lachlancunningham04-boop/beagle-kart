@@ -1,6 +1,7 @@
 // From one lap and the facts to a finished town. No machine learning, no 3D and no looking
 // anything up: the same facts and the same lap always come out as the same file.
 
+import { withHumps } from "@beagle/protocol";
 import { putBuildings } from "./buildings";
 import { calm } from "./calming";
 import { winterOf } from "./environment";
@@ -41,7 +42,7 @@ export function planTown(all: Survey, lap: Lap): TownFile {
   const start = site.road.at(site.start);
   return {
     version: 1,
-    course: lap.course,
+    course: withHumps(lap.course, bumps),
     where: survey.facts.where,
     environment: survey.environment,
     winter: winterOf(survey.facts),

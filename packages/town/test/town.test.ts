@@ -75,10 +75,7 @@ describe.each(Object.keys(towns))("%s", (name) => {
     expect(JSON.stringify(planTown(town, lap))).toBe(text);
     expect(text.length).toBeLessThan(700_000);
     expect(file.buildings.length).toBeGreaterThan(80);
-    const clear = (x: number, y: number) => {
-      const { s, lateral } = lap.road.locate(x, y);
-      return Math.abs(lateral) - lap.road.at(s).width / 2;
-    };
+    const clear = (x: number, y: number) => lap.road.gap(x, y);
     for (const { turn, parts } of file.buildings) {
       const [c, n] = [Math.cos(turn), Math.sin(turn)];
       for (const [x, y, w, d] of parts) {

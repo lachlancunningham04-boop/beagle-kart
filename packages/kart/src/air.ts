@@ -26,7 +26,7 @@ export function jump(kart: SimKart, road: Road, from: number): void {
 }
 
 /** Whether two karts would have to squeeze to get past each other. */
-export const thin = (road: Road, s: number): boolean => road.at(s).width + road.verge(s) * 2 < FEEL.thin;
+export const thin = (road: Road, s: number): boolean => road.at(s).width < FEEL.thin;
 
 /** Stuck behind somebody for long enough on a thin bit, it goes over the top of them. Changes the kart. */
 export function hopOver(kart: SimKart, road: Road, others: readonly SimKart[]): void {

@@ -59,7 +59,7 @@ export const FEEL = {
   jumpFrom: 11, // any slower and it only rolls over a hump
   jumpFor: [0.36, 0.72] as const, // seconds in the air: at that speed .. at top speed
   airTurn: 0.55, // share of the steering that still works up there
-  thin: 9.4, // metres from fence to fence with no room to get past anybody
+  thin: 8.6, // metres of road with no room to get past anybody
   closeFar: 7, // metres behind someone that counts as stuck there
   closeWide: 1.9,
   closeFor: 2, // seconds of that before it goes over the top

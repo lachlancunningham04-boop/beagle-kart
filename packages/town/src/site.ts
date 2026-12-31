@@ -143,7 +143,7 @@ export class Site {
     }
   }
 
-  /** Metres from the edge of the road, less than 0 on it, and where along it that is. */
+  /** Metres from the edge of the road or of its rough, less than 0 on it, and where along it that is. */
   gap(x: number, y: number): { gap: number; s: number; side: 1 | -1 } {
     let [least, s, side]: [number, number, 1 | -1] = [Infinity, 0, 1];
     for (const [ax, ay, dx, dy, long, along] of this.closeTo(x, y)) {
@@ -157,7 +157,9 @@ export class Site {
       side = dx * ey - dy * ex >= 0 ? 1 : -1;
     }
     s = this.road.wrap(s);
-    const gap = Math.sqrt(least) - this.road.at(s).width / 2;
+    let gap = Math.sqrt(least) - this.road.at(s).width / 2;
+    // A track with no fence keeps everything that bit further off, so there's room to run wide.
+    if (gap > VERGE) gap = Math.max(VERGE, gap - this.road.verge(s) + VERGE);
     for (const ring of this.road.rings) {
       const out = Math.hypot(x - ring.x, y - ring.y) - ring.outer;
       if (out >= gap) continue;

@@ -6,12 +6,13 @@ import type { Laid } from "./infrastructure";
 import { Mask } from "./mask";
 import { within, type Site } from "./site";
 import { nearestOf } from "./buildings";
-import { onFoot, paved, roundabouts, widthOf } from "./streets";
+import { onFoot, paved, roundabouts, surfaceOf, widthOf } from "./streets";
 import type { Bump, Point, TownFile, Way } from "./types";
 
 const SPREAD = 24; // metres between one bump and the next
 const CLEAR = 34; // metres either side of the start
 const STRETCH = 64; // metres of quiet street that somebody will have put a hump in
+const MOUNDS = 70; // metres of dirt track to each jump
 const QUIET = /^(residential|living_street|service|unclassified)$/;
 const CLOSED = 28; // side streets to put a barrier across
 
@@ -107,6 +108,18 @@ export function calm(site: Site, { stands, over, busy, raised }: Laid): NonNulla
     }
   }
 
+  // Out on the dirt it's a pile of dirt, and there's one wherever there's a straight to land on.
+  from = 0;
+  for (let s = 0; s < road.length; s += 4) {
+    const straight = [-8, 0, 12, 24].every((d) => Math.abs(Math.sin(road.at(road.wrap(s + d)).heading - road.at(road.wrap(s - 8)).heading)) < 0.12);
+    const way = lap.under(s);
+    if (!way || surfaceOf(way) !== "dirt" || !road.isSoft(s)) from = s;
+    else if (straight && s - from >= MOUNDS / 2) {
+      add(s, "mound");
+      from = s + MOUNDS / 2;
+    }
+  }
+
   // The streets we don't go down are shut, and so are the slip lanes.
   const shut = new Mask(box, 2);
   const leaving = streets
@@ -141,7 +154,7 @@ export function calm(site: Site, { stands, over, busy, raised }: Laid): NonNulla
 
   // A sign before each one, on the left like everything else.
   for (const [s, what] of bumps) {
-    if (what === "zebra" || what === "rumble") continue;
+    if (what === "zebra" || what === "rumble" || what === "mound") continue;
     const p = site.beside(road.wrap(s - 9), 1, 1.9);
     if (solid.near(p.x, p.y, 0.5) || busy.at(p.x, p.y)) continue;
     stands.push(["bumpsign", p.x, p.y, p.heading - Math.PI / 2, 1, what === "raised" ? 1 : 0]);

@@ -2,9 +2,9 @@
 // a start with room for eight karts, and marks out of 100 so the best one can be picked.
 
 import { Road, firstCorner, recovers, unfair } from "@beagle/kart";
-import { courseFingerprint, type CourseFile, type Round } from "@beagle/protocol";
+import { courseFingerprint, type CourseFile, type Round, type Soft } from "@beagle/protocol";
 import { away, clamp, ease, lerp, peak, round, simplify, turned } from "./geo";
-import { SLIMMEST, onFoot, widthOf, type Roundabout, type Underfoot } from "./streets";
+import { SLIMMEST, onFoot, surfaceOf, widthOf, type Roundabout, type Underfoot } from "./streets";
 import type { Point, Way } from "./types";
 
 const SPACING = 2;
@@ -42,7 +42,19 @@ export interface Loop {
   dots: ReadonlyArray<readonly [x: number, y: number, heading: number]>; // one every 10 metres
 }
 
-const roadWidth = (way: Way | null) => (way ? Math.max(SLIMMEST, widthOf(way)) : SLIMMEST + 1);
+// Real streets are too tight for eight karts, so they're all let out to at least this.
+const ROOM = { street: 9, dirt: 10, walk: 7 };
+const ROUGH = 5.5; // metres each side of a dirt track to run wide on, and past that it's bush
+const GRASS = 3.5; // and of a path through a park
+const CHUNK = 12; // metres. How often that can change
+
+const dirt = (way: Way) => surfaceOf(way) === "dirt";
+const roadWidth = (way: Way | null) => (way ? Math.max(ROOM[dirt(way) ? "dirt" : onFoot(way) ? "walk" : "street"], widthOf(way)) : ROOM.walk);
+
+const FOOTPATH: Way = { tags: { highway: "footway" }, line: [], nodes: [] };
+
+/** How much rough there'd be beside it with nothing in the way. */
+const roughOf = (way: Way | null) => (!way || way.tags.bridge || way.tags.tunnel ? 0 : dirt(way) ? ROUGH : /^(footway|cycleway|path)$/.test(way.tags.highway ?? "") && surfaceOf(way) !== "setts" ? GRASS : 0);
 
 /** Corners that have to stay put, and how far they may be cut. */
 type Pins = Map<Point, number>;
@@ -432,7 +444,7 @@ function start(loop: Loop, { shops, main }: Sights, rings: Through[]): { line: n
     const busy = shops.filter((p) => Math.hypot(p[0] - x, p[1] - y) < 45).length;
     // They all get to the first corner together, so it wants to be a wide one.
     const bend = first(line);
-    const slim = bend !== undefined && [-12, 0, 12].some((d) => roadWidth(loop.under(bend.s + d)) < 6.5);
+    const slim = bend !== undefined && [-12, 0, 12].some((d) => roadWidth(loop.under(bend.s + d)) < 8);
     const good = peak(run, 30, 85, 190) * 2 - (slim ? 4 : 0) + Math.min(1.5, busy / 6) + 1.5 * main(x, y, loop.under(line)) - (rings.some((r) => onGrid(loop, r, line)) ? 5 : 0);
     if (!best || good > best.good) best = { line, good };
   }
@@ -448,7 +460,7 @@ function onGrid(loop: Loop, { from, to }: Through, line: number): boolean {
 /** Metres of road there'll be with the start line there. */
 const lengthFrom = (loop: Loop, line: number) => (loop.open ? loop.length - line + LEAD_IN : loop.length);
 
-function build(loop: Loop, line: number, id: string, name: string, rings: Through[], built: Sights["built"]): CourseFile {
+function build(loop: Loop, line: number, id: string, name: string, rings: Through[], { built, water }: Pick<Sights, "built" | "water">): CourseFile {
   const shift = line - LEAD_IN;
   const pose = (s: number) => loop.pose(s + shift);
   const { open } = loop;
@@ -465,8 +477,12 @@ function build(loop: Loop, line: number, id: string, name: string, rings: Throug
     if (rings.some((r) => { const past = s + shift - r.from + 14; const along = open ? past : ((past % long) + long) % long; return along >= 0 && along < r.to - r.from + 28; })) wide = Math.min(wide, MOUTH);
     // No wider than it can be without folding over on the inside of a bend, or going through a wall.
     for (const d of [-10, -5, 0, 5, 10]) wide = Math.min(wide, 2 * (1 / Math.max(1e-6, Math.abs(loop.bend(s + shift + d))) - 3.2));
+    const real = Math.max(SLIMMEST, widthOf(loop.under(s + shift) ?? FOOTPATH));
+    const shore = !water(x, y); // or it's a bridge
     for (let out = 2.5; out < wide / 2 + 1.8; out += 0.5) {
-      if ([1, -1].some((side) => built(x - Math.sin(h) * out * side, y + Math.cos(h) * out * side))) wide = 2 * (out - 2.3);
+      const [a, b] = [1, -1].map((side): Point => [x - Math.sin(h) * out * side, y + Math.cos(h) * out * side]) as [Point, Point];
+      if (built(...a) || built(...b)) wide = 2 * (out - 2.3);
+      else if (shore && out > real / 2 + 1 && (water(...a) || water(...b))) wide = Math.max(real, 2 * (out - 2.3));
     }
     return Math.max(SLIMMEST, wide, lerp(SLIMMEST, STARTING, ease(-LEAD_IN + 4, -LEAD_IN + 16, -Math.abs(s - LEAD_IN + 8))));
   });
@@ -480,6 +496,43 @@ function build(loop: Loop, line: number, id: string, name: string, rings: Throug
   };
   const stops = Array.from({ length: points }, (_, i) => (i * long) / count);
   const finish = long - RUN_OFF; // of a sprint
+
+  /** Everywhere with no fence, and how far it is to whatever's in the way of there being more of it. */
+  function roughs(): Soft[] {
+    const spare = stops.map((s) => {
+      if (s < LEAD_IN + 30 || (open && s > finish)) return 0; // there's a crowd here
+      if (rings.some((r) => { const past = s + shift - r.from + 30; const along = open ? past : ((past % long) + long) % long; return along >= 0 && along < r.to - r.from + 60; })) return 0;
+      let most = roughOf(loop.under(s + shift));
+      const [x, y, h] = pose(s);
+      if (water(x, y)) return 0;
+      const half = width(s) / 2;
+      for (let out = 0; out < most + 1.5; out += 0.5) {
+        for (const side of [1, -1]) {
+          const at: Point = [x - Math.sin(h) * (half + out) * side, y + Math.cos(h) * (half + out) * side];
+          if (built(...at) || water(...at)) most = out - 1.5;
+        }
+        // Past the middle of a bend it would fold over on itself.
+        if (half + out > 1 / Math.max(1e-6, Math.abs(loop.bend(s + shift))) - 1.5) most = Math.min(most, out - 0.5);
+      }
+      return most;
+    });
+    const found: Soft[] = [];
+    const each = long / count;
+    const reach = Math.ceil((CHUNK * 1.5) / each);
+    for (let from = 0; from < long - CHUNK / 2; from += CHUNK) {
+      // They overlap, so one's all the way out before the last one starts coming in.
+      const middle = Math.round((from + CHUNK / 2) / each);
+      let least = Infinity;
+      for (let i = middle - reach; i <= middle + reach; i++) least = Math.min(least, spare[nth(i)]!);
+      const rough = Math.floor(least * 2) / 2;
+      if (rough < VERGE + 1) continue;
+      const last = found.at(-1);
+      const [a, b] = [Math.max(0, round(from - CHUNK, 1)), round(Math.min(long, from + CHUNK * 2), 1)];
+      if (last && last[2] === rough && last[1] >= a) last[1] = b;
+      else found.push([a, b, rough]);
+    }
+    return found;
+  }
 
   const file: CourseFile = {
     id,
@@ -500,6 +553,8 @@ function build(loop: Loop, line: number, id: string, name: string, rings: Throug
     ),
   };
   if (rings.length) file.rounds = rings.map((r) => r.round);
+  const rough = roughs();
+  if (rough.length) file.soft = rough;
   const road = new Road(file);
   // Not in the middle of a corner, because that's where a kart gets put back.
   file.gates = file.gates.map((gate, k) => {
@@ -609,7 +664,7 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
     const flip = (there?.good ?? -Infinity) > (here?.good ?? -Infinity);
     const way = flip ? other : loop;
     const { line } = (flip ? there : here)!;
-    const course = build(way, line, id, name, (flip ? theirs : ours).filter((r) => !onGrid(way, r, line)), sights.built);
+    const course = build(way, line, id, name, (flip ? theirs : ours).filter((r) => !onGrid(way, r, line)), sights);
     const road = new Road(course);
     if (!anyhow && unfair(road).length) return;
     const own = (s: number) => (open ? s - line + LEAD_IN : (((s - line + LEAD_IN) % way.length) + way.length) % way.length);
