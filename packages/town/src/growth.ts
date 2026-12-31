@@ -103,6 +103,11 @@ function trees(site: Site, kinds: Growing, buildings: Building[], { islands, str
     return true;
   };
 
+  // Surveyed crowns get first choice of safe positions, using the regional tree kit.
+  for (const [x,y,h] of facts.crowns ?? []) {
+    const size = clamp(h / 10, 0.55, 1.65);
+    if (holds(box,x,y)) plant(x,y,kinds.wild,[size,size]);
+  }
   for (const [x, y] of islands) {
     crowns.disc(x, y, 1.6);
     spots.push({ x, y, kind: dice.pick(kinds.street), scale: dice.between(0.6, 0.8), far: site.gap(x, y).gap });

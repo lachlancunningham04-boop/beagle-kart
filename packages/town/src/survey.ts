@@ -161,10 +161,10 @@ function level(ring: Point[], land: Survey["land"]): number {
 }
 
 /** Heights with the roofs and hedges the satellites saw ironed out of them. */
-function lieOfTheLand({ height, coarse }: Facts): Survey["land"] {
-  const cell = 10;
+function lieOfTheLand({ height, coarse, surveyedGround }: Facts): Survey["land"] {
+  const cell = surveyedGround ? 5 : 10;
   const grid: Grid = makeGrid(WHOLE, cell, height);
-  grid.up = blur(grid.up, grid.across, Math.max(6, coarse * 1.4) / cell);
+  grid.up = blur(grid.up, grid.across, (surveyedGround ? 4 : Math.max(6, coarse * 1.4)) / cell);
   return (x, y) => readGrid(grid, clamp(x, WHOLE[0], WHOLE[2]), clamp(y, WHOLE[1], WHOLE[3]))!;
 }
 

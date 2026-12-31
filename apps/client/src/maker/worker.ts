@@ -1,3 +1,4 @@
+import { localTerrain } from "./elevation";
 // The heavy half of the map maker, off to the side so the page never freezes.
 
 import type { CourseFile } from "@beagle/protocol";
@@ -23,7 +24,7 @@ port.onmessage = async ({ data }) => {
   const step = (text: string) => port.postMessage({ job, step: text });
   try {
     if ("found" in data) {
-      const facts = await gather(data.found, decode, step);
+      const facts = await localTerrain(await gather(data.found, decode, step), step);
       if (data.best) {
         const all = survey(facts, idOf(data.found));
         if (all.laps[0]) port.postMessage({ job, lap: 0, town: planTown(all, all.laps[0]) });

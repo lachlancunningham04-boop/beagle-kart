@@ -1120,6 +1120,12 @@ async function whichTown(): Promise<TownFile | null> {
 async function builtHere(): Promise<TownFile | null> {
   const query = new URLSearchParams(location.search);
   // Developer comparison laps never overwrite a town on the player's shelf.
+  if (import.meta.env.DEV && query.get("review") === "terrain") {
+    const json = query.has("original")
+      ? await import("../../../tools/reference/standard.json?raw")
+      : await import("../../../tools/reference/terrain.json?raw");
+    return JSON.parse(json.default) as TownFile;
+  }
   if (import.meta.env.DEV && query.get("review") === "nelson-bay") {
     const json = query.has("original")
       ? await import("../../../tools/reference/original.json?raw")

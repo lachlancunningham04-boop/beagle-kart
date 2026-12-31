@@ -92,3 +92,9 @@ The coordinates are east/north offsets converted back to longitude and latitude.
 clockwise from north. Check the panorama's actual road, date and camera position before comparing.
 Google blocked automated panorama access during this review. No Street View imagery is bundled.
 The saved data has no usable width tags on the main Nelson Bay street classes. Treat widths as estimates.
+
+## Local survey data
+
+The maker worker applies nearby surveyed terrain after gather and before the preview and survey.
+The same pass serves background builds. See [the importer guide](../tools/lidar/README.md)
+for coverage, licence, test laps and how to add a classified point cloud.
