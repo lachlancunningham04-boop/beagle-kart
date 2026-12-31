@@ -144,7 +144,8 @@ export class Batch {
     for (const part of this.parts.splice(0)) {
       const middle = part.boundingBox!.getCenter(new THREE.Vector3());
       const key = `${Math.floor(middle.x / size)} ${Math.floor(middle.z / size)}`;
-      sorted.set(key, [...(sorted.get(key) ?? []), part]);
+      const block = sorted.get(key);
+      block ? block.push(part) : sorted.set(key, [part]);
     }
     const group = new THREE.Group();
     for (const parts of sorted.values()) {

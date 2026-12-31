@@ -13,6 +13,7 @@ import { BUILDINGS, SMALL_THINGS, TOWERS, inView } from "./distant";
 import { ground, gridLines } from "./ground";
 import { lamps } from "./lamps";
 import { bridges, furniture, power, railways } from "./lines";
+import { belongings, fencing } from "./homes";
 import { Batch, PAINT, besideRoad, seeded } from "./kit";
 import { lookOf, type Look } from "./looks";
 import { Drum, Lump } from "./lowpoly";
@@ -84,6 +85,8 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   spans(big, small, lines.spans ?? [], road, look, file.region);
   await breathe();
   furniture(big, small, things, file.region);
+  fencing(big, small, file.fences ?? []);
+  belongings(small, things);
   litter(small, things, look);
   await breathe();
   const blocks = big.blocks(75);

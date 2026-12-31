@@ -160,6 +160,9 @@ export type Span =
   /** The end of a tunnel nobody races through. `turn` is the way you'd come out, and the hill goes back `deep` metres. */
   | { sort: "mouth"; face: Face; carries: Carries; x: number; y: number; turn: number; wide: number; deep: number };
 
+/** What goes round a garden. The last three are for round the back. */
+export type Fence = "picket" | "brick" | "lace" | "mesh" | "rail" | "hedge" | "render" | "drystone" | "paling" | "sheet" | "wire";
+
 /** One thing put down somewhere. Turns are anticlockwise from east. */
 export type Spot = [x: number, y: number, turn: number, scale: number, tint: number];
 
@@ -187,6 +190,7 @@ export interface TownFile {
   ground: Stroke[]; // then what people built, in this order, over the edge of the water
   buildings: Building[];
   things: Record<string, Spot[]>;
+  fences?: Array<[of: Fence, tint: number, line: Point[]]>; // round the houses. The ones along the lap are the game's own
   lines?: Lines; // towns from before there was any haven't got it
   piers: Point[][];
   rocks: Point[][]; // lengths of the water's edge with stones piled along them

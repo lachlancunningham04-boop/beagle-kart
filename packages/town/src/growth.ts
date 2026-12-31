@@ -3,6 +3,7 @@
 
 import { GROWS, type Growing } from "./environment";
 import { blocks } from "./blocks";
+import { homes } from "./homes";
 import { furnish, type Laid } from "./infrastructure";
 import { clamp, holds, round, walk } from "./geo";
 import { Mask } from "./mask";
@@ -17,7 +18,7 @@ const FENCE = 2.6; // clear of the road, and of the crowd behind the fence
 
 type Things = Record<string, Spot[]>;
 
-export function grow(site: Site, buildings: Building[], painting: Painting, shores: Shores, laid: Laid): Things {
+export function grow(site: Site, buildings: Building[], painting: Painting, shores: Shores, laid: Laid): { things: Things; fences: NonNullable<TownFile["fences"]> } {
   const things: Things = {};
   const put = (what: string, x: number, y: number, turn = 0, scale = 1, tint = 0) =>
     (things[what] ??= []).push([round(x), round(y), round(turn, 2), round(scale, 2), round(tint, 2)]);
@@ -32,6 +33,8 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   landmarks(site, shores, put);
   seaside(site, shores, put);
   for (const stand of [...laid.stands, ...furnish(site, laid, buildings, painting.bays)]) put(...stand);
+  const { stands, fences } = homes(site, buildings, painting);
+  for (const stand of stands) put(...stand);
 
   const { environment } = site.survey;
   const kinds: Growing = { ...GROWS[environment], ...site.kit.grows[environment] };
@@ -66,7 +69,7 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
     const p = verge(0.3, 10, 2);
     if (p && i % 20 < kinds.blooms * 20) put("flowers", ...p, dice.roll() * 6, 1, i % 5);
   }
-  return things;
+  return { things, fences };
 }
 
 type Put = (what: string, x: number, y: number, turn?: number, scale?: number, tint?: number) => void;

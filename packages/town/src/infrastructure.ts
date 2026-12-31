@@ -23,7 +23,7 @@ const BIN = 4.1; // the same for a bin of sugar cane
 const MOST = 60; // of any one small thing
 const VIEW = 130; // metres from the road that small things are worth having
 
-type Stand = [what: string, x: number, y: number, turn: number, scale: number, tint: number];
+export type Stand = [what: string, x: number, y: number, turn: number, scale: number, tint: number];
 type Rail = { line: Point[]; sort: Lines["rails"][number]["sort"]; siding: boolean };
 
 export interface Laid {

@@ -33,7 +33,7 @@ export function planTown(all: Survey, lap: Lap): TownFile {
   const buildings = putBuildings(site, names, laid.stations);
   const edge = shores(site);
   const painting = paintTown(site, buildings, edge, laid);
-  const things = grow(site, buildings, painting, edge, laid);
+  const { things, fences } = grow(site, buildings, painting, edge, laid);
   // The ones with a model come first, by the names people use for them.
   const ours = known.map(({ what, put: [model, x, y] }) => ({ name: what ? LANDMARKS[what].name : titleOf(figure(model)!), at: [x, y] as [number, number] }));
   const others = (survey.facts.famous ?? []).filter(({ at }) => !ours.some((o) => Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < 70));
@@ -59,6 +59,7 @@ export function planTown(all: Survey, lap: Lap): TownFile {
     ground: painting.ground,
     buildings,
     things,
+    fences,
     lines: laid.lines,
     piers: piersOf(site),
     rocks: edge.stone,

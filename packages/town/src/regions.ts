@@ -4,18 +4,23 @@
 // docs/regions.
 
 import type { Growing } from "./environment";
-import type { Build, Environment, Face, Region, Style } from "./types";
+import type { Build, Environment, Face, Fence, Region, Style } from "./types";
 
 type Spot = [lon: number, lat: number];
 type Mix = Array<[style: Style, often: number]>;
 
 /** What a place builds. Anything left out comes from the layer above. */
+/** The commonest most often. "open" is straight onto the lawn. */
+export type Fronts = Array<[of: Fence | "open", often: number]>;
+
 export interface Kit {
   houses: Mix; // an empty one means the plain house
   flats: Mix;
   towers: Mix; // flats too tall to walk up
   shops: Mix;
   churches: Mix;
+  fronts: Fronts | null; // what goes along the front of a garden. null leaves these two to the environment
+  back: Fence | null;
   gauge: number; // metres between the rails
   carriages: boolean; // whether people still go by train
   train: string; // the colour of it
@@ -56,7 +61,7 @@ const MURRAY = line(
 );
 
 const PLAIN: Kit = {
-  houses: [], flats: [], towers: [["balcony", 3], ["glass", 2]], shops: [], churches: [], gauge: 1.435, carriages: true, train: "#2f7fd6", tram: "#d9483b", cane: false, kerb: null, beach: [], flags: [], grows: {},
+  houses: [], flats: [], towers: [["balcony", 3], ["glass", 2]], shops: [], churches: [], fronts: null, back: null, gauge: 1.435, carriages: true, train: "#2f7fd6", tram: "#d9483b", cane: false, kerb: null, beach: [], flags: [], grows: {},
   spans: { rail: ["girder", "concrete"], road: ["beam", "concrete"], path: ["beam", "concrete"], deck: ["beam", "concrete"], portal: "concrete" },
 };
 
@@ -70,6 +75,8 @@ const QUEENSLAND: Layer = {
     churches: [["timber", 1]],
     gauge: 1.067,
     train: "#f2c230",
+    fronts: [["picket", 4], ["mesh", 2], ["rail", 1], ["hedge", 1], ["open", 2]],
+    back: "paling",
     // Steel trusses, like the Dickabram and the Burdekin.
     spans: { rail: ["truss", "concrete"], road: ["beam", "concrete"], path: ["truss", "concrete"], deck: ["truss", "concrete"], portal: "concrete" },
   },
@@ -89,7 +96,7 @@ const QUEENSLAND: Layer = {
       covers: (lat, lon) => lat < -26 && lon > 152.2,
       kit: { beach: ["guardtower"] },
       within: [
-        { id: "gold-coast", covers: round(-28.03, 153.42, 24), kit: { houses: [["fibro", 2], ["brick", 4], ["queenslander", 1]], towers: [["balcony", 6], ["glass", 1]], shops: [["parapet", 1]] } },
+        { id: "gold-coast", covers: round(-28.03, 153.42, 24), kit: { houses: [["fibro", 2], ["brick", 4], ["queenslander", 1]], fronts: [["render", 3], ["hedge", 3], ["brick", 1], ["open", 2]], towers: [["balcony", 6], ["glass", 1]], shops: [["parapet", 1]] } },
         { id: "brisbane", covers: round(-27.47, 153.02, 22), kit: { houses: [["queenslander", 8], ["brick", 2]] } },
       ],
     },
@@ -104,6 +111,8 @@ const NEW_SOUTH_WALES: Layer = {
     flats: [["walkup", 1]],
     shops: [["parapet", 2], ["verandah", 1]],
     churches: [["chapel", 2], ["timber", 1]],
+    fronts: [["brick", 3], ["picket", 3], ["mesh", 2], ["hedge", 1], ["open", 2]],
+    back: "paling",
     train: "#e8662c",
     // Timber trusses out in the country, and brick tunnels with a sandstone front.
     spans: { rail: ["girder", "brick"], road: ["beam", "concrete"], path: ["timber", "wood"], deck: ["timber", "wood"], portal: "brick" },
@@ -120,7 +129,7 @@ const NEW_SOUTH_WALES: Layer = {
       covers: round(-33.87, 151.15, 40),
       kit: { houses: [["brick", 3], ["bungalow", 4], ["fibro", 1]], shops: [["parapet", 1]], kerb: "#e6cfa4", spans: { rail: ["girder", "sandstone"], road: ["beam", "sandstone"], path: ["beam", "concrete"], deck: ["arch", "sandstone"], portal: "sandstone" } }, // sandstone
       within: [
-        { id: "inner-sydney", covers: round(-33.885, 151.21, 5.5), kit: { houses: [["terrace", 6], ["bungalow", 1]], towers: [["balcony", 2], ["glass", 2], ["slab", 1]] } },
+        { id: "inner-sydney", covers: round(-33.885, 151.21, 5.5), kit: { houses: [["terrace", 6], ["bungalow", 1]], fronts: [["lace", 7], ["brick", 1]], towers: [["balcony", 2], ["glass", 2], ["slab", 1]] } },
       ],
     },
   ],
@@ -135,6 +144,8 @@ const VICTORIA: Layer = {
     shops: [["verandah", 2], ["parapet", 2]],
     churches: [["chapel", 2], ["stone", 1]],
     gauge: 1.6,
+    fronts: [["brick", 4], ["picket", 3], ["mesh", 1], ["hedge", 2]],
+    back: "paling",
     train: "#8a4fc0",
     kerb: "#7d8496", // bluestone
     spans: { rail: ["girder", "bluestone"], road: ["beam", "bluestone"], path: ["timber", "wood"], deck: ["arch", "bluestone"], portal: "bluestone" },
@@ -150,7 +161,7 @@ const VICTORIA: Layer = {
       covers: round(-37.83, 145.0, 28),
       kit: { houses: [["creambrick", 4], ["bungalow", 4], ["cottage", 1]], shops: [["parapet", 1]], tram: "#2f8a57" },
       within: [
-        { id: "inner-melbourne", covers: round(-37.81, 144.97, 6), kit: { houses: [["terrace", 6], ["cottage", 2]], towers: [["slab", 2], ["balcony", 2], ["glass", 3]] } },
+        { id: "inner-melbourne", covers: round(-37.81, 144.97, 6), kit: { houses: [["terrace", 6], ["cottage", 2]], fronts: [["lace", 7], ["picket", 2]], towers: [["slab", 2], ["balcony", 2], ["glass", 3]] } },
       ],
     },
   ],
@@ -161,6 +172,8 @@ const TASMANIA: Layer = {
   covers: (lat, lon) => lat <= -39.2 && lat > -44 && lon > 143 && lon < 149,
   kit: {
     houses: [["cottage", 6], ["georgian", 1], ["brick", 2]],
+    fronts: [["picket", 5], ["drystone", 2], ["hedge", 2], ["brick", 1]],
+    back: "paling",
     flats: [["walkup", 1]],
     shops: [["parapet", 2], ["verandah", 1]],
     churches: [["stone", 1]],
@@ -176,7 +189,7 @@ const TASMANIA: Layer = {
       covers: round(-42.88, 147.32, 14),
       kit: { kerb: "#e6cfa4" },
       within: [
-        { id: "battery-point", covers: round(-42.8925, 147.333, 1.6), kit: { houses: [["georgian", 4], ["cottage", 5]] } },
+        { id: "battery-point", covers: round(-42.8925, 147.333, 1.6), kit: { houses: [["georgian", 4], ["cottage", 5]], fronts: [["picket", 6], ["drystone", 3], ["lace", 1]] } },
       ],
     },
   ],
