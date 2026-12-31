@@ -2,6 +2,7 @@
 // in one go, with the good model for whatever is close and a plain one for the rest.
 
 import * as THREE from "three";
+import { LOW } from "./bushland";
 import type { Models } from "./models";
 import { dappled, leafy, skinLayer } from "./skins";
 
@@ -9,6 +10,7 @@ import { dappled, leafy, skinLayer } from "./skins";
 const CLOSE: Record<string, number> = { car: 40, fig: 95, pine: 70 };
 const USUALLY = 50;
 const GONE = 520;
+const LOW_CLOSE = 26; // for the undergrowth
 
 export interface Spot {
   kind: string;
@@ -34,8 +36,9 @@ export function planted(models: Pick<Models, "kit">, spots: Spot[]) {
     const id = root.addInstance(near);
     root.setMatrixAt(id, frame);
     root.setColorAt(id, tint);
-    const reach = (CLOSE[kind] ?? USUALLY) * Math.max(1, frame.getMaxScaleOnAxis()); // a big one shows its corners from further away
-    return { id, reach, near, far, close: true, shown: true, at: new THREE.Vector3().setFromMatrixPosition(frame) };
+    const low = kind in LOW;
+    const reach = (CLOSE[kind] ?? (low ? LOW_CLOSE : USUALLY)) * Math.max(1, frame.getMaxScaleOnAxis()); // a big one shows its corners from further away
+    return { id, reach, gone: LOW[kind] ?? GONE, low, near, far, close: true, shown: true, at: new THREE.Vector3().setFromMatrixPosition(frame) };
   });
   return {
     root,
@@ -44,9 +47,9 @@ export function planted(models: Pick<Models, "kit">, spots: Spot[]) {
       time.value = clock;
       for (const one of all) {
         const away = one.at.distanceTo(eye);
-        const shown = everything || away < GONE;
+        const shown = everything || away < one.gone;
         // A little slack, so nothing flickers between the two on the line.
-        const close = everything || away < one.reach * (one.close ? 1.12 : 1);
+        const close = (everything && !one.low) || away < one.reach * (one.close ? 1.12 : 1);
         if (shown !== one.shown) root.setVisibleAt(one.id, (one.shown = shown));
         if (close !== one.close) root.setGeometryIdAt(one.id, (one.close = close) ? one.near : one.far);
       }

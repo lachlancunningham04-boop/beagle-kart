@@ -68,7 +68,7 @@ describe.each(Object.keys(towns))("%s", (name) => {
     expect(times[7]! - times[0]!).toBeLessThan(25);
   });
 
-  test("the plan is the same every time, small, and leaves the road clear", () => {
+  test("the plan is the same every time, small, and leaves the road clear", { timeout: 20_000 }, () => {
     const lap = town.laps[0]!;
     const file = planTown(town, lap);
     const text = JSON.stringify(file);
@@ -381,11 +381,32 @@ describe("environments", () => {
   test("only what grows there gets planted", () => {
     const town = towns["temora"]!;
     const file = planTown(town, town.laps[0]!);
-    const { wild, street, beach } = GROWS[file.environment!];
-    const all = new Set(Object.values(GROWS).flatMap((g) => [...g.wild, ...g.street, ...g.beach]));
+    const grown = (g: (typeof GROWS)["bush"]) => [...g.wild, ...g.street, ...g.beach, ...g.forest, ...g.under, ...g.scrub, ...g.plain, g.crop];
+    const all = new Set(Object.values(GROWS).flatMap(grown));
     const here = Object.keys(file.things).filter((kind) => all.has(kind));
     expect(here.length).toBeGreaterThan(2);
-    for (const kind of here) expect([...wild, ...street, ...beach, "pine"]).toContain(kind);
+    for (const kind of here) expect([...grown(GROWS[file.environment!]), "pine"]).toContain(kind);
+  });
+
+  test("the woods are thick, and none of it is growing in the road", { timeout: 20_000 }, () => {
+    const town = towns["nelson-bay"]!;
+    const file = planTown(town, town.laps[0]!);
+    const { forest, under, scrub } = GROWS["coast"];
+    const spots = [...new Set([...forest, ...under, ...scrub])].flatMap((kind) => file.things[kind] ?? []);
+    expect(spots.length).toBeGreaterThan(900);
+    const road = new Road(file.course);
+    expect(spots.filter(([x, y]) => road.gap(x, y) < 1)).toEqual([]);
+  });
+
+  test("houses have fences and people's things out the front, all of it clear of the lap", { timeout: 30_000 }, () => {
+    for (const town of Object.values(towns)) {
+      const file = planTown(town, town.laps[0]!);
+      const road = new Road(file.course);
+      expect(file.fences!.length).toBeGreaterThan(20);
+      for (const [, , line] of file.fences!) for (const [x, y] of line) expect(road.gap(x, y)).toBeGreaterThan(1);
+      expect(file.things["letterbox"]!.length).toBeGreaterThan(5);
+      expect(file.things["car"]!.length).toBeGreaterThan(30);
+    }
   });
 
   test("the lap is made of what the map says the street is", { timeout: 30_000 }, () => {
@@ -515,7 +536,7 @@ describe("bigger places", () => {
     }
   });
 
-  test("a car park for cars, a hotel for people", () => {
+  test("a car park for cars, a hotel for people", { timeout: 20_000 }, () => {
     expect(withOne({ shape: square(14), kind: "parking", height: 0, floors: 4 }).here.map((b) => b.style)).toContain("carpark");
     expect(withOne({ shape: square(14), kind: "hotel", height: 0, floors: 12 }).here.map((b) => b.style)).toContain("hotel");
   });

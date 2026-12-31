@@ -7,6 +7,7 @@ import { geo, type Paint, type Spot as Put, type TownFile } from "@beagle/town";
 import { blimp, crowd, gulls } from "./alive";
 import { BOATS, CARS, TOYS, instanced, type Scenery } from "./bay";
 import { putUp } from "./buildings";
+import { bushland } from "./bushland";
 import { picture } from "./canvas";
 import { apartFrom, garden } from "./garden";
 import { BUILDINGS, SMALL_THINGS, TOWERS, inView } from "./distant";
@@ -96,6 +97,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   if (names.length) root.add(signs(names, file.names));
   await breathe();
 
+  kit = new Map([...kit, ...bushland(look, (kind) => things(kind).length > 0)]);
   const stood = [...kit.keys()].flatMap((kind) => things(kind).map((put) => (kind === "car" ? parked(put) : tree(kind, put))));
   const growing = planted({ kit }, stood);
   const clear = roomy(file, stood);

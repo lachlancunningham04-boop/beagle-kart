@@ -8,9 +8,8 @@ import { Dice, holds, round, simplify } from "./geo";
 import { Mask } from "./mask";
 import type { Painting } from "./paint";
 import type { Fronts } from "./regions";
-import type { Site } from "./site";
+import { within, type Site } from "./site";
 import { paved, widthOf } from "./streets";
-import { within } from "./site";
 import type { Building, Environment, Fence, Point, TownFile } from "./types";
 
 const VIEW = 95; // metres from the lap that a garden is worth having
@@ -226,7 +225,7 @@ function kerbside(site: Site, buildings: Building[], tar: Mask, dice: Dice, leav
   for (let s = 6; s < road.length; s += 6.2) {
     for (const side of [1, -1] as const) {
       if (dice.roll() > 0.4) continue;
-      const p = site.beside(s, side, 2.75);
+      const p = site.beside(s, side, 3.1);
       if (!tar.near(p.x, p.y, 1.2)) park(p.x, p.y, p.heading);
     }
   }

@@ -48,17 +48,22 @@ export interface Growing {
   thick: number; // how much of the open ground has a tree on it, out of 1
   low: string[]; // beside the road, in turn
   blooms: number; // flowers, out of 1
+  forest: string[]; // the big ones, where there's a wood
+  under: string[]; // what grows between them
+  scrub: string[]; // where the map says shrubs, and on ground nobody looks after
+  plain: string[]; // the grass out there
+  crop: string; // what the farms grow
 }
 
 export const GROWS: Record<Environment, Growing> = {
-  coast: { wild: ["gum", "gum2", "gum", "gum2", "fig"], street: ["gum2", "fig", "palm", "jacaranda"], beach: ["palm", "pine"], thick: 1, low: ["tuft", "bush", "bush"], blooms: 1 },
-  bush: { wild: ["gum", "gum2", "gum", "gum2", "mulga"], street: ["gum2", "fig", "jacaranda", "gum"], beach: ["pine"], thick: 0.8, low: ["tuft", "bush", "tuft", "stone"], blooms: 0.5 },
-  outback: { wild: ["mulga", "mulga", "gum", "mulga"], street: ["gum", "mulga", "palm"], beach: ["palm"], thick: 0.45, low: ["tuft", "tuft", "stone", "tuft", "bush"], blooms: 0.25 },
-  desert: { wild: ["cactus", "cactus", "mulga"], street: ["palm", "cactus", "olive"], beach: ["palm"], thick: 0.4, low: ["stone", "tuft", "stone", "bush"], blooms: 0.25 },
-  tropics: { wild: ["coco", "fig", "coco", "fig", "palm"], street: ["coco", "palm", "coco", "fig"], beach: ["coco"], thick: 1, low: ["bush", "fern", "fern"], blooms: 1 },
-  sunny: { wild: ["olive", "olive", "cypress", "olive"], street: ["cypress", "olive", "palm"], beach: ["palm"], thick: 0.7, low: ["tuft", "bush", "stone", "tuft"], blooms: 0.7 },
-  green: { wild: ["oak", "oak", "birch", "oak", "fir"], street: ["oak", "birch"], beach: ["fir"], thick: 0.9, low: ["bush", "bush", "tuft"], blooms: 1 },
-  snow: { wild: ["snowfir", "snowfir", "bare", "snowfir"], street: ["snowfir", "bare"], beach: ["snowfir"], thick: 0.9, low: ["drift", "drift", "bush", "drift"], blooms: 0 },
+  coast: { wild: ["gum", "gum2", "gum", "gum2", "fig"], street: ["gum2", "fig", "bottlebrush", "jacaranda", "banksia"], beach: ["palm", "pine"], thick: 1, low: ["tuft", "bush", "bush"], blooms: 1, forest: ["tallgum", "gum", "gum2", "banksia", "tallgum"], under: ["thicket", "bracken", "thicket", "grasstree", "bracken", "wattle"], scrub: ["banksia", "thicket", "wattle", "thicket", "bottlebrush"], plain: ["longgrass"], crop: "wheat" },
+  bush: { wild: ["gum", "gum2", "gum", "gum2", "mulga"], street: ["gum2", "fig", "jacaranda", "gum", "bottlebrush", "wattle"], beach: ["pine"], thick: 0.8, low: ["tuft", "bush", "tuft", "stone"], blooms: 0.5, forest: ["tallgum", "gum", "tallgum", "gum2", "wattle"], under: ["bracken", "thicket", "bracken", "longgrass", "treefern", "thicket", "grasstree"], scrub: ["wattle", "thicket", "bottlebrush", "thicket", "banksia"], plain: ["longgrass"], crop: "wheat" },
+  outback: { wild: ["mulga", "ghostgum", "mulga", "mulga"], street: ["ghostgum", "mulga", "ghostgum", "bottlebrush"], beach: ["palm"], thick: 0.45, low: ["tuft", "tuft", "stone", "tuft", "bush"], blooms: 0.25, forest: ["ghostgum", "mulga", "ghostgum"], under: ["saltbush", "spinifex", "saltbush"], scrub: ["saltbush", "saltbush", "spinifex", "mulga", "saltbush"], plain: ["spinifex", "longgrass", "spinifex"], crop: "wheat" },
+  desert: { wild: ["cactus", "cactus", "mulga"], street: ["palm", "cactus", "olive"], beach: ["palm"], thick: 0.4, low: ["stone", "tuft", "stone", "bush"], blooms: 0.25, forest: ["mulga", "cactus"], under: ["saltbush", "spinifex"], scrub: ["saltbush", "agave", "cactus", "saltbush"], plain: ["spinifex"], crop: "wheat" },
+  tropics: { wild: ["fig", "palm", "coco", "fig", "banana"], street: ["coco", "fig", "palm", "fig"], beach: ["coco"], thick: 1, low: ["bush", "fern", "fern"], blooms: 1, forest: ["rainforest", "palm", "rainforest", "fig", "treefern"], under: ["treefern", "bracken", "banana", "thicket", "bracken"], scrub: ["thicket", "banana", "thicket", "bracken"], plain: ["longgrass"], crop: "cane" },
+  sunny: { wild: ["olive", "olive", "cypress", "olive"], street: ["cypress", "olive", "palm"], beach: ["palm"], thick: 0.7, low: ["tuft", "bush", "stone", "tuft"], blooms: 0.7, forest: ["olive", "cypress", "pine"], under: ["thicket", "agave", "thicket"], scrub: ["thicket", "agave", "thicket", "olive"], plain: ["longgrass"], crop: "vines" },
+  green: { wild: ["oak", "oak", "birch", "oak", "fir"], street: ["oak", "birch"], beach: ["fir"], thick: 0.9, low: ["bush", "bush", "tuft"], blooms: 1, forest: ["oak", "birch", "fir", "oak"], under: ["bracken", "thicket", "bracken"], scrub: ["thicket", "thicket", "birch"], plain: ["longgrass"], crop: "wheat" },
+  snow: { wild: ["snowfir", "snowfir", "bare", "snowfir"], street: ["snowfir", "bare"], beach: ["snowfir"], thick: 0.9, low: ["drift", "drift", "bush", "drift"], blooms: 0, forest: ["snowfir", "snowfir", "bare"], under: ["drift"], scrub: ["drift", "bare"], plain: ["drift"], crop: "" },
 };
 
 /** What the houses are finished in. Shops stay bright everywhere. */

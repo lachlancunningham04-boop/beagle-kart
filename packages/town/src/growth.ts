@@ -4,6 +4,7 @@
 import { GROWS, type Growing } from "./environment";
 import { blocks } from "./blocks";
 import { homes } from "./homes";
+import { WOODS, wilds } from "./wilds";
 import { furnish, type Laid } from "./infrastructure";
 import { clamp, holds, round, walk } from "./geo";
 import { Mask } from "./mask";
@@ -13,7 +14,7 @@ import { within, type Site } from "./site";
 import { paved, widthOf } from "./streets";
 import type { Building, Point, Spot, TownFile } from "./types";
 
-const TREES = 1100; // as many as a phone will draw
+const TREES = 1300; // as many as a phone will draw
 const FENCE = 2.6; // clear of the road, and of the crowd behind the fence
 
 type Things = Record<string, Spot[]>;
@@ -41,6 +42,8 @@ export function grow(site: Site, buildings: Building[], painting: Painting, shor
   trees(site, kinds, buildings, painting, put);
 
   for (const [i, [x, y, turn]] of painting.bays.entries()) if (holds(site.box, x, y)) put("car", x, y, turn + (dice.roll() < 0.5 ? Math.PI : 0), 1, (i * 7) % 6);
+
+  wilds(site, kinds, buildings, painting, put);
 
   // Flowers, bushes and somewhere to sit, on the grass beside the road.
   const paved = new Mask(site.box, 2);
@@ -114,7 +117,7 @@ function trees(site: Site, kinds: Growing, buildings: Building[], { islands, gar
     for (const a of facts.areas) if (words.test(a.kind)) mask.fill(a.rings);
     return mask;
   };
-  const woods = masks(/^(land:(wood|forest)|land_cover:forest)$/);
+  const woods = masks(WOODS);
   const parks = masks(/^land_use:(park|golf_course|cemetery|recreation_ground|garden|playground|school)$/);
   const homes = masks(/^land_use:residential$/);
   const bare = masks(/^(land_use:(farmland|industrial|retail|commercial|railway)|land:(sand|beach|bare_rock)|land_cover:(crop|barren))$/);
@@ -149,7 +152,7 @@ function trees(site: Site, kinds: Growing, buildings: Building[], { islands, gar
       }
     }
   }
-  every(7, (x, y) => woods.at(x, y), (x, y) => plant(x, y, kinds.wild, [0.8, 1.3], 1));
+  every(6, (x, y) => woods.at(x, y), (x, y) => plant(x, y, kinds.forest, [0.8, 1.35], 1));
   const open = () => kinds.thick === 1 || dice.roll() < kinds.thick; // a dry place is mostly gaps
   every(15, (x, y) => parks.at(x, y), (x, y) => plant(x, y, kinds.wild, [0.8, 1.3]));
   every(13, (x, y) => homes.at(x, y) && !parks.at(x, y) && open(), (x, y) => plant(x, y, kinds.wild, [0.5, 0.95]));
