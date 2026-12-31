@@ -1,12 +1,14 @@
 // Every regional building side by side, to look at while drawing them. Only there with
 // `npm run dev`, at /lineup.html?show=queenslander,fibro,terrace. It isn't in the build.
 // Shops take turns at what's in `sells=bakery,butcher,pub`, and `strip` is a row of plain ones, eight metres each.
+// So do the things people bring to each sort of race, by the name of it, like `beach`.
 // Landmarks work too, and `look=90` turns them round. Big things are named like `mango040012`,
 // for the shape, its look, base, hat and height, and `rows=5` stands them in rows, `wide` times their height apart.
 
 import * as THREE from "three";
-import { COATS, Names, figure, geo as maths, type Building, type Kind, type Style } from "@beagle/town";
+import { COATS, Names, figure, geo as maths, type Building, type Kind, type Sort, type Style } from "@beagle/town";
 import { putUp, type Stall } from "./scene/buildings";
+import { occasion } from "./scene/events";
 import { Batch } from "./scene/kit";
 import { modelOf } from "./scene/landmarks";
 import { LITTLE, TALL, pole } from "./scene/works";
@@ -100,6 +102,17 @@ for (const [i, piece] of show.entries()) {
     spots.push([i, what!]);
     x = line * each + 6;
     tall = high;
+    continue;
+  }
+  const event = occasion({ sort: what as Sort });
+  if (event) {
+    const batch = new Batch(i + 1);
+    batch.within({ at: [x + 7, 0, 0] }, () => event.arch(batch, 5.5, ["#f4483f", "#ffffff"], "#ffbf2e", batch));
+    event.bits.forEach((bit, n) => batch.within({ at: [x + 17 + n * 4.6, 0, 0], turn: [0, 0.25, 0] }, () => bit(batch, n, ["#f4483f", "#ffffff"], batch)));
+    row.add(batch.mesh());
+    spots.push([x + 7, what!]);
+    x += 18 + event.bits.length * 4.6;
+    tall = Math.max(tall, 9);
     continue;
   }
   if (modelOf(what!)) {

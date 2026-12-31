@@ -1,5 +1,5 @@
-// What time it is. The race starts in the afternoon and finishes at night, unless the button on the
-// Controls card says otherwise. The weather (weather.ts) goes on top. It only changes how things look, so mates never have to agree on it.
+// What time it is. Each race has its own idea (events.ts), and most others start in the afternoon and
+// finish at night, unless the button on the Controls card says otherwise. The weather (weather.ts) goes on top. It only changes how things look, so mates never have to agree on it.
 
 import * as THREE from "three";
 import type { Look } from "./looks";
@@ -15,7 +15,8 @@ THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
 // Three softens shadows with a different scatter for every pixel, which shows up as a weave. The same one everywhere is clean.
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll("interleavedGradientNoise( gl_FragCoord.xy )", "0.1");
 
-const HOURS = ["day to night", "night to day", "sunrise", "daytime", "sunset", "night"] as const;
+const USUAL = "as it comes";
+const HOURS = [USUAL, "day to night", "night to day", "sunrise", "daytime", "sunset", "night"] as const;
 export type Hours = (typeof HOURS)[number];
 
 const KEY = "beagle-kart:hours";
@@ -61,11 +62,12 @@ const HELD: Partial<Record<Hours, Light>> = {
   night: { gold: 0, dusk: 1, dawn: 0 },
 };
 
-/** How golden and how dark it should be, `done` of the way through the race. */
-export function timeOf(done: number, hours: Hours): Light {
-  const held = HELD[hours];
+/** How golden and how dark it should be, `done` of the way through the race. `usual` is what this race does if nobody's picked. */
+export function timeOf(done: number, hours: Hours, usual: Hours = "day to night"): Light {
+  const now = hours === USUAL ? usual : hours;
+  const held = HELD[now];
   if (held) return held;
-  if (hours === "night to day") {
+  if (now === "night to day") {
     const dusk = 1 - smoothstep(done, 0.28, 0.5);
     return { gold: smoothstep(done, 0.28, 0.46) * (1 - smoothstep(done, 0.62, 0.84)), dusk, dawn: 1 };
   }

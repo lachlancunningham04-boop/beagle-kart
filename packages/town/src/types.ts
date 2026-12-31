@@ -1,4 +1,5 @@
 import type { CourseFile } from "@beagle/protocol";
+import type { Sort } from "./lap";
 
 export type Point = [x: number, y: number]; // metres east and north of the middle of town
 export type Box = [west: number, south: number, east: number, north: number];
@@ -178,6 +179,7 @@ export type Spot = [x: number, y: number, turn: number, scale: number, tint: num
 export interface TownFile {
   version: 1;
   course: CourseFile;
+  sort?: Sort; // what kind of race it is, which the game dresses it up as. Towns from before there was one look like they did
   where: [lat: number, lon: number];
   environment?: Environment; // towns from before there were any are all "coast"
   winter?: Winter; // and from before this, "cool"

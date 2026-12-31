@@ -44,6 +44,7 @@ export function planTown(all: Survey, lap: Lap): TownFile {
   return {
     version: 1,
     course: withHumps(lap.course, bumps),
+    sort: lap.sort,
     where: survey.facts.where,
     environment: survey.environment,
     winter: winterOf(survey.facts),

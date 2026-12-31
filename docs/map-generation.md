@@ -35,6 +35,9 @@ What the plan puts in, besides the buildings themselves:
   the town has it: the beach, a bridge or tunnel, dirt, a landmark or two, lots of corners, long straights, hills.
   Two laps share at most about half their road, or two thirds when there's nothing else. `named` gives each
   its own name for the tile.
+- **What sort of race it is** (`sort` in the file): the page dresses the race by it (`apps/client/src/scene/events.ts`): two
+  colours, the arches, the usual time of day, the weather, and what people have left along the road. A new sort needs a line
+  there and one in `apps/client/src/sorts.ts`. Older towns have no `sort` and look as they did.
 - **Forks** (`forks.ts`): up to three places where the lap splits and joins up again. One can be a tunnel,
   which has to save a good bit of the lap and have room for its ramps; the rest are real streets. A kart's
   distance is always the lap's, whichever way it went. The page digs and draws the tunnels in `scene/shortcuts.ts`.

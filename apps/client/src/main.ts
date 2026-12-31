@@ -25,6 +25,7 @@ import { buildBay, lapBox, sunlight, type Scenery } from "./scene/bay";
 import { ChaseCamera } from "./scene/camera";
 import { falling } from "./scene/falling";
 import { Field, type Driver } from "./scene/field";
+import { occasion, weathers } from "./scene/events";
 import { lighting, nextHours, savedHours, timeOf, type Light } from "./scene/hours";
 import { PAINT, seeded, toWorld } from "./scene/kit";
 import { lookOf } from "./scene/looks";
@@ -45,6 +46,7 @@ import { ScentTrail } from "./scene/scent";
 import { Spotter, watching } from "./scene/spotting";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
 import { keep, take } from "./shelf";
+import { SORTS } from "./sorts";
 import { Sound } from "./sound";
 
 const made = await whichTown();
@@ -103,6 +105,7 @@ scene.fog = new THREE.Fog(look.haze, 70, 700);
 const picture = new Picture(renderer, look.cold);
 let grain = savedGrain();
 let hours = savedHours();
+const usual = occasion(made ?? {})?.hours;
 let skies = savedWeather(look);
 let held: Light | null = null; // for checking the game from a script
 const light = new THREE.HemisphereLight();
@@ -200,7 +203,7 @@ function begin(next: RaceSource, drivers: Driver[]): void {
   play(false);
   hud.pad.hidden = false;
   // Everyone in a race knows when its green light is, so they all get the same weather.
-  coming = forecast(look, live ? seeded(next.state.greenTick) : Math.random);
+  coming = forecast({ weather: weathers(look.weather, made ?? {}) }, live ? seeded(next.state.greenTick) : Math.random);
   hud.hush();
   lens.wipe();
   input.release();
@@ -812,7 +815,7 @@ function yardFrame(elapsed: number, dt: number): void {
     if (playing) controls = input.read(DT);
     park.step(playing ? controls : null, DT);
   }
-  const time = timeOf(0, hours);
+  const time = timeOf(0, hours, usual);
   turn(time.gold, dt);
   park.update(clock, dt, chase.camera.position, time);
   if (playing) {
@@ -928,7 +931,7 @@ function frame(now: number): void {
     trail.update(Math.min(1, Math.max(0, (until - race.state.tick) / STEP_HZ)), clock, dt);
   });
   const done = mode === "title" ? 0 : progress(road, kart) / road.raceLength;
-  const time = held ?? timeOf(done, hours);
+  const time = held ?? timeOf(done, hours, usual);
   turn(time.gold, held ? Infinity : dt);
   scenery.update(clock, chase.camera.position, stale.has("town"), race.state.tick);
   if (!held) {
@@ -1151,7 +1154,7 @@ function describe(): void {
   const cube = document.querySelector<HTMLElement>("[data-open='course']")!;
   cube.setAttribute("aria-label", proper(course.name));
   cube.dataset.hint = "The map and your best time";
-  document.querySelector("[data-length]")!.textContent = course.closed ? `${course.laps} laps, ${(road.length / 1000).toFixed(1)} km each` : `One way, ${(road.raceLength / 1000).toFixed(1)} km`;
+  document.querySelector("[data-length]")!.textContent = (made?.sort ? `${SORTS[made.sort]}. ` : "") + (course.closed ? `${course.laps} laps, ${(road.length / 1000).toFixed(1)} km each` : `One way, ${(road.raceLength / 1000).toFixed(1)} km`);
   hud.drawMap(roadMap(road));
   document.querySelector("[data-lap]")!.innerHTML = roadMap(road);
   document.querySelector("[data-spot-name]")!.textContent = course.name;

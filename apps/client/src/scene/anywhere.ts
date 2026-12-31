@@ -11,6 +11,7 @@ import { bushland } from "./bushland";
 import { picture } from "./canvas";
 import { apartFrom, garden } from "./garden";
 import { BUILDINGS, SMALL_THINGS, TOWERS, inView } from "./distant";
+import { arch, colours, occasion } from "./events";
 import { ground, gridLines } from "./ground";
 import { lamps } from "./lamps";
 import { bridges, furniture, power, railways } from "./lines";
@@ -30,7 +31,7 @@ import { spans, steps } from "./spans";
 import { banner, bumpPaint, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
 import { onSand, waves } from "./surf";
 import * as town from "./town";
-import { bends, colours, missed, props, railOf, surroundings } from "./trackside";
+import { bends, missed, props, railOf, surroundings } from "./trackside";
 import { wares } from "./wares";
 import { LAMP_HIGH } from "./works";
 
@@ -92,7 +93,8 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   for (const { way: { kind, road: other, apart: [a, b] }, beside } of branches) {
     fences(big, other, (s, side) => railOf(file.environment ?? "coast", beside(s, side)), paint, (s) => kind !== "street" && s > a - 1 && s < b + 1, false);
   }
-  for (const [s, paint] of file.gates) gateway(big, road, s, paint);
+  const [event, glow] = [occasion(file), new Batch(53)];
+  for (const [s, bright] of file.gates) event ? arch(big, glow, event, road, s, paint, bright) : gateway(big, road, s, bright);
   for (const [x, y, turn] of things("van")) {
     const frame = new THREE.Matrix4().makeRotationY(turn).setPosition(x, height(x, y), -y);
     big.within(frame, () => {
@@ -143,8 +145,13 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   root.add(lit.root);
   const others = road.forks.filter((w) => w.kind === "street").map((way) => lamps(way.road, (x, y, r) => clear(x, y, r) && road.gap(x, y) > 1.5, way.mouth));
   for (const each of others) root.add(each.root);
-  const raceday = props(road, file, corners, clear, taken, bay);
-  root.add(raceday);
+  const raceday = props(road, file, corners, glow, clear, taken, bay);
+  root.add(raceday.stands);
+  const shining = glow.blocks(1e6);
+  for (const mesh of shining.children as THREE.Mesh[]) Object.assign(mesh, { material: new THREE.MeshBasicMaterial({ vertexColors: true }), castShadow: false, receiveShadow: false });
+  root.add(shining);
+  if (raceday.lights) root.add(raceday.lights);
+  if (raceday.floppy) root.add(raceday.floppy.mesh);
   const harbour = marina(file, things, look);
   root.add(growing.root, harbour, horizon(file, things, look));
   if (file.poles.length) root.add(wires(road, file.poles));
@@ -183,7 +190,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const boats = [...things("yacht"), ...things("cruiser")];
   const blockwise = inView([
     ...(clutter.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: SMALL_THINGS })),
-    ...(raceday.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
+    ...(raceday.stands.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
     ...(blocks.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: BUILDINGS })),
     ...(skyline.children as THREE.Mesh[]).map((mesh) => ({ mesh, far: TOWERS })),
   ]);
@@ -202,6 +209,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
       known?.update(eye);
       summer.update(time);
       lit.update();
+      raceday.floppy?.update(time);
       for (const each of others) each.update();
       under.update(tick, eye);
       growing.update(time, eye, everything);

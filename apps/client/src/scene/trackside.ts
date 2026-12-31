@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { Road } from "@beagle/kart";
 import type { Environment, TownFile } from "@beagle/town";
+import { colours, festoon, occasion, tubes } from "./events";
 import { Batch, PAINT, besideRoad, toWorld } from "./kit";
 import { Ball, Cone, Drum } from "./lowpoly";
 import { rise } from "./relief";
@@ -59,14 +60,6 @@ export function surroundings(road: Road, file: TownFile, bay: Bay): Sides {
     }),
   );
   return (s, side) => (bay(s, side) ? "water" : even[side > 0 ? 0 : 1]![road.among(s, count)[0]]!);
-}
-
-/** The two colours a town paints its race in. */
-export function colours({ course }: Pick<TownFile, "course">): [string, string] {
-  const pairs: Array<[string, string]> = [[PAINT.red, PAINT.white], [PAINT.blue, PAINT.white], ["#1f9a5b", PAINT.mustard], [PAINT.orange, PAINT.navy], ["#8b6cf0", PAINT.white], [PAINT.teal, PAINT.white], [PAINT.red, PAINT.mustard]];
-  let sum = 0;
-  for (const letter of course.name) sum = (sum * 31 + letter.codePointAt(0)!) >>> 0;
-  return pairs[sum % pairs.length]!;
 }
 
 // --- Fences ---------------------------------------------------------------------------------
@@ -226,22 +219,26 @@ export const missed = (road: Road, corners: Bend[]) => (s: number, side: 1 | -1)
     return side === outside(bend) && past > -11 && past < 19;
   });
 
-/** Boards, cones, flags and bales. `free` says if there's room on the ground, `busy` if something's on the fence there. */
-export function props(road: Road, file: TownFile, corners: Bend[], free: (x: number, y: number, r: number) => boolean, busy: (s: number, side: number) => boolean, bay: Bay = () => false): THREE.Group {
+/** Boards, cones, flags and bales, and whatever else people have put out for this sort of race. `glow` is for lamps, `free` says if there's room on the ground, `busy` if something's on the fence there. */
+export function props(road: Road, file: TownFile, corners: Bend[], glow: Batch, free: (x: number, y: number, r: number) => boolean, busy: (s: number, side: number) => boolean, bay: Bay = () => false) {
   const b = new Batch(37);
   const [one, two] = colours(file);
+  const placed: Array<[x: number, y: number, r: number]> = [];
   const half = (s: number) => road.at(s).width / 2;
   const sand = onSand(file);
   const crowded = (s: number, side: number) => file.crowds.some(([at, on, count]) => on === side && Math.abs(road.between(at, s)) < count * 1.2 + 1.5);
   /** Puts something `out` metres off the edge if there's room for it. The fence is at 1.3, and dirt's rough is added on. */
-  const stand = (s: number, side: 1 | -1, out: number, r: number, build: () => void, among = false) => {
+  const stand = (s: number, side: 1 | -1, out: number, r: number, build: (frame: THREE.Matrix4) => void, among = false): boolean => {
     const at = road.wrap(s);
-    if (!road.course.closed && (s < 0 || s > road.length)) return;
+    if (!road.course.closed && (s < 0 || s > road.length)) return false;
     const p = road.edge(at, side, out);
-    if (busy(at, side) || (!among && crowded(at, side)) || !free(p.x, p.y, r) || road.rings.some((ring) => Math.hypot(ring.x - p.x, ring.y - p.y) < ring.outer + 3)) return;
+    if (busy(at, side) || (!among && crowded(at, side)) || !free(p.x, p.y, r) || road.rings.some((ring) => Math.hypot(ring.x - p.x, ring.y - p.y) < ring.outer + 3)) return false;
     // Not on some other part of the lap that comes back past here.
-    if (road.gap(p.x, p.y) < out - 1) return;
-    b.within(besideRoad(road, at, side * (half(at) + out)), build);
+    if (road.gap(p.x, p.y) < out - 1) return false;
+    const frame = besideRoad(road, at, side * (half(at) + out));
+    b.within(frame, () => glow.within(frame, () => build(frame)));
+    placed.push([p.x, p.y, r]);
+    return true;
   };
   const post = (x: number, high: number, paint: string = PAINT.white) => b.add(new Drum(0.06, 0.07, high, 6), paint, { at: [x, high / 2 - 0.1, -0.08] });
 
@@ -317,5 +314,31 @@ export function props(road: Road, file: TownFile, corners: Bend[], free: (x: num
       });
     }
   }
-  return b.blocks(75);
+
+  // What people have brought along. It keeps off the outside of the corners, which have enough going on.
+  const event = occasion(file);
+  if (!event) return { stands: b.blocks(75), lights: null, floppy: null };
+  const start = road.course.gates[0]!;
+  const corner = (s: number, side: number) => corners.some((bend) => side === outside(bend) && Math.abs(road.between(bend.s - 12, s)) < 38);
+  const bits: Array<(frame: THREE.Matrix4, n: number) => void> = event.bits.map((bit) => (_, n) => bit(b, n, [one, two], glow));
+  const fans: THREE.Matrix4[] = [];
+  if (event.tubes) bits.splice(2, 0, (frame) => fans.push(frame));
+  const strung: number[] = [];
+  let [n, next] = [0, 9];
+  for (let s = next; s < road.length - 8; s += 2) {
+    if (s < next) continue;
+    const at = road.wrap(start + s);
+    if (event.bulbs && n % 2 && (strung.length === 0 || s - strung.at(-1)! > 30) && ([1, -1] as const).every((side) => !busy(at, side) && !busy(road.wrap(at + 3), side) && !busy(road.wrap(at - 3), side)) && road.rings.every((ring) => Math.abs(road.between(ring.from + ring.span / 2, at)) > ring.span / 2 + 8)) strung.push(s);
+    const side = ([1, -1] as const).map((k) => (n % 2 ? k : -k) as 1 | -1).find((side) => {
+      if (corner(at, side)) return false;
+      const { x, y } = road.edge(at, side, 3);
+      if (placed.some(([a, c, r]) => Math.hypot(a - x, c - y) < r + 1.5)) return false;
+      return stand(at, side, 3, 1.15, (frame) => bits[n % bits.length]!(frame, Math.floor(n / bits.length)));
+    });
+    if (!side) continue;
+    n++;
+    next = s + event.apart;
+  }
+  const lights = event.bulbs ? festoon(b, road, strung.map((s) => road.wrap(start + s)), event.bulbs) : null;
+  return { stands: b.blocks(75), lights, floppy: fans.length ? tubes(fans, one) : null };
 }
