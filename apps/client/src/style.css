@@ -681,6 +681,12 @@ a.small {
   overflow: hidden;
 }
 
+.crew [data-dress] {
+  display: block;
+  width: calc(100% - 28px);
+  margin: 8px 14px 12px;
+}
+
 .crew ul,
 #result ol {
   list-style: none;
@@ -851,7 +857,7 @@ input::placeholder {
 }
 
 [data-lobby] .go {
-  font-size: 24px;
+  font-size: 22px;
 }
 
 /* Setting up a race: where it is, the rules, and off to the park. */
@@ -1819,6 +1825,305 @@ input::placeholder {
 #book footer p b {
   font: 400 20px/1.15 var(--chunky);
   color: var(--navy);
+}
+
+/* Getting dressed */
+
+#wardrobe {
+  width: min(1060px, 100%);
+  height: min(700px, 100%);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--line);
+  border-radius: 14px;
+}
+
+#wardrobe[open] {
+  display: grid;
+  grid-template: "bar" auto "mirror" minmax(0, 38%) "rails" auto "pegs" minmax(0, 1fr) "dyes" auto / minmax(0, 1fr);
+}
+
+#wardrobe.painting {
+  grid-template: "bar" auto "mirror" minmax(0, 1fr) "pegs" auto / minmax(0, 1fr);
+}
+
+#wardrobe.painting :is(.rails, .pegs, .dyes, [data-surprise]) {
+  display: none;
+}
+
+#wardrobe::backdrop {
+  background: rgb(39 64 140 / 0.45);
+}
+
+#wardrobe .bar {
+  grid-area: bar;
+  padding: calc(4px + var(--top)) calc(12px + var(--right)) 4px calc(12px + var(--left));
+}
+
+#wardrobe .bar button {
+  padding: 6px 12px;
+  color: var(--navy);
+  background: #fff;
+  border: 0;
+  border-radius: 8px;
+}
+
+#wardrobe .bar span {
+  margin-left: auto;
+}
+
+.mirror {
+  grid-area: mirror;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, #fff, #cfe6fb 75%);
+  touch-action: none;
+  cursor: grab;
+}
+
+.mirror canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mirror .small {
+  position: absolute;
+  right: calc(10px + var(--right));
+  bottom: 12px;
+}
+
+.rails {
+  grid-area: rails;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  background: #dfe6f0;
+  border: solid var(--line);
+  border-width: 2px 0;
+}
+
+.rails button {
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  color: var(--navy);
+  background: none;
+  border: 0;
+}
+
+.rails button + button {
+  border-left: 2px solid #b9c4d6;
+}
+
+.rails [aria-selected="true"] {
+  color: #fff;
+  background: var(--navy);
+}
+
+.pegs {
+  grid-area: pegs;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 10px;
+  padding: 12px calc(12px + var(--right)) 12px calc(12px + var(--left));
+  overflow: hidden auto;
+  touch-action: pan-y;
+}
+
+.peg {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  padding: 0 2px 6px;
+  overflow: hidden;
+  line-height: 1.1;
+  background: linear-gradient(#fff, #e6ebf3);
+  border: 2px solid #aeb9cc;
+  border-radius: 12px;
+}
+
+.peg canvas {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.peg[aria-pressed="true"] {
+  background: linear-gradient(#fff, #d5f5c9);
+  border-color: #3f8a55;
+  box-shadow: inset 0 0 0 2px #3f8a55;
+}
+
+.dyes {
+  grid-area: dyes;
+  display: grid;
+  gap: 8px;
+  padding: 10px calc(12px + var(--right)) calc(12px + var(--bottom)) calc(12px + var(--left));
+  background: #fff;
+  border-top: 2px solid var(--line);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatches span {
+  flex: 1 0 100%;
+  line-height: 1;
+}
+
+.dab {
+  flex: 1 1 16px;
+  min-width: 0;
+  max-width: 44px;
+  height: 36px;
+  padding: 0;
+  background: var(--dab);
+  border: 2px solid rgb(52 60 88 / 0.45);
+  border-radius: 8px;
+}
+
+.dab.team {
+  background: linear-gradient(135deg, var(--dab) 50%, var(--trim) 50%);
+}
+
+.dab[aria-pressed="true"] {
+  border-color: #fff;
+  box-shadow: 0 0 0 3px var(--navy);
+}
+
+.easel {
+  grid-area: pegs;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px calc(12px + var(--right)) calc(12px + var(--bottom)) calc(12px + var(--left));
+  border-top: 2px solid var(--line);
+}
+
+.easel p {
+  line-height: 1.2;
+}
+
+.paper {
+  display: grid;
+  place-items: center;
+}
+
+.paper canvas {
+  width: min(100%, 38vh * var(--wide));
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.tin {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+
+.tin .dab {
+  max-width: none;
+}
+
+.brushes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.brushes .small {
+  padding: 8px 2px;
+}
+
+.brushes .small:disabled {
+  opacity: 0.45;
+}
+
+.brushes [aria-pressed="true"] {
+  color: #fff;
+  background: var(--navy);
+}
+
+.brushes .done {
+  color: #1d6a3a;
+  background: linear-gradient(#e6ffd9, #a6ee95);
+  border-color: #3f8a55;
+}
+
+@media (orientation: landscape) {
+  #wardrobe[open] {
+    grid-template: "bar bar" auto "mirror rails" auto "mirror pegs" minmax(0, 1fr) "mirror dyes" auto / minmax(0, 0.8fr) minmax(0, 1fr);
+  }
+
+  #wardrobe.painting {
+    grid-template: "bar bar" auto "mirror pegs" minmax(0, 1fr) / minmax(0, 0.62fr) minmax(0, 1fr);
+  }
+
+  .rails {
+    border-top: 0;
+  }
+
+  .rails,
+  .pegs,
+  .dyes,
+  .easel {
+    border-left: 2px solid var(--line);
+  }
+
+  .easel {
+    border-top: 0;
+    overflow: hidden auto;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 479px) {
+  .rails button {
+    height: 36px;
+  }
+
+  .dyes {
+    padding-block: 6px calc(6px + var(--bottom));
+    gap: 6px;
+  }
+
+  .swatches span {
+    flex: 0 0 60px;
+  }
+
+  .dab {
+    height: 28px;
+  }
+
+  .easel {
+    gap: 6px;
+    padding-block: 6px;
+  }
+
+  .tin {
+    grid-template-columns: repeat(16, 1fr);
+    gap: 4px;
+  }
+
+  .brushes {
+    grid-template-columns: repeat(8, auto);
+    gap: 4px;
+  }
 }
 
 /* Result */

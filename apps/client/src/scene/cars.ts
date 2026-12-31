@@ -116,7 +116,7 @@ function hotrod(m: PixelModel, { spray, trim }: Bodywork): void {
   m.loft([slice(-1.5, 0.5, 0.78, 0.4), slice(-1.36, 0.42, 1.0, 0.54), slice(-1.05, 0.38, 1.16, 0.62), slice(-0.5, 0.36, 1.2, 0.64), slice(0.18, 0.36, 1.2, 0.58), slice(0.3, 0.38, 1.12, 0.5)], body);
   m.loft([slice(0.26, 0.42, 1.06, 0.42, 0.95), slice(0.9, 0.44, 0.98, 0.36, 0.95), slice(1.4, 0.44, 0.96, 0.3, 0.95)], body);
   // A tall grille with a shell round it.
-  m.loft([slice(1.38, 0.42, 1.06, 0.34, 0.9), slice(1.5, 0.42, 1.04, 0.32, 0.9), slice(1.52, 0.47, 0.98, 0.26, 0.9)], ({ x, z, y }) => (x > 1.505 && y < 0.96 ? (Math.floor((z + 2) / 0.034) % 2 ? CHROME : DARK) : x > 1.42 ? CHROME : spray({ x, y, z })));
+  m.loft([slice(1.38, 0.42, 1.06, 0.34, 0.9), slice(1.5, 0.42, 1.04, 0.32, 0.9), slice(1.52, 0.47, 0.98, 0.26, 0.9)], (at) => (at.x > 1.505 && at.y < 0.96 ? (Math.floor((at.z + 2) / 0.034) % 2 ? CHROME : DARK) : at.x > 1.42 ? CHROME : spray(at)));
   hole(m, 1.19, -0.5, 0.52, 0.46, SEAT);
   pane(m, [0.24, 1.16], [0.14, 1.36], 0.42, 0.38, CHROME);
   // The engine: a block, eight pipes and a scoop.

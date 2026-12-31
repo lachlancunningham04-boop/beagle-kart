@@ -115,6 +115,9 @@
           <button type="button" class="cube" data-pick data-ring="race" data-drive data-beside="course" data-hint="Just you and the clock" aria-label="Drive alone" data-more="No rivals and no snacks. Beat your own best time." data-go="Drive" style="--tint: #2378ff">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20 5h8M24 5v6M36 12l3 3"/><circle cx="24" cy="27" r="15.5"/><path d="M24 18v9l6 4"/></svg>
           </button>
+          <button type="button" class="cube" data-pick data-dress data-hint="Hats, clothes, cars and paint" aria-label="Outfits" data-more="Dress your dog, pick a car, and paint your own on both." data-go="Get dressed" style="--tint: #a04be0">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 7 5 14l5 10 5-3v21h18V21l5 3 5-10-12-7c-1 4-4 6-7 6s-6-2-7-6Z"/><path d="M19 30c2-3 8-3 10 0"/></svg>
+          </button>
           <button type="button" class="cube" data-pick data-open="course" data-hint="" aria-label="This town" style="--tint: #ee3b3b">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5c8 0 14 6 14 13 0 10-14 25-14 25S10 28 10 18C10 11 16 5 24 5Z"/><circle cx="24" cy="18" r="5"/></svg>
           </button>
@@ -201,6 +204,7 @@
         <section class="panel crew">
           <label><i data-chip></i><input data-name maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" /></label>
           <ul data-crew></ul>
+          <button type="button" class="small" data-pick data-dress>Change outfit</button>
         </section>
         <section class="panel rules" data-rules hidden>
           <button type="button" data-pick data-bags aria-pressed="false">Snack bags</button>
@@ -250,6 +254,34 @@
         <p aria-live="polite"><b data-page></b><span data-count></span></p>
         <button type="button" class="tile" data-after aria-label="Next page"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="m12 6 11 10-11 10Z" /></svg></button>
       </footer>
+    </dialog>
+
+    <dialog id="wardrobe" aria-label="Outfits">
+      <header class="bar">
+        <button type="button" data-shut>Back</button>
+        <b data-who></b>
+        <span data-coat></span>
+      </header>
+      <div class="mirror" data-mirror><button type="button" class="small" data-surprise>Surprise me</button></div>
+      <div class="rails" role="tablist" aria-label="What to change">
+        <button type="button" role="tab" data-rail="hat">Hats</button>
+        <button type="button" role="tab" data-rail="top">Tops</button>
+        <button type="button" role="tab" data-rail="neck">Neck</button>
+        <button type="button" role="tab" data-rail="car">Cars</button>
+        <button type="button" role="tab" data-rail="pattern">Paint</button>
+      </div>
+      <div class="pegs" data-tiles role="group"></div>
+      <div class="dyes" data-dyes></div>
+      <div class="easel" data-easel hidden>
+        <p data-easel-of></p>
+        <div class="paper"><canvas data-canvas aria-label="Your painting"></canvas></div>
+        <div class="tin" data-tin role="group" aria-label="Paints"></div>
+        <div class="brushes">
+          <button type="button" class="small" data-tool="brush">Brush</button><button type="button" class="small" data-tool="fill">Fill</button><button type="button" class="small" data-tool="rub">Rub out</button><button type="button" class="small" data-tool="broad">Big</button><button type="button" class="small" data-tool="mirror">Mirror</button><button type="button" class="small" data-tool="undo">Undo</button><button type="button" class="small" data-tool="clear">Clear</button>
+          <button type="button" class="small done" data-painted>Done</button>
+        </div>
+        <p class="fine">Mates see this. In a Quick Race, strangers don't.</p>
+      </div>
     </dialog>
 
     <button type="button" id="intro" aria-label="Start" hidden>

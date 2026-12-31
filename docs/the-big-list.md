@@ -36,7 +36,7 @@ Lachlan's list from 31 December 2026, in their own words. Tick things off as the
 - [x] You can't choose your character; it's randomly generated from your unique account ID
 
 ## 5. Customisation
-- [ ] Outfit selection menu
-- [ ] Apply your own skins to clothes and car
+- [x] Outfit selection menu
+- [x] Apply your own skins to clothes and car
 - [x] Characters coats are generated through account sign up random id. Two breeds beagles & kelpies (Zali & Otto)
-- [ ] Different cars with different skins
+- [x] Different cars with different skins

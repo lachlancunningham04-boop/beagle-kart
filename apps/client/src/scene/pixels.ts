@@ -89,7 +89,7 @@ export class PixelModel {
    * 0 to 1, and parts in `round` keep their corners but have the light roll across them.
    */
   finish(gloss: (colour: string, part: number) => number = () => 1, round: number[] = []): { parts: THREE.BufferGeometry[]; material: THREE.MeshLambertMaterial } {
-    const at = new THREE.Vector3();
+    const at: THREE.Vector3 & { top?: boolean } = new THREE.Vector3(); // `top` is for a bonnet or a roof
     const patches = this.sides.map((side) => {
       // Laid out flat, with the first edge along the bottom.
       const [a, b, c, d] = side.corners;
@@ -127,6 +127,7 @@ export class PixelModel {
       const slide = Math.floor(random() * 4);
       const { part, paint: colours } = side;
       const corner = side.corners[0];
+      at.top = Math.abs(along.z * up.x - along.x * up.z) > 0.7;
       const mixed = (pots[part] ??= new Map<string, number[]>());
       const pixel = (i: number, j: number) => ((y + j) * WIDE + x + i) * 4;
       for (let j = 0; j < h; j++) {

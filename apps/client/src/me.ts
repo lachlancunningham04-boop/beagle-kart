@@ -2,10 +2,11 @@
 // There's nothing to sign up for yet. The number is made up the first time and kept here, and
 // whichever dog comes out of it is theirs.
 
-import { CALLED, type Getup, PLAIN, breedOf, dogFrom, tidyGetup } from "@beagle/protocol";
+import { CALLED, CANVAS, type Getup, PLAIN, breedOf, dogFrom, tidyGetup } from "@beagle/protocol";
 
 const ACCOUNT = "beagle-kart:account";
 const GETUP = "beagle-kart:getup";
+const DRAWN = "beagle-kart:drawn:";
 
 function kept(key: string): string | null {
   try {
@@ -49,3 +50,12 @@ export function wear(next: Getup): void {
   wearing = tidyGetup(next, dog);
   keep(GETUP, JSON.stringify(wearing));
 }
+
+export type Canvas = keyof typeof CANVAS;
+/** What they've painted. It's kept whether they've got it on or not. */
+export function drawing(what: Canvas): string | null {
+  const drawn = kept(DRAWN + what);
+  const [wide, high] = CANVAS[what];
+  return drawn?.length === wide * high ? drawn : null;
+}
+export const keepDrawing = (what: Canvas, drawn: string): void => keep(DRAWN + what, drawn);

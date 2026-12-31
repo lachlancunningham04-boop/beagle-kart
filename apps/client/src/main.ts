@@ -173,6 +173,7 @@ let greeted = false; // so we only get shown what the place is known for once
 let lookout: [view: View, from: THREE.Vector3] | null = null; // the best thing to look at before a race, and where it's in plain view from
 const trophies: string[] = []; // gold, silver and bronze, once somebody has won one
 let left = -1; // the green light of a race we've walked away from, so it doesn't pull us back in
+let changing: (() => void) | null = null; // shuts the wardrobe, while it's open
 let told = 0; // seconds since the others heard where our dog is
 let freshly: "town" | "park" | null = null; // whichever was drawn last
 
@@ -190,6 +191,7 @@ function show(next: RaceSource, drivers: Driver[]): void {
 }
 
 function begin(next: RaceSource, drivers: Driver[]): void {
+  changing?.();
   show(next, drivers);
   mode = "race";
   hud.title.hidden = hud.result.hidden = true;
@@ -852,6 +854,7 @@ function frame(now: number): void {
   howls.hidden = !mates.link || !(playing || mode === "race");
   sound.music(tuneLoud());
   if (intro) hear.textContent = sound.on ? "Sound off" : "Sound on";
+  if (changing) return; // nothing to see behind it, and phones have enough to do
   if (intro?.space) return spaceFrame(intro, intro.space, elapsed, dt);
   if (!scenery || (mode === "title" && lobby)) return yardFrame(elapsed, dt);
   stand(null);
@@ -1000,6 +1003,20 @@ function listen(): void {
     tap();
     if (import.meta.env.MODE !== "single") void import("./book").then(({ openBook }) => openBook(cards, (chosen) => sound.blip(chosen)));
   });
+  for (const button of document.querySelectorAll("[data-dress]"))
+    button.addEventListener("click", () => {
+      tap();
+      if (import.meta.env.MODE === "single" || changing) return;
+      void import("./wardrobe").then(({ openWardrobe }) => {
+        if (changing || mode !== "title") return;
+        changing = openWardrobe(mates.me?.slot ?? 0, sound, () => {
+          changing = null;
+          alone[0]!.getup = getup();
+          mates.dress();
+          if (mode === "title") gather();
+        }).shut;
+      });
+    });
   for (const button of document.querySelectorAll("[data-open], [data-back]")) button.addEventListener("click", tap);
   const views = document.querySelector<HTMLElement>("[data-picture]")!;
   views.textContent = `Picture: ${grain}`;
