@@ -31,6 +31,10 @@ What the plan puts in, besides the buildings themselves:
 - **Shops** (`names.ts`): each sign has a trade (`sells`) and what's chalked on its board (`chalk`), in that
   state's words. The page draws the window (`scene/displays.ts`) and what's outside (`scene/wares.ts`) from the trade.
   A new kind of shop needs a line in `names.ts` and one in each of those two.
+- **Which four laps** (`bestLaps` in `lap.ts`): the best one, then one for each thing the others haven't got, if
+  the town has it: the beach, a bridge or tunnel, dirt, a landmark or two, lots of corners, long straights, hills.
+  Two laps share at most about half their road, or two thirds when there's nothing else. `named` gives each
+  its own name for the tile.
 - **Forks** (`forks.ts`): up to three places where the lap splits and joins up again. One can be a tunnel,
   which has to save a good bit of the lap and have room for its ramps; the rest are real streets. A kart's
   distance is always the lap's, whichever way it went. The page digs and draws the tunnels in `scene/shortcuts.ts`.

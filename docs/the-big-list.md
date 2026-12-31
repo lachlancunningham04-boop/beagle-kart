@@ -14,7 +14,7 @@ Lachlan's list from 31 December 2026, in their own words. Tick things off as the
 - [x] More foilage with thicker bush, forests Savannah's etc (done: woods have undergrowth and tall trees, dry plains have long grass and spinifex, and farms have rows of crops)
 
 ## 2. Race courses
-- [ ] Better course generation
+- [x] Better course generation
 - [x] Dirt trails with no fence posts (done: open sides you can run out onto, and dirt mounds to jump)
 - [x] Proper racing detail in bends and corners, with race props (done: tyre stacks, arrow boards, paw print countdowns, cones and flags; hay bales on dirt)
 - [ ] More uniqueness between levels

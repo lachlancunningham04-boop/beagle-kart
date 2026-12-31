@@ -6,7 +6,7 @@ import { Flat, area, clamp, lengthOf, makeGrid, middle, readGrid } from "./geo";
 import { downtownOf, type Downtown } from "./downtown";
 import { environmentOf } from "./environment";
 import { LANDMARKS, type Known } from "./icons";
-import { bestLaps, type Landmark, type Lap, type Sights } from "./lap";
+import { bestLaps, named, type Landmark, type Lap, type Sights } from "./lap";
 import { Mask } from "./mask";
 import { shortCuts } from "./cuts";
 import { alongTheSand } from "./sands";
@@ -101,7 +101,7 @@ export function survey(found: Facts, id: string): Survey {
   const laps = bestLaps(closed, under, rounds, sights, facts.name, id, 4, false, side);
   // A town with one road, or not many ways round it, gets a race from one end to the other.
   if (laps.length < 4) laps.push(...bestLaps(everySprint(ways, downtown.main, laps.length ? 12 : 24), under, rounds, sights, facts.name, id, 4 - laps.length, true, side));
-  return { facts, environment, shops, sea, water, seaward, land, downtown, laps };
+  return { facts, environment, shops, sea, water, seaward, land, downtown, laps: named(laps) };
 }
 
 /** Things that make one lap more fun to look at than another, a little way off either side. */

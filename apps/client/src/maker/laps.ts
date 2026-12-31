@@ -2,7 +2,7 @@
 // and the start of a race with mates both have this.
 
 import { Road } from "@beagle/kart";
-import type { Environment, Found, TownFile } from "@beagle/town";
+import type { Environment, Found, Sort, TownFile } from "@beagle/town";
 import { roadMap } from "../map";
 import { TREES, drawTown } from "./map";
 import type { Shown } from "./model";
@@ -15,6 +15,11 @@ const PLACES: Record<Environment, string> = {
 
 /** What to call the things a lap goes past. */
 const SIGHTS: Record<string, string> = { beach: "the beach", sea: "the sea", railway: "the railway", station: "the station", silos: "the silos", river: "the water", park: "the park", factories: "the factories" };
+
+/** And what to call each of the four races. */
+const SORTS: Record<Sort, string> = {
+  beach: "Beach", rally: "Rally", twisty: "Twisty", "flat out": "Flat out", hilly: "Hilly", long: "Long haul", quick: "Quick", sprint: "Sprint", "main street": "Main street", "back streets": "Back streets",
+};
 
 const pick = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -157,13 +162,13 @@ export class Laps {
       if (!data.laps.length) return this.tell("There isn't a kilometre of road here to race on. Try somewhere a bit bigger.");
       const sights = (this.sights = data.laps.map(({ along, passes }) => tour(along, passes)));
       this.tiles.replaceChildren(
-        ...data.laps.map(({ course, marks }, i) => {
+        ...data.laps.map(({ course, marks, sort }, i) => {
           const el = document.createElement("button");
           el.type = "button";
           el.className = "tile";
           el.addEventListener("click", () => this.choose(i));
-          el.setAttribute("aria-label", `${course.closed ? "Lap" : "Sprint"} ${i + 1}, ${marks} out of 100${sights[i] ? `, ${sights[i]}` : ""}`);
-          el.innerHTML = `${roadMap(new Road(course))}<span>${marks}</span>`;
+          el.setAttribute("aria-label", `${SORTS[sort]}, ${marks} out of 100${sights[i] ? `, ${sights[i]}` : ""}`);
+          el.innerHTML = `${roadMap(new Road(course))}<span>${marks}</span><b>${SORTS[sort]}</b>`;
           return el;
         }),
       );

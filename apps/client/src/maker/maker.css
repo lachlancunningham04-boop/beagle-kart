@@ -185,6 +185,11 @@
   height: 58px;
 }
 
+.laps b {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
 .laps path {
   fill: none;
   stroke: none;

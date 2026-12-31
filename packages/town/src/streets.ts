@@ -288,8 +288,8 @@ function trace(edges: Edge[], ring: ReadonlySet<number>): Point[] | null {
 /**
  * Closed lines along real streets, each about the right length for a lap. One search spreads out
  * over the whole town, and then there's one more for each of the `sights`, which starts from the
- * blocks beside it: a railway is often right on the edge of town. The last one is after as much
- * `main` street as it can get.
+ * blocks beside it: a railway is often right on the edge of town. One is after as much `main` street
+ * as it can get, and the last is after corners, or a town on a grid would only ever go round the block.
  */
 export function everyLap(ways: Way[], sights: Array<(x: number, y: number) => boolean> = [], main: (x: number, y: number, way: Way) => number = () => 0, reach = 700): Point[][] {
   const edges = network(ways, reach);
@@ -350,7 +350,40 @@ export function everyLap(ways: Way[], sights: Array<(x: number, y: number) => bo
     return (e.length * steps.reduce((t, v) => t + v, 0)) / (steps.length || 1);
   });
   search(faces.flatMap((round, f) => (round.some((e) => grand[e]! > 20) ? [f] : [])), KEPT, (c) => 1.5 * [...c.ring].reduce((t, e) => t + grand[e]!, 0));
+  // How far you turn at each junction and along each street. Once round is 2π, and the rest is left and right.
+  const bends = edges.map(({ line }) => turning(line));
+  const leaving = edges.map(({ line }) => [heading(line), heading([...line].reverse())]);
+  const twist = (c: Clump): number => {
+    const met = new Map<number, number>(); // the way we left each junction
+    let turned = 0;
+    for (const e of c.ring) {
+      turned += bends[e]!;
+      for (const [k, node] of [edges[e]!.from, edges[e]!.to].entries()) {
+        const [out, other] = [leaving[e]![k]!, met.get(node)];
+        if (other === undefined) met.set(node, out);
+        else turned += sharp(Math.PI - Math.abs(turn(out - other)));
+      }
+    }
+    return clamp(turned - Math.PI * 2, 0, 14);
+  };
+  search(faces.map((_, f) => f), KEPT, (c) => 45 * twist(c));
+  search(faces.flatMap((round, f) => (round.some((e) => grand[e]! > 20) ? [f] : [])), KEPT / 2, (c) => 45 * twist(c) + [...c.ring].reduce((t, e) => t + grand[e]!, 0));
   return [...found.values()];
+}
+
+const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const sharp = (a: number) => (a > 0.35 ? a : 0); // anything less isn't a corner
+
+/** Which way a line sets off. */
+function heading(line: Point[]): number {
+  const [a, b] = [line[0]!, line.find((p) => Math.hypot(p[0] - line[0]![0], p[1] - line[0]![1]) > 12) ?? line[line.length - 1]!];
+  return Math.atan2(b[1] - a[1], b[0] - a[0]);
+}
+
+/** All the turning there is along a line, whichever way, in radians. */
+function turning(line: Point[]): number {
+  const steps = [...walk(line, 14)];
+  return steps.reduce((t, [, , h], i) => (i ? t + sharp(Math.abs(turn(h - steps[i - 1]![2]))) : t), 0);
 }
 
 const LEAST = 1000; // metres of a sprint

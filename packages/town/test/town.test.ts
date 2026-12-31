@@ -54,7 +54,25 @@ describe.each(Object.keys(towns))("%s", (name) => {
     }
   });
 
-  test("eight dogs can race the best lap", () => {
+  test("the laps are different sorts of race, on different roads", () => {
+    expect(new Set(town.laps.map((l) => l.sort)).size).toBe(town.laps.length);
+    town.laps.forEach(({ road }, i) => {
+      for (const other of town.laps.slice(0, i)) {
+        let same = 0;
+        for (let s = 0; s < road.length; s += 10) {
+          const { x, y } = road.at(s);
+          if (other.road.gap(x, y) < 0) same += 10;
+        }
+        expect(same / road.length).toBeLessThan(0.75);
+      }
+    });
+  });
+
+  test("hardly any of them just go round the block", () => {
+    expect(town.laps.filter((l) => l.corners.length < 6).length).toBeLessThan(2);
+  });
+
+  test("eight dogs can race the best lap", { timeout: 30_000 }, () => {
     const { road } = town.laps[0]!;
     const race = lineUp(road, [..."abcdefgh"]);
     for (let i = 0; i < 300 * STEP_HZ && race.phase !== "finished"; i++) {

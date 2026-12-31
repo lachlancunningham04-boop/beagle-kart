@@ -363,7 +363,12 @@ export interface Landmark {
   near(x: number, y: number, way?: Way | null): boolean;
 }
 
+/** What sort of race a lap is. The four on offer are different sorts, if the town has them. */
+export type Sort = "beach" | "rally" | "twisty" | "flat out" | "hilly" | "long" | "quick" | "sprint" | "main street" | "back streets";
+
 export interface Lap {
+  sort: Sort;
+  sorts: Sort[]; // everything it could be called
   course: CourseFile;
   road: Road;
   corners: Array<Corner & { s: number }>; // measured from the start of the course file
@@ -402,8 +407,9 @@ function judge(loop: Loop, { main, busy, water, built, height, landmarks, wet: c
   const seen = landmarks.map((l) => ({ ...l, share: share((x, y, _h, i) => l.near(x, y, ways[i]!)) })).filter((l) => l.share > (l.brief ? 0 : 0.04));
   const fun = {
     landmarks: Math.min(16, seen.reduce((t, l) => t + l.worth * (l.brief ? 1 : clamp(l.share * 7, 0, 1)), 0)),
-    rhythm: 16 * peak(real.length / km, 4, 14, 30) + 5 * clamp(spread / 0.6, 0, 1) + 4 * peak(lefts / (tight.length || 1), -0.35, 0.5, 1.35),
-    winding: 14 * clamp(1 - long / 0.35, 0, 1),
+    rhythm: 20 * peak(real.length / km, 3, 13, 30) + 5 * clamp(spread / 0.6, 0, 1) + 4 * peak(lefts / (tight.length || 1), -0.35, 0.5, 1.35),
+    winding: 22 * clamp(1 - long / 0.6, 0, 1),
+    plain: real.length < 6 ? -8 : 0, // once round the block
     paths: 15 * peak(paths, -0.03, 0.4, 1),
     sizes: 7 * clamp(Math.sqrt(sizes.reduce((t, w) => t + (w - usual) ** 2, 0) / sizes.length) / 2.2, 0, 1),
     passing: 8 * clamp(runs.filter((r) => r.length > 55).length / 2, 0, 1),
@@ -424,7 +430,16 @@ function judge(loop: Loop, { main, busy, water, built, height, landmarks, wet: c
   const along = [...streets].filter(([, much]) => much > 4).sort((a, b) => b[1] - a[1]).map(([name]) => name);
   const why: Record<string, number> = { downtown: DOWNTOWN * clamp(known / 0.5, 0, 1) };
   for (const [k, v] of Object.entries(fun)) why[k] = k === "demolition" ? v : v * (1 - DOWNTOWN / 100);
-  return { why, along, passes: seen.sort((a, b) => b.worth - a.worth).map((l) => l.what), marks: Object.values(why).reduce((a, b) => a + b, 0) };
+  const wide = runs.filter((r) => r.length > 130).length;
+  const sorts: Sort[] = [];
+  if (share((_x, _y, _h, i) => ways[i]?.tags.beach !== undefined) * loop.length > 150) sorts.push("beach");
+  if (share((_x, _y, _h, i) => ways[i] !== null && surfaceOf(ways[i]!) === "dirt") > 0.2) sorts.push("rally");
+  if (real.length / km > 11.5 && long < 0.45) sorts.push("twisty");
+  if (climb > 34) sorts.push("hilly");
+  if (wide > 1 && runs[0]!.length > 240 && usual > 9.5 && real.length / km < 9) sorts.push("flat out");
+  if (loop.open) sorts.push("sprint");
+  else if (loop.length > 1620) sorts.push("long");
+  return { why, along, sorts, passes: seen.sort((a, b) => b.worth - a.worth).map((l) => l.what), marks: Object.values(why).reduce((a, b) => a + b, 0) };
 }
 
 /** Where the start line goes: a straight with a street of shops beside it if there is one. */
@@ -658,7 +673,7 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
   }));
   good.sort((a, b) => rank.get(b)! - rank.get(a)!);
   const out: Array<Lap & { dots: Point[] }> = [];
-  const add = ({ loop, marks, why, passes, along }: (typeof good)[number], anyhow = false) => {
+  const add = ({ loop, marks, why, passes, along, sorts }: (typeof good)[number], anyhow = false, alike = 32) => {
     if (out.length === most) return;
     // Cutting a corner can still clip a building the street goes round.
     for (let s = 0; s < loop.length; s += 1.5) {
@@ -669,7 +684,7 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
       const [x, y] = loop.pose((i * loop.length) / 60);
       return [x, y];
     });
-    if (out.some((other) => dots.filter(([x, y]) => away(x, y, open ? other.dots : [...other.dots, other.dots[0]!]) < 14).length > 42)) return;
+    if (out.some((other) => dots.filter(([x, y]) => away(x, y, open ? other.dots : [...other.dots, other.dots[0]!]) < 14).length > alike)) return;
     const other = backwards(loop);
     const [ours, theirs] = [loop, other].map((l) => ringsOf(l, rounds, sights.built)) as [Through[], Through[]];
     const [here, there] = [start(loop, sights, ours), start(other, sights, theirs)];
@@ -693,6 +708,8 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
     }
     const own = (s: number) => (open ? s - line + LEAD_IN : (((s - line + LEAD_IN) % way.length) + way.length) % way.length);
     out.push({
+      sort: "back streets", // until they can be told apart
+      sorts,
       course,
       road,
       corners: way.corners.map((c) => ({ ...c, s: own(c.s) })).filter((c) => c.s > 0).sort((a, b) => a.s - b.s),
@@ -704,22 +721,55 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
       dots,
     });
   };
-  // One of them goes under or over a bridge, and one goes past something, if anything does and it's still a good race.
-  const passing = (is: (l: Landmark) => unknown) => (g: { passes: string[] }) => g.passes.some((p) => sights.landmarks.some((l) => l.what === p && is(l)));
-  for (const g of good) if (out.length < most - 1) add(g);
-  // Nobody comes to the seaside to stay off the sand, so one of them always goes along it.
-  const ashore = (long: number, under: (s: number) => Way | null) => {
-    let sand = 0;
-    for (let s = 0; s < long; s += 6) if (under(s)?.tags.beach) sand += 6;
-    return sand > 150;
-  };
-  const onSand = () => out.some((l) => ashore(l.road.length, l.under));
-  for (const g of good.filter(passing((l) => l.what === "beach"))) if (!onSand() && ashore(g.loop.length, (s) => g.loop.under(s))) add(g);
-  for (const wanted of [passing((l) => l.brief), passing((l) => l.worth > 2 && !l.brief)]) {
-    for (const g of good) if (!out.some(wanted) && wanted(g) && rank.get(g)! > rank.get(good[0]!)! - 30) add(g);
+  // The best one first, and then each of the others is for something the ones so far haven't got.
+  type Good = (typeof good)[number];
+  const sorted = (sort: Sort) => (g: Good) => g.sorts.includes(sort) && !out.some((o) => o.sorts.includes(sort));
+  const brief = new Set(sights.landmarks.filter((l) => l.brief).map((l) => l.what));
+  const grand = new Set(sights.landmarks.filter((l) => l.worth > 2 && !l.brief).map((l) => l.what));
+  const under = (g: Good) => g.passes.some((p) => brief.has(p)) && !out.some((o) => o.passes.some((p) => brief.has(p)));
+  const sight = (g: Good) => g.passes.some((p) => grand.has(p) && !out.some((o) => o.passes.includes(p)));
+  for (const g of good) if (!out.length) add(g);
+  const missing: Array<[is: (g: Good) => boolean, below: number]> = [
+    [sorted("beach"), Infinity], // nobody comes to the seaside to stay off the sand
+    [under, 30],
+    [sorted("rally"), 30],
+    [sight, 30],
+    [sorted("twisty"), 25],
+    [sight, 30],
+    [sorted("flat out"), 25],
+    [sorted("hilly"), 25],
+  ];
+  for (const [is, below] of missing) {
+    const before = out.length;
+    for (const g of good) if (out.length === before && rank.get(g)! > rank.get(good[0]!)! - below && is(g)) add(g);
   }
-  for (const g of good) add(g);
+  for (const alike of [32, 42]) for (const g of good) add(g, false, alike);
   // A town with no fair laps still gets one. It'll be a squeeze.
   for (const g of good) if (!out.length) add(g, true);
   return out.sort((a, b) => b.marks - a.marks);
+}
+
+/** Calls each lap something different. The ones that aren't any sort in particular are told apart by where they go and how long they are. */
+export function named(laps: Lap[]): Lap[] {
+  const called = new Map<Lap, Sort>();
+  const free = (sort: Sort) => ![...called.values()].includes(sort);
+  // The fewer things one could be called, the sooner it gets to pick.
+  for (const lap of laps.filter((l) => l.sorts.length).sort((a, b) => a.sorts.length - b.sorts.length)) {
+    const sort = lap.sorts.find(free);
+    if (sort) called.set(lap, sort);
+  }
+  const usual = laps.reduce((t, l) => t + l.road.raceLength, 0) / laps.length;
+  const most: Array<[Sort, (l: Lap) => number, least: number]> = [
+    ["quick", (l) => usual / l.road.raceLength, 1.12],
+    ["long", (l) => l.road.raceLength / usual, 1.08],
+    ["main street", (l) => l.why.downtown!, 0],
+    ["back streets", () => 0, 0],
+    ["long", (l) => l.road.raceLength / usual, 1],
+    ["quick", (l) => usual / l.road.raceLength, 0],
+  ];
+  for (const [sort, much, least] of most) {
+    const [lap] = laps.filter((l) => !called.has(l) && much(l) >= least).sort((a, b) => much(b) - much(a));
+    if (lap && free(sort)) called.set(lap, sort);
+  }
+  return laps.map((l) => ({ ...l, sort: called.get(l) ?? "back streets" }));
 }
