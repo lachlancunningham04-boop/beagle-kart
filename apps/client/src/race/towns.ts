@@ -1,6 +1,6 @@
 // Handing a built town to the race server, and getting one back, so everyone races on the same file.
 
-import { QUICK, RACES, TOWNS, type QuickRace, type RaceNotice, type TownKey } from "@beagle/protocol";
+import { QUICK, RACES, TOWNS, withHumps, type QuickRace, type RaceNotice, type TownKey } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 
 /** Puts our town on the server, squeezed to the size of a photo, and gives back its key. */
@@ -34,7 +34,10 @@ export const isKey = (text: string | null): text is string => /^[0-9a-f]{32}$/.t
 export async function fetchTown(key: string): Promise<TownFile> {
   const answer = await fetch(`./${TOWNS}/${key}`);
   if (!answer.ok) throw trouble(answer.status, "no such town");
-  return (await answer.json()) as TownFile;
+  return bumpy((await answer.json()) as TownFile);
 }
+
+/** A town built before you could jump off things has its bumps on the road already, and only needs telling. */
+export const bumpy = (file: TownFile): TownFile => ({ ...file, course: withHumps(file.course, file.bumps) });
 
 const trouble = (code: number, message: string) => Object.assign(new Error(message), { code });

@@ -1,6 +1,6 @@
 import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
-import { FEEL, wrapAngle } from "@beagle/kart";
+import { FEEL, height, wrapAngle } from "@beagle/kart";
 import { toWorld } from "./kit";
 import { under } from "./relief";
 
@@ -32,6 +32,7 @@ export class ChaseCamera {
   private pace = 0;
   private lean = 0;
   private floor = 0;
+  private lift = 0;
   /** How much of a rush we are in, from 0 to 1, for smearing the edges of the picture. */
   rush = 0;
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -51,7 +52,12 @@ export class ChaseCamera {
   /** Jump straight to the kart next frame, for a restart. */
   cut(): void {
     this.heading = this.opening = null;
-    this.stretch = this.shake = this.pace = this.lean = 0;
+    this.stretch = this.lift = this.shake = this.pace = this.lean = 0;
+  }
+
+  /** A knock, from 0 to 1. */
+  jolt(by: number): void {
+    this.shake = Math.max(this.shake, by);
   }
 
   resize(aspect: number): void {
@@ -67,7 +73,8 @@ export class ChaseCamera {
     this.heading += wrapAngle(kart.heading - this.heading) * (1 - Math.exp(-dt / FOLLOW));
     this.floor += (ground - this.floor) * (1 - Math.exp(-dt / SETTLE));
     this.floor = THREE.MathUtils.clamp(this.floor, ground - 1, ground + 1); // after a stall it could be a whole hill behind, and under it
-    const boosting = kart.boostLeft > 0 ? 1 : 0;
+    this.lift += (height(kart) * 0.45 - this.lift) * (1 - Math.exp(-dt / SETTLE)); // some of the way up with it, or you'd miss the jump
+    const boosting = kart.turbo > 0 ? 1.35 : kart.boostLeft > 0 ? 1 : 0;
     this.stretch += (boosting - this.stretch) * (1 - Math.exp(-dt * 4));
     if (this.lastSpeed - kart.speed > 1.1) this.shake = 1; // clipped a barrier
     this.lastSpeed = kart.speed;
@@ -79,7 +86,7 @@ export class ChaseCamera {
     this.lean += (drifting * LEAN - this.lean) * (1 - Math.exp(-dt / FOLLOW));
     const { fov, back, up } = this.calm ? framing(0.5, 0, tall) : framing(this.pace, this.stretch, tall);
     this.rush = this.calm ? 0 : Math.max(0, this.pace * 2 - 1) * 0.6 + this.stretch * 0.4;
-    const late = this.floor - ground;
+    const late = this.floor - ground + this.lift;
     /** A spot along the way we are looking, `lift` above the road there, so crests and dips show. */
     const spot = (along: number, lift: number) => {
       const x = kart.x + Math.cos(this.heading!) * along;

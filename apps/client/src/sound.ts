@@ -211,7 +211,7 @@ export class Sound {
   drive(kart: KartState, time: number, near = 1, bend = 1): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const boost = kart.boostLeft > 0 ? 1 : 0;
+    const boost = kart.turbo > 0 ? 1.6 : kart.boostLeft > 0 ? 1 : 0;
     const pace = kart.rev > 0 ? Math.min(0.9, 0.3 + kart.rev * 0.4) : kart.speed / 27; // 1 is flat out
     // Three soft gears, so it climbs instead of droning.
     const gear = Math.min(2, Math.floor(pace * 2.6));
@@ -220,7 +220,7 @@ export class Sound {
     this.engine.high.frequency.setTargetAtTime(revs * 2.01, now, 0.05);
     this.engine.tone.frequency.setTargetAtTime((260 + pace * 480 + boost * 500) * bend, now, 0.06);
     this.engine.gain.gain.setTargetAtTime((0.13 + pace * 0.07) * near, now, 0.08);
-    const sliding = kart.driftDir !== 0 ? 1 : 0;
+    const sliding = kart.air > 0 ? 0 : kart.driftDir !== 0 || kart.dizzy > 0.2 ? 1 : kart.rev > 0 ? 0.5 : 0;
     this.tyres.tone.frequency.setTargetAtTime(760 + kart.driftCharge * 520 + Math.sin(time * 23) * 60, now, 0.03);
     this.tyres.gain.gain.setTargetAtTime(sliding * 0.2 * near, now, 0.05);
     this.wind.gain.setTargetAtTime((pace * pace * 0.09 + boost * 0.1) * near, now, 0.12);
@@ -278,6 +278,12 @@ export class Sound {
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.exponentialRampToValueAtTime(0.5, now + 0.1);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+  }
+
+  /** The big one: a whoosh that keeps climbing. */
+  turbo(): void {
+    this.whoosh();
+    [392, 523, 659, 784, 1047, 1319].forEach((pitch, i) => this.tone(pitch, 0.22, 0.13, "square", i * 0.055));
   }
 
   thud(): void {

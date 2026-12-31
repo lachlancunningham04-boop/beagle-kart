@@ -2,7 +2,7 @@
 
 import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
-import { FEEL, spinning, wrapAngle } from "@beagle/kart";
+import { FEEL, height, spinning, wrapAngle } from "@beagle/kart";
 import { Bath } from "./bath";
 import * as beagle from "./beagle";
 import { Ear } from "./ears";
@@ -70,6 +70,7 @@ export class KartModel {
   private readonly bath: Bath;
   private readonly scarf: Scarf;
   private readonly cone = trafficCone();
+  private readonly stars = seeingStars();
   private readonly knot = new THREE.Object3D(); // where the scarf is tied
   private lastSpeed = 0;
   private lastHeading = 0;
@@ -81,6 +82,8 @@ export class KartModel {
   private wasBoosting = false;
   private look = 0;
   private glance = 0;
+  private nose = 0; // up, over a jump
+  private wasUp = 0;
   private flat = 0; // ears, from sitting on somebody's tail
   private sideways = 0;
   private forward = 0;
@@ -128,6 +131,8 @@ export class KartModel {
     this.head.position.set(0.05, 0.92, 0);
     this.head.scale.setScalar(1.26); // big head, small ute
     this.head.add(made.head(), this.cone);
+    this.stars.position.set(-0.5, 2.75, 0);
+    this.body.add(this.stars);
     seat.add(made.dog(), this.knot, this.tail, this.head);
     for (const side of [1, -1] as const) {
       const root = new THREE.Group();
@@ -154,10 +159,14 @@ export class KartModel {
   /** `towards` is who the dog's looking at, as an angle left of straight ahead, or null for the road. */
   update(kart: KartState, steering: number | null, time: number, dt: number, towards: number | null = null): void {
     const facing = kart.heading + kart.slip;
-    this.root.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + hop(kart.s)));
+    const up = height(kart);
+    this.root.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + Math.max(up, hop(kart.s))));
     // Twice round and back to where it was pointing, quick at first.
     const left = spinning(kart) ? (kart.dizzy - FEEL.dizzyFor + FEEL.spinFor) / FEEL.spinFor : 0;
-    this.frame.rotation.set(0, facing + left * left * Math.PI * 4, climb(kart.x, kart.y, facing, kart.s));
+    this.frame.rotation.set(0, facing + left * left * Math.PI * 4, up > 0 ? this.nose : climb(kart.x, kart.y, facing, kart.s));
+    this.stars.visible = kart.dizzy > 0;
+    this.stars.rotation.y = time * 5;
+    this.stars.children.forEach((star, i) => (star.position.y = Math.sin(time * 7 + i * 2) * 0.09));
     this.cone.visible = kart.cone > 0 && (kart.cone > 2 || time % 0.3 < 0.18); // blinks before it goes
     if (dt <= 0) return;
 
@@ -172,7 +181,12 @@ export class KartModel {
     this.lastSpeed = kart.speed;
 
     let bump = 0;
-    const boosting = kart.boostLeft > 0;
+    const boosting = kart.boostLeft > 0 || kart.turbo > 0;
+    // It follows the jump: nose up, then nose down, and all its weight on the springs when it lands.
+    const going = up > 0 ? Math.atan2((up - this.wasUp) / dt, Math.max(8, kart.speed)) : 0;
+    this.nose += (going * 0.8 - this.nose) * ease(12);
+    if (this.wasUp > 0 && up === 0) bump = 2.6;
+    this.wasUp = up;
     if (kart.driftDir !== 0 && this.wasDrifting === 0) bump = 2.1;
     if (boosting && !this.wasBoosting) bump = 1.6;
     this.wasDrifting = kart.driftDir;
@@ -190,9 +204,12 @@ export class KartModel {
     this.body.rotation.set(-this.lean, 0, this.pitch);
     const off = Math.max(0, this.hop - 0.04); // the springs let the wheels stay down for the first bit
     for (const wheel of this.wheels) wheel.position.y = off;
-    this.under.scale.y = 1 + off; // contact.ts reads this
+    const drop = up > 0 ? 0.1 : 0; // they hang down in the air
+    for (const wheel of this.wheels) wheel.parent!.position.y += (WHEEL - drop - wheel.parent!.position.y) * ease(14);
+    this.under.scale.y = 1 + off + up; // contact.ts reads this
+    this.under.position.y = 0.04 - up;
 
-    for (const wheel of this.wheels) wheel.rotation.z -= ((kart.rev > 0 ? 24 : kart.speed) / WHEEL) * dt;
+    for (const wheel of this.wheels) wheel.rotation.z -= ((spinningUp(kart) ? 26 : kart.speed) / WHEEL) * dt;
     const lock = -steer * 0.42 - kart.slip * 0.8;
     for (const pivot of this.steered) pivot.rotation.y += (lock - pivot.rotation.y) * ease(14);
 
@@ -227,6 +244,26 @@ export class KartModel {
       ear.tip.rotation.set(ear.sim.side * pose.tipLift, 0, -pose.tipSweep);
     }
   }
+}
+
+/** Whether its wheels are going round faster than it is: on the line with a foot down, and just after. */
+export const spinningUp = ({ rev, speed, boostLeft, turbo, dizzy }: KartState): boolean => rev > 0 || dizzy > 0.2 || (speed > 0.5 && speed < (boostLeft > 0 || turbo > 0 ? 18 : 9));
+
+/** What goes round your head after a bang. */
+function seeingStars(): THREE.Group {
+  const shape = new THREE.Shape(Array.from({ length: 10 }, (_, i) => new THREE.Vector2(0, i % 2 ? 0.075 : 0.17).rotateAround(new THREE.Vector2(), (i / 10) * Math.PI * 2)));
+  const star = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025);
+  const group = new THREE.Group();
+  const paint = new THREE.MeshBasicMaterial({ color: "#ffd83a" });
+  for (let i = 0; i < 4; i++) {
+    const way = (i / 4) * Math.PI * 2;
+    const each = new THREE.Mesh(star, paint);
+    each.position.set(Math.cos(way) * 0.62, 0, Math.sin(way) * 0.62);
+    each.rotation.y = -way + Math.PI / 2;
+    group.add(new THREE.Group().add(each));
+  }
+  group.visible = false;
+  return group;
 }
 
 /** Worn like a hat, with the head poking out. Whatever hits next bounces off it. */

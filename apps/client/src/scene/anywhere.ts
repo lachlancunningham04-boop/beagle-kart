@@ -47,7 +47,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const sea = file.shore && buildSea(waters(file.shore, file.box));
   if (sea) root.add(sea.root);
   root.add(roadPaint(road, start), ...tarmac(road, bends(road), bay, look, file.surfaces, file.lanes, file.bumps));
-  if (file.bumps?.length) root.add(...bumpPaint(road, file.bumps));
+  if (file.bumps?.length) root.add(...bumpPaint(road, file.bumps, look));
   await breathe();
 
   const big = new Batch(11);
@@ -67,7 +67,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
     if (i % 120 === 119) await breathe();
   }
   const lines = file.lines ?? { rails: [], platforms: [], gaps: [], bridges: [], wires: [] };
-  fences(big, road, bay, (s, side) => lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, road.wrap(s))) < reach));
+  fences(big, road, bay, (s, side) => road.isSoft(s) || lines.gaps.some(([at, which, reach]) => which === side && Math.abs(road.between(at, road.wrap(s))) < reach));
   for (const [s, paint] of file.gates) gateway(big, road, s, paint);
   for (const [x, y, turn] of things("van")) {
     const frame = new THREE.Matrix4().makeRotationY(turn).setPosition(x, height(x, y), -y);

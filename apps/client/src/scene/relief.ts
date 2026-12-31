@@ -14,6 +14,7 @@ export interface Lie {
 
 /** How far each sort goes either way from its middle, how much of that is ramp, and how high it is. */
 export const BUMPS: Record<Bump, { reach: number; ramp: number; high: number }> = {
+  mound: { reach: 3.4, ramp: 3.4, high: 0.75 },
   hump: { reach: 1.9, ramp: 1.9, high: 0.16 },
   table: { reach: 3.6, ramp: 1.4, high: 0.15 },
   raised: { reach: 3.4, ramp: 1.4, high: 0.15 },

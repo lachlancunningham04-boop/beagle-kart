@@ -63,7 +63,7 @@ function surface(of: Surface, lanes: number, { tar, paints }: Look): THREE.Textu
       g.fillStyle = paints.dirt;
       g.fillRect(0, 0, WIDE, HIGH);
       brush(g, WIDE, HIGH, 240, [0.1, -0.08, 0.16, -0.13].map((by) => shaded(paints.dirt, by)), 0.1, 3);
-      wear(`${shaded(paints.dirt, -0.2)}28`);
+      ruts(g, WIDE, HIGH, paints.dirt, random);
       return;
     }
     const base = of === "concrete" ? paints.concrete : tar.base;
@@ -113,6 +113,62 @@ function surface(of: Surface, lanes: number, { tar, paints }: Look): THREE.Textu
     g.fillStyle = PAINT.line;
     edges();
     if (tar.dust) dusty(tar.dust);
+  });
+}
+
+/** Two deep wheel ruts that wander about a bit, and the loose stones they've been throwing out. */
+function ruts(g: CanvasRenderingContext2D, wide: number, high: number, dirt: string, random: () => number): void {
+  g.lineCap = "round";
+  for (const [x, w, paint] of [[84, 34, "2e"], [172, 34, "2e"], [80, 15, "4a"], [176, 15, "4a"], [128, 12, "1c"]] as const) {
+    g.strokeStyle = `${shaded(dirt, -0.3)}${paint}`;
+    g.lineWidth = w;
+    g.beginPath();
+    // Once round the wave in one tile, so the next one carries on from it.
+    for (let y = -20; y <= high + 20; y += 8) g.lineTo(x + Math.sin((y / high) * Math.PI * 2 + x) * 7, y);
+    g.stroke();
+  }
+  for (let i = 0; i < 150; i++) {
+    const [x, y, r] = [random() * wide, random() * high, 1 + random() * 2.4];
+    g.fillStyle = shaded(dirt, -0.28);
+    g.fillRect(x, y + r, r * 1.6, r * 0.8);
+    g.fillStyle = shaded(dirt, 0.32);
+    g.fillRect(x, y, r * 1.6, r);
+  }
+}
+
+/** What's beside a road with no fence: bare dirt next to it, coming to bits as it gets out into the grass. */
+function rough({ paints }: Look): THREE.Texture {
+  const [WIDE, HIGH] = [128, 256];
+  return paintedTexture(WIDE, HIGH, (g) => {
+    const random = seeded(41);
+    const sheet = document.createElement("canvas");
+    [sheet.width, sheet.height] = [WIDE, HIGH];
+    const d = sheet.getContext("2d")!;
+    d.fillStyle = paints.dirt;
+    d.fillRect(0, 0, WIDE, HIGH);
+    brush(d, WIDE, HIGH, 110, [0.1, -0.08, 0.16, -0.16].map((by) => shaded(paints.dirt, by)), 0.12, 3);
+    // Bites out of it, small near the road and all of it by the far side.
+    d.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < 520; i++) {
+      const out = random() ** 0.55;
+      const r = 2 + out * out * 15 * random();
+      const y = random() * HIGH;
+      for (const wrap of [-HIGH, 0, HIGH]) {
+        d.beginPath();
+        d.ellipse(34 + out * (WIDE - 34) + r, y + wrap, r, r * (1 + random()), 0, 0, 7);
+        d.fill();
+      }
+    }
+    d.fillRect(WIDE - 5, 0, 5, HIGH);
+    g.drawImage(sheet, 0, 0);
+    // Tufts hanging on in it.
+    for (let i = 0; i < 46; i++) {
+      const [x, y] = [30 + random() * 70, random() * (HIGH - 12)];
+      for (const [k, paint] of [paints.scrub, paints.park, paints.dry].entries()) {
+        g.fillStyle = paint;
+        g.fillRect(x + k * 3 - 3, y + (k % 2) * 2, 2, 7);
+      }
+    }
   });
 }
 
@@ -214,12 +270,30 @@ export function tarmac(road: Road, corners: number[], bay: Bay, look: Look = coa
   });
   const strips = new Map<THREE.Material, THREE.BufferGeometry[]>([[plain, []], [stripes, []], [pavers, []], [boards, []]]);
   const tight = (s: number) => corners.some((c) => Math.abs(road.between(c, s)) < 26) || road.rings.some((r) => Math.abs(road.between(r.from + r.span / 2, s)) < r.span / 2 + 6);
+  const wild = (s: number) => road.isSoft(s);
+  const spread: THREE.BufferGeometry[] = [];
+  for (const [a, b] of stretches(end, wild).filter(([, , is]) => is)) {
+    for (const [from, to, lumpy] of stretches(b - a, (s) => bumpy(a + s))) {
+      // The near side is under the edge of the road, so it's never a straight line.
+      for (const side of [1, -1] as const) spread.push(skirting(road, side, a + from, a + to, [-0.7, (s) => hop(s) + 0.03], [2.6, 0.03], 9, lumpy ? 0.35 : 1.5));
+    }
+  }
+  if (spread.length) {
+    // Both sides have the road at the same edge of the picture.
+    const [near, far] = [mergeGeometries(spread.filter((_, i) => i % 2 === 0)), mergeGeometries(spread.filter((_, i) => i % 2))];
+    const uv = near.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    const lift = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
+    out.push(receive(mergeGeometries([near, far]), outdoors(paved(new THREE.MeshLambertMaterial({ map: rough(look), ...lift }), "other"), 0.8)));
+  }
   for (const side of [1, -1] as const) {
     const strip = (a: number, b: number, from: [number, number], to: [number, number], repeat: number, step: number) => skirting(road, side, a, b, from, to, repeat, step);
-    for (const [a, b, striped] of stretches(end, tight)) {
+    /** Only where there's a kerb. */
+    const kerbed = <T>(test: (s: number) => T) => stretches(end, (s) => (wild(s) ? null : test(s))).filter((each): each is [number, number, T] => each[2] !== null);
+    for (const [a, b, striped] of kerbed(tight)) {
       strips.get(striped ? stripes : plain)!.push(strip(a, b, [0, 0.01], [0.55, 0.16], 2.4, striped ? 0.6 : 1.5));
     }
-    for (const [a, b, wet] of stretches(end, (s) => bay(s, side))) {
+    for (const [a, b, wet] of kerbed((s) => bay(s, side))) {
       strips.get(wet ? boards : pavers)!.push(strip(a, b, [0.5, 0.02], [2.6, 0.02], 3.2, 1.5));
       strips.get(wet ? boards : plain)!.push(strip(a, b, [2.6, 0.02], [2.75, -0.8], 3.2, 1.5)); // down to the ground
     }
@@ -348,7 +422,7 @@ export function roadPaint(road: Road, startLine: number): THREE.Group {
 const BRICK = "#d9785f";
 
 /** What's painted on the speed humps and crossings, so you see them coming. */
-export function bumpPaint(road: Road, bumps: NonNullable<TownFile["bumps"]>): THREE.Mesh[] {
+export function bumpPaint(road: Road, bumps: NonNullable<TownFile["bumps"]>, look: Look = coast): THREE.Mesh[] {
   const half = halfWidth(road);
   const sorts = new Map<Bump, THREE.BufferGeometry[]>();
   for (const [at, what] of bumps) {
@@ -357,12 +431,27 @@ export function bumpPaint(road: Road, bumps: NonNullable<TownFile["bumps"]>): TH
     const geo = ribbon(road, at - reach, at + reach, edge(1), edge(-1), 1, 0.35);
     const uv = geo.getAttribute("uv");
     // As many stripes as there is road for, and the same size on every one.
-    const wide = Math.max(2, Math.round((half(at) * 2) / 1.3));
+    const wide = Math.max(2, Math.round((half(at) * 2) / (what === "mound" ? 3.5 : 1.3)));
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * wide, (uv.getY(i) - at + reach) / (reach * 2));
     sorts.set(what, [...(sorts.get(what) ?? []), geo]);
   }
   return [...sorts].map(([what, pieces]) => {
     const map = paintedTexture(64, 256, (g) => {
+      if (what === "mound") {
+        // Fresh earth: dark up the face so you can see it coming, pale and packed along the top.
+        const { dirt } = look.paints;
+        const slope = g.createLinearGradient(0, 0, 0, 256);
+        for (const [at, by, alpha] of [[0, -0.2, "00"], [0.1, -0.3, "ff"], [0.4, -0.12, "ff"], [0.46, 0.45, "ff"], [0.56, 0.4, "ff"], [0.6, -0.2, "ff"], [0.9, -0.3, "ff"], [1, -0.2, "00"]] as const) slope.addColorStop(at, `${shaded(dirt, by)}${alpha}`);
+        g.fillStyle = slope;
+        g.fillRect(0, 0, 64, 256);
+        // Clods in it, and the way everyone's gone up.
+        for (let i = 0; i < 46; i++) {
+          const y = 26 + ((i * 67) % 200);
+          g.fillStyle = `${shaded(dirt, i % 3 ? -0.45 : 0.2)}88`;
+          g.fillRect((i * 23) % 62, y, 2 + (i % 2), 5 + (i % 4));
+        }
+        return;
+      }
       const bars = (from: number, to: number) => {
         g.fillStyle = PAINT.line;
         g.fillRect(14, from, 36, to - from);

@@ -2826,3 +2826,66 @@ body:has(#result:not([hidden])) .bag {
     font-size: 48px;
   }
 }
+
+/* Mud, sand and leaves on the lens. */
+#muck {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#muck i {
+  position: absolute;
+  background: center / contain no-repeat;
+  image-rendering: pixelated;
+  translate: -50% -50%;
+  animation: muck var(--for) ease-in both;
+}
+
+#muck .leaves {
+  animation-name: leaf;
+}
+
+@keyframes muck {
+  0% {
+    transform: scale(0.2) rotate(var(--turn));
+    opacity: 0;
+  }
+  4% {
+    transform: scale(1.12) rotate(var(--turn));
+    opacity: 0.95;
+  }
+  8%,
+  35% {
+    transform: rotate(var(--turn));
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(var(--fall)) scaleY(1.25) rotate(var(--turn));
+    opacity: 0;
+  }
+}
+
+@keyframes leaf {
+  0% {
+    transform: translate(12vw, -14vh) rotate(calc(var(--turn) - 200deg));
+    opacity: 0;
+  }
+  10%,
+  62% {
+    transform: rotate(var(--turn));
+    opacity: 1;
+  }
+  /* and it's whipped off by the wind */
+  100% {
+    transform: translate(-22vw, -26vh) rotate(calc(var(--turn) + 260deg)) scale(0.7);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #muck {
+    display: none;
+  }
+}

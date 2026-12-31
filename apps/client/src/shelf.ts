@@ -1,6 +1,7 @@
 // The towns built on this device, and the cards collected on it, kept in the browser's own storage.
 
 import type { TownFile } from "@beagle/town";
+import { bumpy } from "./race/towns";
 
 function open(name: string, store: string): Promise<IDBDatabase> {
   return new Promise((done, fail) => {
@@ -34,12 +35,12 @@ export const keep = (file: TownFile) => use("readwrite", (store) => store.put(fi
 
 export const take = async (id: string): Promise<TownFile | null> => {
   const file = (await use("readonly", (store) => store.get(id))) as TownFile | undefined;
-  return file?.version === 1 ? file : null;
+  return file?.version === 1 ? bumpy(file) : null;
 };
 
 export const all = async (): Promise<TownFile[]> => {
   const files = (await use("readonly", (store) => store.getAll())) as TownFile[];
-  return files.filter((file) => file.version === 1);
+  return files.filter((file) => file.version === 1).map(bumpy);
 };
 
 export const drop = (id: string) => use("readwrite", (store) => store.delete(id));

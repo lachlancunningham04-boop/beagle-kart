@@ -243,14 +243,14 @@ export function ribbon(
 }
 
 /** One that follows the edge of the road instead, all the way round the outside of a roundabout. Each edge is metres out from the road, and up. */
-export function skirting(road: Road, side: 1 | -1, from: number, to: number, near: [number, number], far: [number, number], repeat = 1, step = 1.5): THREE.BufferGeometry {
+export function skirting(road: Road, side: 1 | -1, from: number, to: number, near: Rim, far: Rim, repeat = 1, step = 1.5): THREE.BufferGeometry {
   const rows: Row[] = [];
   let along = from / repeat;
   let last: THREE.Vector3 | null = null;
   for (let s = from; ; s = Math.min(to, road.next(s, side, near[0], step))) {
     const [a, b] = [near, far].map(([out, up]) => {
       const p = road.edge(s, side, out);
-      return new THREE.Vector3(p.x, rise(s) + up, -p.y);
+      return new THREE.Vector3(p.x, rise(s) + (typeof up === "number" ? up : up(s)), -p.y);
     }) as [THREE.Vector3, THREE.Vector3];
     if (last) along += last.distanceTo(a) / repeat;
     last = a;
@@ -259,6 +259,7 @@ export function skirting(road: Road, side: 1 | -1, from: number, to: number, nea
   }
 }
 
+type Rim = [out: number, up: number | ((s: number) => number)];
 type Row = [left: THREE.Vector3, right: THREE.Vector3, along: number];
 
 function strip(rows: Row[]): THREE.BufferGeometry {

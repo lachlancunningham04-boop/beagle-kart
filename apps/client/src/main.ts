@@ -1,4 +1,4 @@
-import { BOTS, DT, Road, STEP_HZ, botId, dogDrives, extras, lineUp, nextCut, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
+import { BOTS, DT, Road, STEP_HZ, botId, dogDrives, extras, height, hopping, lineUp, nextCut, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
 import { HOWLS, type FromServer, type KartState, type RaceState, type Yard } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 import * as THREE from "three";
@@ -8,6 +8,7 @@ import { Input } from "./controls";
 import { nelsonBay, surroundings } from "./courses";
 import { Hud, ordinal, showTime } from "./hud";
 import { roadMap } from "./map";
+import { Lens, type Muck } from "./muck";
 import { Mates, invitation, upNext } from "./mates";
 import { Menu } from "./menu";
 import { NextTown } from "./next";
@@ -33,7 +34,9 @@ import { bake, shadeWith, type Shade } from "./scene/shade";
 import { Space } from "./scene/space";
 import { aim, turnSun } from "./scene/sun";
 import { Picture, nextGrain, savedGrain } from "./scene/picture";
+import { spinningUp } from "./scene/kart";
 import { Puffs } from "./scene/puffs";
+import { Skids } from "./scene/skids";
 import { Reel } from "./scene/reel";
 import { portrait, type Sight, type View } from "./scene/portrait";
 import { layOut, rise, stand, under } from "./scene/relief";
@@ -118,6 +121,9 @@ const cards = new Cards((view) => portrait(renderer, view), {
   won: () => sound.ding(),
 });
 const puffs = new Puffs();
+const skids = new Skids();
+const lens = new Lens();
+document.querySelector("#scene")!.after(lens.root);
 const field = new Field((from, id) => {
   const kart = shown.find((k) => k.id === id);
   if (!kart) return;
@@ -144,7 +150,7 @@ const party = new Party(road, (spot) => {
     puffs.puff(spot, push, CRUMBS[i % CRUMBS.length]!, 0.35, 0.1, 0.55, 1);
   }
 });
-scene.add(field.root, boxes.mesh, party.root, puffs.points, drops.root, ...scent.map((s) => s.root));
+scene.add(field.root, boxes.mesh, party.root, puffs.points, skids.mesh, drops.root, ...scent.map((s) => s.root));
 
 const alone: Driver[] = [{ id: "me", name: "Otto", slot: 0 }];
 let race: RaceSource = new SoloRace(road);
@@ -193,6 +199,7 @@ function begin(next: RaceSource, drivers: Driver[]): void {
   // Everyone in a race knows when its green light is, so they all get the same weather.
   coming = forecast(look, live ? seeded(next.state.greenTick) : Math.random);
   hud.hush();
+  lens.wipe();
   input.release();
   chase.cut();
   if (lookout && !greeted) {
@@ -230,6 +237,7 @@ function rematch(): void {
 }
 
 function toTitle(deck: "[data-home]" | "[data-lobby]"): void {
+  lens.wipe();
   live = null;
   mode = "title";
   lobby = deck === "[data-lobby]";
@@ -431,11 +439,57 @@ function tick(): void {
     sound.bell(kart.lap === course.laps);
     hud.shout(kart.lap === course.laps ? "Final lap!" : `Lap ${kart.lap}`);
   }
-  const backwards = kart.speed > 2 && Math.cos(kart.heading - road.facing(kart.x, kart.y, kart.s)) < -0.3;
+  if (kart.air > was.air) {
+    if (hopping(kart)) hud.shout("Leapfrog!");
+    sound.boing(hopping(kart) ? 14 : kart.speed / 4);
+  } else if (was.air > 0 && kart.air <= 0) landed(kart);
+  if (kart.turbo > was.turbo + 0.5) {
+    sound.turbo();
+    sound.yip();
+    hud.shout("All the way round!");
+  }
+  const overhead = race.state.karts.find((k) => k.id !== kart.id && hopping(k) && Math.hypot(k.x - kart.x, k.y - kart.y) < 1.6);
+  if (overhead && !squashed) hud.shout("Mind your head!");
+  squashed = overhead !== undefined;
+  const backwards = !road.detourAt(kart.x, kart.y, kart.s) && kart.speed > 2 && Math.cos(kart.heading - road.facing(kart.x, kart.y, kart.s)) < -0.3;
   astray = backwards ? astray + 1 : 0;
   if (astray % (2 * STEP_HZ) === STEP_HZ) hud.shout("Wrong way!");
   if (mode === "race" && kart.outTick >= 0) hud.shout("Knocked out!");
   if (mode === "race" && (kart.finishTick >= 0 || kart.outTick >= 0)) finished();
+}
+
+let squashed = false; // somebody's going over the top of us
+
+/** Down off a jump, and whatever was on the ground is up in the air. */
+function landed(kart: KartState): void {
+  sound.thud();
+  chase.jolt(0.6);
+  const muck = underfoot(kart);
+  if (muck) lens.hit(muck, 2);
+}
+
+/** What the wheels are throwing about here, if it's anything. */
+function underfoot(kart: KartState): Muck | null {
+  const off = road.gap(kart.x, kart.y, kart.s) > 0;
+  const dirt = made?.surfaces?.some(([from, to, of]) => of === "dirt" && kart.s >= from && kart.s < to) ?? false;
+  if (!dirt && !(off && road.isSoft(kart.s))) return null;
+  if (air.wet.value > 0.5) return "mud";
+  return dirt || look.grassy.length < 3 ? "sand" : "leaves";
+}
+
+/** What gets on the lens: some from our own wheels out in the rough, and a lot more from whoever's in front. */
+function spatter(kart: KartState, dt: number): void {
+  if (kart.air > 0 || kart.speed < 9 || kart.outTick >= 0) return;
+  const muck = underfoot(kart);
+  if (!muck) return;
+  const [c, s] = [Math.cos(kart.heading), Math.sin(kart.heading)];
+  const ahead = shown.some((k) => {
+    const [dx, dy] = [k.x - kart.x, k.y - kart.y];
+    const far = dx * c + dy * s;
+    return k !== kart && k.speed > 9 && far > 1 && far < 11 && Math.abs(dy * c - dx * s) < 2.6;
+  });
+  const off = road.gap(kart.x, kart.y, kart.s) > 0;
+  lens.drip(muck, (off ? 1.1 : 0.12) + (ahead ? 1.7 : 0) + (kart.driftDir !== 0 ? 0.3 : 0), dt);
 }
 
 function finished(): void {
@@ -478,6 +532,9 @@ function blend(a: KartState, b: KartState, t: number): KartState {
     heading: a.heading + wrapAngle(b.heading - a.heading) * t,
     slip: mix(a.slip, b.slip),
     speed: mix(a.speed, b.speed),
+    // It counts down to nothing, so it starts from the full length of the jump.
+    air: b.air > 0 ? mix(a.air > b.air ? a.air : b.leap, b.air) : a.air * (1 - t),
+    leap: b.air > 0 ? b.leap : a.leap,
   };
 }
 
@@ -487,6 +544,9 @@ const DUST = new THREE.Color("#ffe3a6");
 const DROP = new THREE.Color("#8fe0f5");
 const SPRAY = new THREE.Color("#c3d6e6");
 const FLAME = new THREE.Color("#ff9d2e");
+const HOT = ["#ff5a2e", "#ffd23c", "#ffffff"].map((paint) => new THREE.Color(paint));
+const EARTH = new THREE.Color("#b98a55");
+const flying = new Set<string>();
 const at = new THREE.Vector3();
 const push = new THREE.Vector3();
 
@@ -503,15 +563,35 @@ function thump(kart: KartState): void {
   }
 }
 
+/** A ring of dust from under all four wheels. */
+function puffUp(kart: KartState): void {
+  const paint = underfoot(kart) ? DUST : SMOKE;
+  for (let i = 0; i < 10; i++) {
+    const way = (i / 10) * Math.PI * 2;
+    at.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 0.2));
+    push.copy(toWorld(Math.cos(kart.heading), Math.sin(kart.heading))).multiplyScalar(kart.speed * 0.5);
+    push.x += Math.cos(way) * 4;
+    push.y = 0.7;
+    push.z += Math.sin(way) * 4;
+    puffs.puff(at, push, paint, 0.4, 1.5, 0.5, 0.5);
+  }
+}
+
 function trails(kart: KartState, dt: number): void {
   const onVerge = road.gap(kart.x, kart.y, kart.s) > 0 && kart.speed > 4;
-  const boosting = kart.boostLeft > 0;
+  const turbo = kart.turbo > 0;
+  const boosting = turbo || kart.boostLeft > 0;
   const splashing = air.wet.value > 0.5 && kart.speed > 8;
-  const revving = kart.rev !== 0;
-  if (kart.driftDir === 0 && !onVerge && !boosting && !splashing && !revving) return;
+  const revving = kart.rev !== 0 || (mode !== "title" && spinningUp(kart));
+  const up = height(kart);
+  if (up > 0) flying.add(kart.id);
+  else if (flying.delete(kart.id)) puffUp(kart);
+  if (up > 0 && !boosting) return;
+  const dirty = underfoot(kart) !== null && kart.speed > 6;
+  if (kart.driftDir === 0 && !onVerge && !boosting && !splashing && !revving && !dirty) return;
   let due = (smoke.get(kart.id) ?? 0) + dt * (kart.id === race.myId ? 42 : 24);
   const facing = kart.heading + kart.slip;
-  const floor = under(kart.x, kart.y, kart.s);
+  const floor = under(kart.x, kart.y, kart.s) + up;
   for (; due > 1; due--) {
     const side = Math.random() < 0.5 ? -1 : 1;
     const x = kart.x - Math.cos(facing) * 1 - Math.sin(facing) * side * 0.7;
@@ -521,13 +601,16 @@ function trails(kart: KartState, dt: number): void {
     push.x += Math.random() - 0.5;
     push.z += Math.random() - 0.5;
     push.y = 0.6 + Math.random() * 0.8;
-    if (kart.driftDir !== 0 || revving) puffs.puff(at, push, SMOKE, 0.35, 1.7, 0.7, 0.42);
+    if (up > 0) push.y = 0;
+    else if (dirty) puffs.puff(at, push, splashing ? EARTH : DUST, 0.35, kart.driftDir !== 0 || revving ? 2.3 : 1.6, 0.75, 0.5);
+    else if (kart.driftDir !== 0 || revving) puffs.puff(at, push, SMOKE, 0.35, 1.7, 0.7, 0.42);
     else if (splashing) puffs.puff(at, push, SPRAY, 0.2, 0.9, 0.45, 0.3);
     else if (onVerge) puffs.puff(at, push, DUST, 0.3, 1.5, 0.6, 0.5);
     if (boosting) {
       at.y = floor + 0.4;
       push.multiplyScalar(1.8).setY(0.3);
-      puffs.puff(at, push, FLAME, 0.75, 0.15, 0.34, 0.9);
+      if (turbo) puffs.puff(at, push, HOT[Math.floor(Math.random() * HOT.length)]!, 1.15, 0.2, 0.5, 1);
+      else puffs.puff(at, push, FLAME, 0.75, 0.15, 0.34, 0.9);
     }
   }
   smoke.set(kart.id, due);
@@ -806,6 +889,7 @@ function frame(now: number): void {
     chase.update(leader, clock, dt);
     sound.drive(kart, clock);
     sound.weather(air.rain.value, air.gale.value, clock);
+    if (mode === "race") spatter(kart, dt);
     for (const each of shown) trails(each, dt);
     const place = shown.length > 1 ? placings(road, race.state).findIndex((k) => k.id === race.myId) + 1 : 0;
     const cut = race.state.rules.knockout && kart.outTick < 0 && kart.finishTick < 0 ? nextCut(road, race.state) : null;
@@ -819,6 +903,7 @@ function frame(now: number): void {
   boxes.update(shown, chase.camera.position, dt);
   party.update(race.state, clock, dt);
   puffs.update(dt);
+  skids.update(shown, clock);
   puffs.setScale(renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(chase.camera.fov / 2)));
   scent.forEach((trail, i) => {
     const until = Math.max(0, ...race.state.hotScents.filter((h) => h.line === i).map((h) => h.untilTick));
@@ -1162,6 +1247,7 @@ Object.assign(window, {
     chase,
     cards,
     boxes,
+    lens,
     park: () => park,
     extras: () => extras(road),
     air,
