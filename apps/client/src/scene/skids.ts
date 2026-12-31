@@ -10,7 +10,7 @@ import { AXLES, TRACK } from "./ute";
 
 const MOST = 700; // pieces of mark
 const LONG = 0.5; // metres each
-const WIDE = 0.11; // half of one
+const WIDE = 0.14; // half of one
 const LAST = 14; // seconds before it's gone
 const TYRES = [TRACK, -TRACK];
 
@@ -42,7 +42,7 @@ export class Skids {
           uniform float now;
           varying float vInk;
           void main() {
-            vInk = 0.42 * (1.0 - smoothstep(${(LAST * 0.4).toFixed(1)}, ${LAST.toFixed(1)}, now - born));
+            vInk = 0.6 * (1.0 - smoothstep(${(LAST * 0.4).toFixed(1)}, ${LAST.toFixed(1)}, now - born));
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           }`,
         fragmentShader: /* glsl */ `

@@ -15,20 +15,20 @@ Lachlan's list from 31 December 2026, in their own words. Tick things off as the
 
 ## 2. Race courses
 - [ ] Better course generation
-- [ ] Dirt trails with no fence posts
+- [x] Dirt trails with no fence posts (done: open sides you can run out onto, and dirt mounds to jump)
 - [ ] Proper racing detail in bends and corners, with race props
 - [ ] More uniqueness between levels
 - [ ] Underground shortcuts that are perilous but efficient for getting in front
-- [ ] Wider roads, Roads are generated weirldy taking up 4/5ths of the road or doesnt generate a split four way road.
-- [ ] Should benefit from going all around a roundabout massive speed boost.
-- [ ] Map goes through dirt paths = no fences on each side rally looking race tracks wider
+- [x] Wider roads, Roads are generated weirldy taking up 4/5ths of the road or doesnt generate a split four way road. (done: roads are at least 9 m, and a divided road is raced at its full width)
+- [x] Should benefit from going all around a roundabout massive speed boost. (done: all the way round is a massive boost)
+- [x] Map goes through dirt paths = no fences on each side rally looking race tracks wider (done: 10 m of dirt, rough edges, wheel ruts and no fences)
 - [ ] Map pathways can go onto a beach with beach effects wider paths though for opportunities to overtake
-- [ ] Where there are speedbumps or pedestrian walk ways cause you to jump for a little while
+- [x] Where there are speedbumps or pedestrian walk ways cause you to jump for a little while (done: humps, raised crossings and zebras all throw you up)
 
 ## 3. Driving effects
-- [ ] Wheelspin and spin-out effects
-- [ ] Leaves and sand and mud onto the screen for a little while
-- [ ] On thin roads/pathways if behind a car close for more then two seconds the car behind hops over the car infront
+- [x] Wheelspin and spin-out effects (done: smoke off the line, black marks, and stars when you've been spun)
+- [x] Leaves and sand and mud onto the screen for a little while (done: off your own wheels in the rough, and off whoever's in front)
+- [x] On thin roads/pathways if behind a car close for more then two seconds the car behind hops over the car infront (done: two seconds close behind and you hop over)
 
 ## 4. Characters
 - [ ] Redo the character models

@@ -1,7 +1,7 @@
 // A big street is often two lines on the map, one for each way, and racing down one of them only
 // ever used half of it. This does the street up like a zip, so both lines run up the middle.
 
-import { away } from "./geo";
+import { away, inside } from "./geo";
 import { paved, widthOf } from "./streets";
 import type { Facts, Point, Way } from "./types";
 
@@ -66,7 +66,8 @@ export function zipped({ ways, outlines }: Pick<Facts, "ways" | "outlines">): Wa
     });
     if (both < all * MOSTLY) continue;
     // Anything built down the middle, and it's two streets after all.
-    if (met.some((spot, i) => spot && walls.some((w) => away((spot[0] + line[i]![0]) / 2, (spot[1] + line[i]![1]) / 2, w) < 1.5))) continue;
+    const built = (x: number, y: number) => walls.some((w) => away(x, y, w) < 1.5 || inside(x, y, w));
+    if (met.some((spot, i) => spot && built((spot[0] + line[i]![0]) / 2, (spot[1] + line[i]![1]) / 2))) continue;
     wide.set(way, gaps / count + widthOf(way));
     met.forEach((spot, i) => {
       if (spot) moved.set(nodes[i]!, [...(moved.get(nodes[i]!) ?? []), [(spot[0] + line[i]![0]) / 2, (spot[1] + line[i]![1]) / 2]]);
