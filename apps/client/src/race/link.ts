@@ -12,6 +12,8 @@ import {
   type Yard,
 } from "@beagle/protocol";
 
+import { account, called, getup } from "../me";
+
 const SEAT = "beagle-kart:seat"; // lets a refreshed page have its kart back
 
 const CHECK = 500; // how often we check the line, in milliseconds
@@ -140,7 +142,9 @@ const client = () => new Client(server!);
 const request = (name: string, fingerprint: string, ready: boolean): JoinRequest => ({
   version: PROTOCOL_VERSION,
   fingerprint,
-  name,
+  name: name.trim() || called,
+  account,
+  getup: getup(),
   ready,
 });
 

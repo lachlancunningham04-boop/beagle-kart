@@ -1,5 +1,5 @@
 import { BOTS, DT, Road, STEP_HZ, botId, dogDrives, extras, height, hopping, lineUp, nextCut, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
-import { HOWLS, type FromServer, type KartState, type RaceState, type Yard } from "@beagle/protocol";
+import { HOWLS, PLAIN, dressUp, type FromServer, type KartState, type RaceState, type Yard } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 import * as THREE from "three";
 import "./style.css";
@@ -10,6 +10,7 @@ import { Hud, ordinal, showTime } from "./hud";
 import { roadMap } from "./map";
 import { Lens, type Muck } from "./muck";
 import { Mates, invitation, upNext } from "./mates";
+import { called, getup } from "./me";
 import { Menu } from "./menu";
 import { NextTown } from "./next";
 import { canRaceMates } from "./race/link";
@@ -152,7 +153,7 @@ const party = new Party(road, (spot) => {
 });
 scene.add(field.root, boxes.mesh, party.root, puffs.points, skids.mesh, drops.root, ...scent.map((s) => s.root));
 
-const alone: Driver[] = [{ id: "me", name: "Otto", slot: 0 }];
+const alone: Driver[] = [{ id: "me", name: called, slot: 0, getup: getup() }];
 let race: RaceSource = new SoloRace(road);
 let live: LiveRace | null = null; // the same race, when it is against mates
 let before: KartState[] = race.state.karts;
@@ -318,7 +319,7 @@ function gather(): void {
     park?.cast([...crew, ...strays(BOTS.slice(0, info!.rules.bots), crew.map((p) => p.slot))], me);
   } else {
     show(new SoloRace(road), alone);
-    park?.cast([...alone, ...strays(BOTS.slice(1, 4), [0])], "me");
+    park?.cast([...alone, ...strays(BOTS.filter((b) => b.name !== called).slice(0, 3), [0])], "me");
   }
   const then = info?.cup && !info.cup.over ? info.cup.towns[Math.max(0, info.cup.round - 1)]?.name : (info?.next[0]?.name ?? (info ? course.name : ""));
   park?.welcome(then ? `Next race: ${then}` : "");
@@ -339,7 +340,7 @@ function heard(state: RaceState): void {
   } else if (on && driving && scenery && state.greenTick !== left) {
     // Until the town's here, our dog has the wheel.
     live = new LiveRace(road, link.myId, state, (packet) => link.send("input", packet));
-    const drivers = state.karts.map(({ id }) => mates.met.get(id) ?? { id, name: "Mate", slot: 7 });
+    const drivers = state.karts.map(({ id }) => mates.met.get(id) ?? { id, name: "Mate", slot: 7, getup: PLAIN });
     begin(live, drivers);
     const { finishTick, outTick } = mine(state.karts);
     if (finishTick >= 0 || outTick >= 0) finished(); // a refresh after crossing the line
@@ -671,7 +672,7 @@ function raise(): void {
     owed = 0;
   });
   const otto = lineUp(road, ["me"]).karts[0]!;
-  intro = { space: new Space({ ...otto, x: 0, y: 0, s: 0, heading: 0 }, "Otto"), show, reel, root, veil: root.querySelector<HTMLElement>("i")!, white: 0, part: "spin", gone: false, ear: { id: "", away: 0, boost: 0, bend: 1 } };
+  intro = { space: new Space({ ...otto, x: 0, y: 0, s: 0, heading: 0 }, getup(), called), show, reel, root, veil: root.querySelector<HTMLElement>("i")!, white: 0, part: "spin", gone: false, ear: { id: "", away: 0, boost: 0, bend: 1 } };
   mode = "intro";
   root.hidden = false;
   sound.tryWake();
@@ -733,7 +734,9 @@ function spaceFrame(on: Intro, space: Space, elapsed: number, dt: number): void 
   space.dispose();
   on.space = null;
   on.white = 1;
-  show(on.show, BOTS.map(({ name }, slot) => ({ id: botId(BOTS[slot]!), name, slot })));
+  // It's our dog that lands, so whichever of the bots that is goes further back.
+  const names = [called, ...BOTS.map((b) => b.name).filter((name) => name !== called)];
+  show(on.show, BOTS.map((bot, slot) => ({ id: botId(bot), name: names[slot]!, slot, getup: slot ? dressUp(names[slot]!) : getup() })));
   document.documentElement.classList.add("landed");
   sound.whistle(1300, 260, 1.7);
 }
@@ -1107,6 +1110,7 @@ async function lettering(): Promise<void> {
 
 /** The course card and the race map, both from the course file. */
 function describe(): void {
+  document.querySelector("[data-called]")!.textContent = called.toUpperCase();
   document.querySelector("[data-view]")!.innerHTML = roadMap(road, made ? undefined : surroundings.coast[0]);
   if (made) {
     document.querySelector("[data-town]")!.textContent = course.name;

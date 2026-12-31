@@ -31,12 +31,12 @@ Lachlan's list from 31 December 2026, in their own words. Tick things off as the
 - [x] On thin roads/pathways if behind a car close for more then two seconds the car behind hops over the car infront (done: two seconds close behind and you hop over)
 
 ## 4. Characters
-- [ ] Redo the character models
-- [ ] Two characters: Otto (beagle) and Zali (kelpie)
-- [ ] You can't choose your character; it's randomly generated from your unique account ID
+- [x] Redo the character models
+- [x] Two characters: Otto (beagle) and Zali (kelpie)
+- [x] You can't choose your character; it's randomly generated from your unique account ID
 
 ## 5. Customisation
 - [ ] Outfit selection menu
 - [ ] Apply your own skins to clothes and car
-- [ ] Characters coats are generated through account sign up random id. Two breeds beagles & kelpies (Zali & Otto)
+- [x] Characters coats are generated through account sign up random id. Two breeds beagles & kelpies (Zali & Otto)
 - [ ] Different cars with different skins

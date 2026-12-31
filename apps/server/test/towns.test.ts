@@ -191,7 +191,7 @@ test("a town lined up during a race is where everyone goes next, in the same sea
   await until(() => a.info?.next[0]?.name === town.course.name);
   b.room!.send("next", second);
   await until(() => a.info?.next.length === 2);
-  expect(a.info!.next).toEqual([{ name: town.course.name, by: "Otto" }, { name: "Bendigo", by: "Biscuit" }]);
+  expect(a.info!.next).toMatchObject([{ name: town.course.name, by: "Otto" }, { name: "Bendigo", by: "Biscuit" }]);
   expect(a.info!.road).toEqual({ fingerprint: usual.fingerprint, town: null }); // not until this one's over
 
   await until(() => a.state!.phase === "finished", 40000); // the dogs do the driving
@@ -200,7 +200,7 @@ test("a town lined up during a race is where everyone goes next, in the same sea
   b.room!.send("ready", true);
   await until(() => a.info!.road.town === first && b.info!.road.town === first);
   expect(await (await fetch(`${SITE}/${RACES}/${a.room!.roomId}`)).json()).toEqual({ fingerprint: town.course.fingerprint, town: first });
-  expect(a.info!.next).toEqual([{ name: "Bendigo", by: "Biscuit" }]);
+  expect(a.info!.next).toMatchObject([{ name: "Bendigo", by: "Biscuit" }]);
 
   // One phone is quick to load the town and the other isn't.
   a.room!.send("ready", true);

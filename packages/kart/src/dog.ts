@@ -18,7 +18,7 @@ export interface Bot {
 }
 export const BOTS: readonly Bot[] = [
   { name: "Otto", pace: 0.96, lane: 0, nose: true, start: 1.5, itches: 3 },
-  { name: "Mabel", pace: 0.95, lane: 0.5, nose: true, start: 1.2, itches: 6 },
+  { name: "Zali", pace: 0.95, lane: 0.5, nose: true, start: 1.2, itches: 6 },
   { name: "Pip", pace: 0.96, lane: -0.6, nose: false, start: 2.4, itches: 1 }, // always jumps the start
   { name: "Banjo", pace: 0.94, lane: 0.2, nose: true, start: 0.8, itches: 4 },
   { name: "Dot", pace: 0.91, lane: -0.3, nose: false, start: 0.5, itches: 8 },

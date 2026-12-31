@@ -1,11 +1,10 @@
 // The way in: the Earth turning in the dark, then Otto over the top of it in his ute, shrinking away
 // down to Nelson Bay. It's all built here, so there's nothing to download.
 
-import type { KartState } from "@beagle/protocol";
+import type { Getup, KartState } from "@beagle/protocol";
 import * as THREE from "three";
 import { HOME, R, SPACE, clouds, heavens } from "./globe";
 import { KartModel } from "./kart";
-import { LIVERIES } from "./livery";
 import { Puffs } from "./puffs";
 import { stand } from "./relief";
 
@@ -44,8 +43,8 @@ export class Space {
   private readonly puffs = new Puffs();
   private due = 0;
 
-  constructor(readonly kart: KartState, name: string) {
-    this.otto = new KartModel(LIVERIES[0]!, name, () => {});
+  constructor(readonly kart: KartState, getup: Getup, name: string) {
+    this.otto = new KartModel(getup, 0, name, () => {});
     this.otto.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material instanceof THREE.ShadowMaterial) o.visible = false; // nothing flat to throw it on
     });

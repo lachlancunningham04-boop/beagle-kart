@@ -2,7 +2,7 @@
 
 import { Client, type Room } from "@colyseus/sdk";
 import type { Server } from "@colyseus/core";
-import { PROTOCOL_VERSION, RULES, ROOM, type FeaturedTown, type JoinRequest, type QuickRace, type RaceState, type RoomInfo, type Yard } from "@beagle/protocol";
+import { CANVAS, PLAIN, PROTOCOL_VERSION, breedOf, dogFrom, RULES, ROOM, type FeaturedTown, type JoinRequest, type QuickRace, type RaceState, type RoomInfo, type Yard } from "@beagle/protocol";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createServer, loadCourse } from "../src/server";
 
@@ -43,13 +43,13 @@ class Phone {
   }
 }
 
-const ask = (more: Partial<JoinRequest> = {}): JoinRequest => ({ version: PROTOCOL_VERSION, fingerprint: course.fingerprint, name: "Biscuit", ready: false, ...more });
+const ask = (more: Partial<JoinRequest> = {}): JoinRequest => ({ version: PROTOCOL_VERSION, fingerprint: course.fingerprint, account: "biscuit", getup: PLAIN, name: "Biscuit", ready: false, ...more });
 const make = async (more: Partial<JoinRequest>) => new Phone(await new Client(at).create(ROOM, ask(more)));
 const join = async (code: string, more: Partial<JoinRequest> = {}) => new Phone(await new Client(at).joinById(code, ask(more)));
 
 test("there are five towns always ready, each with its own dog", async () => {
   const towns = (await (await fetch(`${at}/featured`)).json()) as FeaturedTown[];
-  expect(towns.map((t) => t.dog)).toEqual(["Otto", "Mabel", "Pip", "Banjo", "Dot"]);
+  expect(towns.map((t) => t.dog)).toEqual(["Otto", "Zali", "Pip", "Banjo", "Dot"]);
   expect(towns.map((t) => t.name).slice(1)).toEqual(["Katoomba", "Byron Bay", "Hobart", "Surfers Paradise"]);
   for (const { key } of towns.slice(1)) expect((await fetch(`${at}/towns/${key}`)).ok).toBe(true);
 });
@@ -62,7 +62,7 @@ test("a cup starts at home with bots, hands out points, and lines up four towns"
   me.room.send("ready", true);
   await until(() => me.state?.phase === "countdown");
   await until(() => me.info.players.length === 4);
-  expect(me.info.players.filter((p) => p.bot).map((p) => p.name)).toEqual(["Otto", "Mabel", "Pip"]);
+  expect(me.info.players.filter((p) => p.bot).map((p) => p.name)).toEqual(["Otto", "Zali", "Pip"]);
   expect(new Set(me.info.players.map((p) => p.slot)).size).toBe(4);
   expect(me.state.karts[0]!.id).toBe(me.id); // home town, front row
   // Nobody is driving, so the dog takes us round.
@@ -90,7 +90,7 @@ test("quick race: strangers land in one room, get made-up names, and can't pick 
   expect(new Set(names).size).toBe(2);
   expect(names).not.toContain("Something Rude");
   expect(a.info.mode).toBe("quick");
-  expect(a.info.startTick).toBeGreaterThan(0);
+  await until(() => a.info.startTick > 0);
   a.room.send("rules", { items: false, knockout: true, bots: 0 });
   await wait(100);
   expect(a.info.rules).toEqual({ items: true, knockout: false, bots: 5 });
@@ -190,4 +190,26 @@ test("strangers in a quick race can only hold it up twice", async () => {
   expect(left(me)).toBeGreaterThan(80);
   expect(left(me)).toBeLessThanOrEqual(90);
   await me.room.leave();
+});
+
+test("everybody sees what you turned up in, but strangers don't see your drawings", async () => {
+  const ownTop = "4".repeat(CANVAS.top[0] * CANVAS.top[1]);
+  const getup = { ...PLAIN, dog: 1, hat: "crown", top: "own", ownTop } as const;
+  const mates = await make({ getup });
+  await until(() => mates.info);
+  expect(mates.info.players[0]!.getup).toEqual({ ...getup, dog: dogFrom("biscuit") });
+  mates.room.send("getup", { ...getup, hat: "snag", car: "tinny" });
+  await until(() => mates.info.players[0]!.getup.hat === "snag");
+  expect(mates.info.players[0]!.getup).toMatchObject({ car: "tinny", dog: dogFrom("biscuit") });
+  const { players } = mates.info;
+  for (const bot of players.filter((p) => p.name === "Zali")) expect(breedOf(bot.getup.dog)).toBe("kelpie");
+  await mates.room.leave();
+
+  const race = (await (await fetch(`${at}/quick`)).json()) as QuickRace;
+  const stranger = await join(race.code, { getup, fingerprint: race.fingerprint });
+  await until(() => stranger.info);
+  const me = stranger.info.players.find((p) => p.id === stranger.id)!;
+  expect(me.getup).toMatchObject({ hat: "crown", top: "own" });
+  expect(me.getup.ownTop).toBeUndefined();
+  await stranger.room.leave();
 });

@@ -1,5 +1,6 @@
 // Holiday cards. Tap something famous a few times on the way past and it goes in the book.
 
+import { called } from "./me";
 import type { View } from "./scene/portrait";
 import type { Spotted, Spotter } from "./scene/spotting";
 import { cards, stick, type Card } from "./shelf";
@@ -43,7 +44,7 @@ export function front({ id, name, town, picture }: Omit<Card, "on">): HTMLElemen
   const image = new Image();
   image.src = picture;
   image.alt = "";
-  const truth = madeUp(id) ? put("small", "truth", "Otto made it up") : put("small", "truth real", "Real landmark");
+  const truth = madeUp(id) ? put("small", "truth", `${called} made it up`) : put("small", "truth real", "Real landmark");
   const card = put("div", "holiday", put("i", "sun"), put("i", "land"), image, put("span", "greeting", GREETINGS[luck % GREETINGS.length]!), put("b", "from", proper(town)), put("span", "what", name, truth));
   card.dataset.view = String((luck >> 3) % 5);
   return card;
@@ -54,7 +55,7 @@ export function back({ id, name, on, moved }: Card): HTMLElement {
   const paw = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="21" rx="7" ry="6"/><ellipse cx="6.5" cy="14" rx="3" ry="4"/><ellipse cx="12.5" cy="8" rx="3" ry="4.2"/><ellipse cx="19.5" cy="8" rx="3" ry="4.2"/><ellipse cx="25.5" cy="14" rx="3" ry="4"/></svg>';
   const [stamp, mark] = [put("i", "stamp"), put("span", "mark", dayOf(on))];
   stamp.innerHTML = paw;
-  return put("div", "holiday behind", put("p", "note", NOTES[luckOf(id) % NOTES.length]!, put("b", "", "Otto")), put("p", "to", name), ...(moved ? [put("p", "aside", "The real one's further out. We moved it closer.")] : []), stamp, mark);
+  return put("div", "holiday behind", put("p", "note", NOTES[luckOf(id) % NOTES.length]!, put("b", "", called)), put("p", "to", name), ...(moved ? [put("p", "aside", "The real one's further out. We moved it closer.")] : []), stamp, mark);
 }
 
 /** What's been collected on this device, and the tapping that does it. */

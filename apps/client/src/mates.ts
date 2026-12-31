@@ -14,6 +14,7 @@ import {
 } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 import qrcode from "qrcode-generator";
+import { called, getup } from "./me";
 import { bring } from "./place/bring";
 import { Link, type Ears as LinkEars } from "./race/link";
 import { findQuick, findRace, isKey, shareTown } from "./race/towns";
@@ -109,7 +110,7 @@ export class Mates {
       } catch {
         // As above.
       }
-      this.link?.send("name", this.name.value);
+      this.link?.send("name", this.name.value.trim() || called);
     });
     this.enter.addEventListener("input", () => (this.enter.value = code(this.enter.value)));
     this.enter.addEventListener("keydown", (e) => {
@@ -352,7 +353,7 @@ export class Mates {
       if (link) this.asked = null;
       if (link && this.arrived) void this.loaded.then(() => ours() && link.send("ready", true));
       this.arrived = false;
-      if (this.name.value !== name) link?.send("name", this.name.value); // typed while we were connecting
+      if (this.name.value !== name) link?.send("name", this.name.value.trim() || called); // typed while we were connecting
     } catch (error) {
       if (!ours()) return;
       trouble = explain(error);
@@ -367,6 +368,7 @@ export class Mates {
     if (this.leaving) return;
     this.key = info.road.town;
     if (info.road.fingerprint !== this.course.fingerprint) return this.follow(info);
+    for (const p of info.players) if (p.id === this.link?.myId) p.getup = getup(); // strangers can't see what we've drawn, but we can
     this.info = info;
     this.mode = info.mode;
     for (const player of info.players) this.met.set(player.id, player);
@@ -386,6 +388,11 @@ export class Mates {
     this.ears.moving(this.info?.next[0]?.name ?? "the next town");
     history.replaceState(null, "", linkTo(code, road.town));
     location.reload();
+  }
+
+  /** We've got changed. */
+  dress(): void {
+    this.link?.send("getup", getup());
   }
 
   /** Puts a town we built in the room's queue. */
@@ -525,14 +532,14 @@ export class Mates {
     if (!cup) return;
     find("[data-round]").textContent = cup.over ? "All done" : cup.round ? `Race ${cup.round} of ${cup.towns.length}` : `${cup.towns.length} towns, one night`;
     find("[data-route]").replaceChildren(
-      ...cup.towns.map(({ name, by }, i) => {
+      ...cup.towns.map(({ name, by, from }, i) => {
         const li = document.createElement("li");
         const here = i + 1 === Math.max(1, cup.round) && !cup.over;
         li.className = here ? "here" : cup.over || i + 1 < cup.round ? "been" : "";
         const town = document.createElement("b");
         town.textContent = name;
         const whose = document.createElement("span");
-        whose.textContent = !by ? "" : by === this.me?.name ? "Your town" : `${by}'s town`;
+        whose.textContent = !by ? "" : from === this.link?.myId ? "Your town" : `${by}'s town`;
         li.append(town, whose);
         return li;
       }),

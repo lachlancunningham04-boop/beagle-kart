@@ -1,23 +1,28 @@
-// A dog and his ute, and how they move. Built facing +x. The shapes are in ute.ts and beagle.ts.
+// A dog and its car, and how they move. Built facing +x. The shapes are in cars.ts, dogs.ts and clothes.ts.
 
-import type { KartState } from "@beagle/protocol";
+import { type Getup, type KartState, breedOf } from "@beagle/protocol";
 import * as THREE from "three";
 import { FEEL, height, spinning, wrapAngle } from "@beagle/kart";
 import { Bath } from "./bath";
-import * as beagle from "./beagle";
+import { MOTORS, shine as carShine, wheel } from "./cars";
+import * as clothes from "./clothes";
+import { coatOf } from "./coat";
+import { BUILD, ear, head, lids, shine as dogShine, sitting, tail } from "./dogs";
 import { Ear } from "./ears";
 import { underneath } from "./contact";
 import { Batch, PAINT, paintedTexture, toWorld } from "./kit";
-import type { Livery } from "./livery";
+import { coloursOf } from "./livery";
 import { Drum } from "./lowpoly";
+import { paintjob } from "./paintjob";
 import { PixelModel } from "./pixels";
 import { climb, hop, under } from "./relief";
 import { raced, racer } from "./shade";
 import { Scarf } from "./scarf";
 import { painted, polished } from "./skins";
-import { AXLES, TRACK, WHEEL, shine, ute, wheel } from "./ute";
+import { AXLES, TRACK, WHEEL } from "./ute";
 
 const PIXEL = 0.024; // metres
+const FINE = 0.014; // and on the dog, who gets looked at closer
 const plastic = painted();
 const worn = plastic.onBeforeCompile;
 plastic.onBeforeCompile = (shader, renderer) => {
@@ -26,35 +31,64 @@ plastic.onBeforeCompile = (shader, renderer) => {
 };
 plastic.customProgramCacheKey = () => "raced plastic";
 
-type Look = ReturnType<typeof dress>;
-const looks = new Map<Livery, Look>();
+type Outfit = ReturnType<typeof dress>;
+const wardrobe = new Map<string, { outfit: Outfit; worn: number }>();
 
-/** Everything one dog and ute need, painted once however many races they turn up to. */
-function dress(livery: Livery) {
+/** Everything one dog and car need, painted once however many races they turn up to. */
+function dress(getup: Getup, slot: number) {
+  const { cloth, paint, mark, trim } = coloursOf(getup, slot);
+  const coat = coatOf(getup.dog);
+  const motor = MOTORS[getup.car];
   const m = new PixelModel(PIXEL);
-  ute(m, livery);
+  motor.build(m, { spray: paintjob(getup, paint, mark), trim });
   m.next();
-  wheel(m);
+  wheel(m, motor.tyre, trim);
+  m.pixel = FINE;
   m.next();
-  beagle.sitting(m, livery);
+  sitting(m, coat);
+  clothes.top(m, getup, coat, cloth);
+  clothes.neck(m, getup, coat, cloth);
   m.next();
-  beagle.tail(m, livery);
+  tail(m, coat);
   m.next();
-  beagle.head(m, livery);
+  head(m, coat);
+  clothes.hat(m, getup, coat, cloth);
   m.next();
-  beagle.ear(m, livery, "upper");
+  ear(m, coat, "upper");
   m.next();
-  beagle.ear(m, livery, "lower");
-  const { parts, material } = m.finish((colour, part) => (part < 2 ? shine(colour) : beagle.shine(colour, livery)), [2, 3, 4, 5, 6]); // he is the round one, and the ute is the boxy one
+  ear(m, coat, "lower");
+  m.next();
+  lids(m, coat);
+  const { parts, material } = m.finish((colour, part) => (part < 2 ? carShine(colour) : (clothes.shine(colour) ?? dogShine(colour, coat))), [2, 3, 4, 5, 6, 7]); // the dog is the round one, and the car is the boxy one
   const paintwork = polished(material.map!);
   paintwork.userData.shared = true;
-  const [car, tyre, dog, tail, head, upper, lower] = parts.map((part) => () => new THREE.Mesh(part, paintwork)) as Array<() => THREE.Mesh>;
-  return { car: car!, tyre: tyre!, dog: dog!, tail: tail!, head: head!, upper: upper!, lower: lower! };
+  const [car, tyre, dog, brush, face, upper, lower, lid] = parts.map((part) => () => new THREE.Mesh(part, paintwork)) as Array<() => THREE.Mesh>;
+  const bin = () => {
+    for (const part of parts) part.dispose();
+    material.map!.dispose();
+    paintwork.dispose();
+  };
+  return { car: car!, tyre: tyre!, dog: dog!, tail: brush!, head: face!, upper: upper!, lower: lower!, lids: lid!, bin };
 }
 
-function look(livery: Livery): Look {
-  if (!looks.has(livery)) looks.set(livery, dress(livery));
-  return looks.get(livery)!;
+/** Off the hook, or made up if nobody's had it on before. */
+function borrow(getup: Getup, slot: number): { outfit: Outfit; back: () => void } {
+  const key = JSON.stringify([slot, getup]);
+  const hung = wardrobe.get(key) ?? { outfit: dress(getup, slot), worn: 0 };
+  wardrobe.set(key, hung);
+  hung.worn++;
+  return {
+    outfit: hung.outfit,
+    back: () => {
+      hung.worn--;
+      // A few stay, for the next race with the same people in it.
+      const spare = [...wardrobe].filter(([, { worn }]) => !worn);
+      for (const [name, { outfit }] of spare.slice(0, Math.max(0, spare.length - 12))) {
+        outfit.bin();
+        wardrobe.delete(name);
+      }
+    },
+  };
 }
 
 export class KartModel {
@@ -67,8 +101,12 @@ export class KartModel {
   private readonly wheels: THREE.Object3D[] = [];
   private readonly steered: THREE.Group[] = [];
   private readonly ears: Array<{ sim: Ear; root: THREE.Group; tip: THREE.Group }> = [];
-  private readonly bath: Bath;
-  private readonly scarf: Scarf;
+  private readonly bath: Bath | null;
+  private readonly scarf: Scarf | null;
+  private readonly lids = new THREE.Group();
+  private readonly back: () => void; // hands the outfit in
+  private readonly pricked: boolean;
+  private readonly flop: number;
   private readonly cone = trafficCone();
   private readonly stars = seeingStars();
   private readonly knot = new THREE.Object3D(); // where the scarf is tied
@@ -84,20 +122,30 @@ export class KartModel {
   private glance = 0;
   private nose = 0; // up, over a jump
   private wasUp = 0;
+  private squint = 0;
+  private readonly seed = Math.random() * 9; // so they don't all blink together
   private flat = 0; // ears, from sitting on somebody's tail
   private sideways = 0;
   private forward = 0;
 
-  /** `splash` hears about each drop of bath water that goes over the side. */
-  constructor(livery: Livery, name: string, splash: (at: THREE.Vector3) => void) {
-    this.bath = new Bath((x, y, z) => splash(this.body.localToWorld(new THREE.Vector3(x, y, z))));
-    this.scarf = new Scarf(livery.scarf);
-    this.root.add(this.frame, this.scarf.mesh);
+  /** `slot` is their spot on the grid, for the trim. `splash` hears about each drop of bath water that goes over the side. */
+  constructor(getup: Getup, slot: number, name: string, splash: (at: THREE.Vector3) => void) {
+    const motor = MOTORS[getup.car];
+    this.pricked = breedOf(getup.dog) === "kelpie";
+    this.flop = coatOf(getup.dog).flop;
+    this.bath = motor.bath ? new Bath((x, y, z) => splash(this.body.localToWorld(new THREE.Vector3(x, y, z)))) : null;
+    this.scarf = getup.neck === "scarf" ? new Scarf(coloursOf(getup, slot).cloth) : null;
+    this.root.add(this.frame);
+    if (this.scarf) this.root.add(this.scarf.mesh);
     this.frame.add(this.under, this.body);
-    const made = look(livery);
-    this.body.add(made.car(), plate(name), this.bath.mesh);
+    const { outfit: made, back } = borrow(getup, slot);
+    this.back = back;
+    const tag = plate(name);
+    tag.position.set(...motor.plate);
+    this.body.add(made.car(), tag);
+    if (this.bath) this.body.add(this.bath.mesh);
     this.addWheels(made);
-    this.addDog(made);
+    this.addDog(made, BUILD[breedOf(getup.dog)]);
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.castShadow = false; // see contact.ts, it is cheaper
@@ -107,7 +155,7 @@ export class KartModel {
     });
   }
 
-  private addWheels({ tyre }: Look): void {
+  private addWheels({ tyre }: Outfit): void {
     for (const x of AXLES) {
       for (const z of [TRACK, -TRACK]) {
         const pivot = new THREE.Group();
@@ -121,7 +169,7 @@ export class KartModel {
     }
   }
 
-  private addDog(made: Look): void {
+  private addDog(made: Outfit, { ear: [ex, ey, ez], bend, eye }: (typeof BUILD)["beagle"]): void {
     const seat = new THREE.Group();
     seat.position.set(-0.52, 0.85, 0);
     this.body.add(seat);
@@ -130,15 +178,17 @@ export class KartModel {
     this.tail.add(made.tail());
     this.head.position.set(0.05, 0.92, 0);
     this.head.scale.setScalar(1.26); // big head, small ute
-    this.head.add(made.head(), this.cone);
+    this.head.add(made.head(), this.lids, this.cone);
+    this.lids.position.set(eye.at[0], eye.at[1], 0);
+    this.lids.add(made.lids());
     this.stars.position.set(-0.5, 2.75, 0);
     this.body.add(this.stars);
     seat.add(made.dog(), this.knot, this.tail, this.head);
     for (const side of [1, -1] as const) {
       const root = new THREE.Group();
-      root.position.set(-0.12, 0.66, -side * 0.38); // left is -z
+      root.position.set(ex, ey, -side * ez); // left is -z
       const tip = new THREE.Group();
-      tip.position.set(0, -0.36, 0);
+      tip.position.set(0, bend, 0);
       tip.add(made.lower());
       root.add(made.upper(), tip);
       this.head.add(root);
@@ -147,6 +197,7 @@ export class KartModel {
   }
 
   dispose(): void {
+    this.back();
     this.root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       if ((o.material as THREE.Material).userData.shared) return; // someone else may be wearing it
@@ -219,9 +270,9 @@ export class KartModel {
     this.flat += (kart.tail - this.flat) * ease(6);
     this.head.rotation.set(-this.lean * 1.6, this.look + this.glance, Math.sin(time * 9) * 0.018 + (boosting ? 0.16 : 0));
     this.tail.rotation.set(Math.sin(time * (boosting ? 22 : 12)) * 0.55, 0, 0);
-    this.bath.update(-this.forward, -this.sideways, bump, dt);
-    this.knot.updateWorldMatrix(true, false);
-    this.scarf.update(
+    this.bath?.update(-this.forward, -this.sideways, bump, dt);
+    if (this.scarf) this.knot.updateWorldMatrix(true, false);
+    this.scarf?.update(
       this.knot.getWorldPosition(new THREE.Vector3()).sub(this.root.position),
       toWorld(Math.cos(kart.heading) * kart.speed, Math.sin(kart.heading) * kart.speed),
       toWorld(Math.sin(facing), -Math.cos(facing)),
@@ -229,6 +280,12 @@ export class KartModel {
       time,
       dt,
     );
+
+    // Blinks every few seconds, squints when it's quick, and screws them right up after a bang.
+    const beat = (time + this.seed) % 3.7;
+    const shut = kart.dizzy > 0.2 ? 1 : beat < 0.16 ? Math.sin((beat / 0.16) * Math.PI) : 0;
+    this.squint += (Math.min(1, kart.speed / 34) * 0.22 + (boosting ? 0.14 : 0) - this.squint) * ease(6);
+    this.lids.rotation.z = -Math.max(shut * 1.35, this.squint);
 
     const steps = Math.max(1, Math.ceil(dt / (1 / 90)));
     for (const ear of this.ears) {
@@ -239,6 +296,12 @@ export class KartModel {
           time,
           dt / steps,
         );
+      }
+      if (this.pricked) {
+        // Hers stand up: the wind folds them back and a corner tips them, but not by much.
+        ear.root.rotation.set(-ear.sim.side * (0.16 + pose.lift * 0.22 + this.flat * 0.5), 0, 0.12 + pose.sweep * 0.42 + this.flat * 0.8);
+        ear.tip.rotation.set(-ear.sim.side * (pose.tipLift * 0.4 + (this.flop === ear.sim.side ? 1.7 : 0)), 0, pose.tipSweep * 0.5);
+        continue;
       }
       ear.root.rotation.set(ear.sim.side * pose.lift * (1 - this.flat * 0.8), 0, -pose.sweep - this.flat * 0.7);
       ear.tip.rotation.set(ear.sim.side * pose.tipLift, 0, -pose.tipSweep);
@@ -293,7 +356,6 @@ function plate(name: string): THREE.Mesh {
     g.fillText(name.toUpperCase(), 128, 52, 220);
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.21), raced(new THREE.MeshLambertMaterial({ map })));
-  mesh.position.set(-1.375, 0.98, 0);
   mesh.rotation.y = -Math.PI / 2;
   return mesh;
 }

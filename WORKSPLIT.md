@@ -46,7 +46,7 @@ Move on when eight people finish three races in a row with no restarts.
 | Track A | Size | Track B | Size |
 |---|---|---|---|
 | Eight seats; race state fits the 20-a-second budget | M | Nelson Bay full lap as a course file (hand-tuned from street data) | L |
-| Five bot personalities (Otto, Mabel, Pip, Banjo, Dot) driving on the server | L | The Yard: drivable dog park while the town loads | L |
+| Five bot personalities (Otto, Zali, Pip, Banjo, Dot) driving on the server | L | The Yard: drivable dog park while the town loads | L |
 | Four items, server-decided; pickups follow the gap to the leader | L | Item pickups, effects and HUD | M |
 | Your dog drives: seat held 30 s, take back mid-race | M | Howls: four howls, animations, sounds; nearby dogs turn to look | M |
 | On the tail: slipstream within 10 m | S | Shared Blender kit v1: six karts and dogs | L |

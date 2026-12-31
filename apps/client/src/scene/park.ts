@@ -2,7 +2,7 @@
 // this phone, and mates only hear where each other's dogs are and where the ball went.
 
 import { botId, botOf, wrapAngle } from "@beagle/kart";
-import { YARD_SIZE, type KartState, type Yard, type YardBall, type YardSpot } from "@beagle/protocol";
+import { YARD_SIZE, dressUp, type KartState, type Yard, type YardBall, type YardSpot } from "@beagle/protocol";
 import * as THREE from "three";
 import type { Controls } from "../controls";
 import { Field, type Driver } from "./field";
@@ -543,5 +543,5 @@ function puddle(): THREE.Group {
 /** The bots that would be in the park, on whatever colours are going spare. */
 export function strays(names: readonly { name: string }[], taken: number[]): Driver[] {
   const spare = [0, 1, 2, 3, 4, 5, 6, 7].filter((slot) => !taken.includes(slot));
-  return names.slice(0, spare.length).map((bot, i) => ({ id: botId(bot as never), name: bot.name, slot: spare[i]! }));
+  return names.slice(0, spare.length).map((bot, i) => ({ id: botId(bot as never), name: bot.name, slot: spare[i]!, getup: dressUp(bot.name) }));
 }

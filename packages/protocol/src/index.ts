@@ -5,13 +5,17 @@
 // v7 has the ways to play (mates, a cup, a quick race), bots, points, items, the start boost and
 // tailing, and what goes on in the Yard before a race. v8 lets anyone
 // ask for more time before it starts. v9 has jumps, hopping over people, the boost for a whole lap
-// of a roundabout, and roads with no fence. Every change bumps PROTOCOL_VERSION.
+// of a roundabout, roads with no fence, and what everybody's wearing. Every change bumps PROTOCOL_VERSION.
 //
 // Units everywhere: metres, seconds, radians.
 // Axes: x east, y north. Heading 0 points along +x and grows anticlockwise, so steering
 // right makes heading smaller.
 // "s" is distance along the centreline from its first point. "Lateral" is distance off
 // the centreline, positive to the driver's left.
+
+import type { Getup } from "./getup";
+
+export * from "./getup";
 
 export const PROTOCOL_VERSION = 9;
 
@@ -114,6 +118,8 @@ export interface JoinRequest {
   version: number;
   fingerprint: string;
   name: string;
+  account: string; // only the server sees this; which dog they are comes out of it
+  getup: Getup;
   ready: boolean;
   town?: string; // only when making a race: the key of the town to race through, or Nelson Bay
   mode?: Mode; // only when making one
@@ -161,6 +167,7 @@ export interface Player {
   bot: boolean;
   points: number; // this cup
   won: number; // of those, from the last race
+  getup: Getup;
 }
 
 /** Points for a cup race, first to last. */
@@ -208,6 +215,7 @@ export interface RoomInfo {
 export interface NextTown {
   name: string;
   by: string;
+  from: string; // and their id, because every beagle's called Otto
 }
 
 /** Room messages by name. State goes out 20 times a second, inputs come in 60. */
@@ -221,6 +229,7 @@ export interface FromPhone {
   input: InputPacket;
   ready: boolean;
   name: string;
+  getup: Getup; // the dog in it is ignored
   next: string; // the key of a town to race later
   rules: Rules; // from the host
   yard: { at: YardSpot; ball: YardBall | null };

@@ -1,15 +1,15 @@
-import type { KartState } from "@beagle/protocol";
+import type { Getup, KartState } from "@beagle/protocol";
 import * as THREE from "three";
 import { height, wrapAngle } from "@beagle/kart";
 import { KartModel } from "./kart";
 import { PAINT, paintedTexture, toWorld } from "./kit";
-import { liveryOf } from "./livery";
 import { under } from "./relief";
 
 export interface Driver {
   id: string;
   name: string;
   slot: number;
+  getup: Getup;
 }
 
 interface Entry {
@@ -46,15 +46,15 @@ export class Field {
   cast(drivers: Driver[], myId: string): void {
     for (const [id, { driver }] of this.entries) {
       const now = drivers.find((d) => d.id === id);
-      if (now?.name !== driver.name || now.slot !== driver.slot) this.drop(id);
+      if (!now || JSON.stringify([now.name, now.slot, now.getup]) !== JSON.stringify([driver.name, driver.slot, driver.getup])) this.drop(id);
     }
     for (const driver of drivers) {
       if (this.entries.has(driver.id)) continue;
-      const model = new KartModel(liveryOf(driver.slot), driver.name, (at) => this.splash(at, driver.id));
+      const model = new KartModel(driver.getup, driver.slot, driver.name, (at) => this.splash(at, driver.id));
       const tag = driver.id === myId ? null : nameTag(driver.name);
       this.root.add(model.root);
       if (tag) this.root.add(tag);
-      this.entries.set(driver.id, { driver: { ...driver }, model, tag });
+      this.entries.set(driver.id, { driver: { ...driver, getup: { ...driver.getup } }, model, tag });
     }
   }
 

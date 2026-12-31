@@ -12,20 +12,21 @@ export type Paint = string | ((at: THREE.Vector3, u: number, v: number) => strin
 type Flat = readonly [number, number];
 
 const WIDE = 256;
-const GAP = 1; // spare pixels round each patch, so its neighbour never shows
+const GAP = 1; // a spare pixel round each patch, so its neighbour never shows
 
 interface Side {
   corners: [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3]; // round the edge, facing out
   paint: Paint;
   part: number;
+  pixel: number;
 }
 
 export class PixelModel {
   private readonly sides: Side[] = [];
   private part = 0;
 
-  /** `pixel` is how big one is, in metres. */
-  constructor(private readonly pixel: number, private readonly seed = 5) {}
+  /** `pixel` is how big one is, in metres. Turn it down for anything that needs a finer brush. */
+  constructor(public pixel: number, private readonly seed = 5) {}
 
   /** Whatever comes next moves separately from what came before. */
   next(): number {
@@ -39,7 +40,7 @@ export class PixelModel {
     const middle = new THREE.Vector3().add(a).add(b).add(c).add(d).divideScalar(4);
     const facing = out.dot(middle.sub(new THREE.Vector3(...inside))) >= 0;
     // Bottom edge first either way, so `v` still goes up.
-    this.sides.push({ corners: facing ? [a, b, c, d] : [b, a, d, c], paint, part: this.part });
+    this.sides.push({ corners: facing ? [a, b, c, d] : [b, a, d, c], paint, part: this.part, pixel: this.pixel });
     return this;
   }
 
@@ -101,7 +102,7 @@ export class PixelModel {
       const [xs, ys] = [flat.map((p) => p[0]), flat.map((p) => p[1])];
       const from = [Math.min(...xs), Math.min(...ys)] as const;
       const size = [Math.max(...xs) - from[0], Math.max(...ys) - from[1]] as const;
-      const [w, h] = size.map((s) => Math.min(WIDE - GAP * 2, Math.max(1, Math.round(s / this.pixel)))) as [number, number];
+      const [w, h] = size.map((s) => Math.min(WIDE - GAP * 2, Math.max(1, Math.round(s / side.pixel)))) as [number, number];
       return { side, along, up, flat, from, size, w, h, x: 0, y: 0 };
     });
     // Tallest first along shelves: quick, and tight enough.
@@ -115,30 +116,46 @@ export class PixelModel {
     const high = THREE.MathUtils.ceilPowerOfTwo(y + shelf);
     const data = new Uint8Array(WIDE * high * 4);
     const random = seeded(this.seed);
+    const pots: Array<Map<string, number[]>> = []; // the colours each part has used so far
     const colour = new THREE.Color();
     const position: number[][] = Array.from({ length: this.part + 1 }, () => []);
     const uv: number[][] = position.map(() => []);
     for (const { side, along, up, flat, from, size, w, h, x, y } of patches) {
       const [start, end, endTop, startTop] = flat as [Flat, Flat, Flat, Flat];
-      const blocks = Array.from({ length: (Math.ceil(w / 4) + 1) * (Math.ceil(h / 3) + 1) }, () => random());
+      const stride = Math.ceil(w / 4) + 1;
+      const blocks = Array.from({ length: stride * (Math.ceil(h / 3) + 1) }, () => random());
       const slide = Math.floor(random() * 4);
-      for (let j = -GAP; j < h + GAP; j++) {
-        for (let i = -GAP; i < w + GAP; i++) {
-          const [ci, cj] = [Math.min(w - 1, Math.max(0, i)), Math.min(h - 1, Math.max(0, j))];
-          const [px, v] = [from[0] + ((ci + 0.5) / w) * size[0], (cj + 0.5) / h];
-          at.copy(side.corners[0]).addScaledVector(along, px).addScaledVector(up, from[1] + v * size[1]);
-          const [left, right] = [THREE.MathUtils.lerp(start[0], startTop[0], v), THREE.MathUtils.lerp(end[0], endTop[0], v)];
-          const u = THREE.MathUtils.clamp((px - left) / (right - left || 1), 0, 1);
-          const paint = typeof side.paint === "string" ? side.paint : side.paint(at, u, v);
-          colour.set(paint).convertLinearToSRGB();
+      const { part, paint: colours } = side;
+      const corner = side.corners[0];
+      const mixed = (pots[part] ??= new Map<string, number[]>());
+      const pixel = (i: number, j: number) => ((y + j) * WIDE + x + i) * 4;
+      for (let j = 0; j < h; j++) {
+        const v = (j + 0.5) / h;
+        const rise = from[1] + v * size[1];
+        const [left, right] = [start[0] + (startTop[0] - start[0]) * v, end[0] + (endTop[0] - end[0]) * v];
+        for (let i = 0; i < w; i++) {
+          let paint = colours;
+          if (typeof paint !== "string") {
+            const px = from[0] + ((i + 0.5) / w) * size[0];
+            at.set(corner.x + along.x * px + up.x * rise, corner.y + along.y * px + up.y * rise, corner.z + along.z * px + up.z * rise);
+            paint = paint(at, Math.min(1, Math.max(0, (px - left) / (right - left || 1))), v);
+          }
+          let pot = mixed.get(paint);
+          if (!pot) mixed.set(paint, (pot = [...colour.set(paint).convertLinearToSRGB().toArray(), Math.round(gloss(paint, part) * 255)]));
           // Brushed on in blocks, no two quite the same.
-          const block = blocks[Math.floor(cj / 3) * (Math.ceil(w / 4) + 1) + Math.floor((ci + slide) / 4)]!;
-          const k = 1 + (block - 0.5) * 0.04;
-          const spot = ((y + j) * WIDE + x + i) * 4;
-          data.set([colour.r * k * 255, colour.g * k * 255, colour.b * k * 255].map((v) => Math.min(255, v)), spot);
-          data[spot + 3] = Math.round(gloss(paint, side.part) * 255);
+          const k = (1 + (blocks[Math.floor(j / 3) * stride + Math.floor((i + slide) / 4)]! - 0.5) * 0.04) * 255;
+          const spot = pixel(i, j);
+          data[spot] = Math.min(255, pot[0]! * k);
+          data[spot + 1] = Math.min(255, pot[1]! * k);
+          data[spot + 2] = Math.min(255, pot[2]! * k);
+          data[spot + 3] = pot[3]!;
         }
+        // The spare ones round the outside are the same as whatever they're next to.
+        data.copyWithin(pixel(-1, j), pixel(0, j), pixel(1, j));
+        data.copyWithin(pixel(w, j), pixel(w - 1, j), pixel(w, j));
       }
+      data.copyWithin(pixel(-1, -1), pixel(-1, 0), pixel(w + 1, 0));
+      data.copyWithin(pixel(-1, h), pixel(-1, h - 1), pixel(w + 1, h - 1));
       for (const k of [0, 1, 2, 0, 2, 3]) {
         const [u, v] = flat[k]!.map((p, axis) => (p - from[axis]!) / (size[axis]! || 1)) as [number, number];
         position[side.part]!.push(...side.corners[k]!);
@@ -173,5 +190,13 @@ export function hoopFlat(y: number, x: number, z: number, long: number, wide: nu
   return Array.from({ length: sides }, (_, k) => {
     const a = ((k + 0.5) / sides) * Math.PI * 2;
     return [x + Math.cos(a) * long, y, z + Math.sin(a) * wide];
+  });
+}
+
+/** A ball, or an egg if the three sizes differ, as rings along the x axis. */
+export function ball([x, y, z]: Point, [long, tall, wide]: Point, sides = 8, rings = 6): Point[][] {
+  return Array.from({ length: rings }, (_, i) => {
+    const a = (0.09 + (i / (rings - 1)) * 0.82) * Math.PI;
+    return hoop(x - Math.cos(a) * long, y, Math.sin(a) * tall, Math.sin(a) * wide, sides).map(([px, py, pz]): Point => [px, py, pz + z]);
   });
 }

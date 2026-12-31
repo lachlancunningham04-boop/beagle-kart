@@ -14,8 +14,12 @@ import {
   PROTOCOL_VERSION,
   RULES,
   YARD_SIZE,
+  dogFrom,
+  dressUp,
+  tidyGetup,
   type CourseFile,
   type Cup,
+  type Getup,
   type InputPacket,
   type JoinRequest,
   type KartState,
@@ -87,6 +91,8 @@ const cleanName = (name: unknown): string =>
     .trim()
     .slice(0, NAME_LENGTH) || "Mate";
 
+const cleanAccount = (account: unknown): string => (typeof account === "string" ? account.slice(0, 64) : "");
+
 const cleanRules = (rules: unknown): Rules => {
   const { items, knockout, bots } = (typeof rules === "object" && rules ? rules : RULES) as Partial<Rules>;
   return { items: items === true, knockout: knockout === true, bots: Number.isInteger(bots) ? Math.min(BOTS.length, Math.max(0, bots!)) : 0 };
@@ -95,7 +101,7 @@ const cleanRules = (rules: unknown): Rules => {
 const numbers = (v: unknown, size: number, most: number): v is number[] =>
   Array.isArray(v) && v.length === size && v.every((n) => typeof n === "number" && Math.abs(n) <= most);
 
-type Lined = NextTown & { key: string | null; course: CourseFile; from: string };
+type Lined = NextTown & { key: string | null; course: CourseFile };
 
 export class RaceRoom extends Room {
   private static readonly open = new Map<string, RaceNotice>(); // by code
@@ -184,6 +190,12 @@ export class RaceRoom extends Room {
       player.name = cleanName(name);
       this.tellAll();
     });
+    this.onMessage("getup", (client: Client, getup: Getup) => {
+      const player = this.players.get(client.sessionId);
+      if (!player) return;
+      player.getup = this.dressed(getup, player.getup.dog);
+      this.tellAll();
+    });
     this.onMessage("next", (client: Client, key: string) => this.lineUpTown(client.sessionId, key));
     this.onMessage("rules", (client: Client, rules: Rules) => {
       if (client.sessionId !== this.host || this.mode === "quick" || this.racing) return;
@@ -218,12 +230,19 @@ export class RaceRoom extends Room {
     while (taken.has(slot)) slot++;
     const id = client.sessionId;
     const name = this.mode === "quick" ? publicName([...this.players.values()].map((p) => p.name)) : cleanName(request.name);
-    this.players.set(id, { id, name, slot, ready: request.ready === true && this.mode !== "quick", here: true, bot: false, points: 0, won: 0 });
+    this.players.set(id, { id, name, slot, ready: request.ready === true && this.mode !== "quick", here: true, bot: false, points: 0, won: 0, getup: this.dressed(request.getup, dogFrom(cleanAccount(request.account) || id)) });
     this.hands.set(id, new Hands());
     if (this.mode !== "quick" && this.players.size === 1) this.home = id; // the first town is whoever made the race's
     if (![...this.players.values()].some((p) => p.here && p.id !== id)) this.startTick = 0; // an old countdown, with nobody left to see it
     if (this.startTick) this.startTick = Math.max(this.startTick, this.race.tick + JUST_IN);
     this.tellAll();
+  }
+
+  /** What they've got on. Strangers don't see each other's drawings, for the same reason they don't get to type a name. */
+  private dressed(raw: unknown, dog: number): Getup {
+    const getup = tidyGetup(raw, dog);
+    if (this.mode === "quick") delete getup.ownTop, delete getup.ownCar;
+    return getup;
   }
 
   /** The connection went, but they may be back: the dog drives until then. */
@@ -276,7 +295,7 @@ export class RaceRoom extends Room {
   /** Off to the next town. Phones hear about it, load it and come back to their seats. False if we're there already. */
   private moveOn(): boolean {
     const { key, course, name, by, from } = this.queue.shift()!;
-    this.run.push({ name, by });
+    this.run.push({ name, by, from });
     this.hadTheirs.add(from);
     this.home = from;
     if (this.town !== null) this.towns.letGo(this.town); // the queue was holding the new one, and now we are
@@ -440,14 +459,15 @@ export class RaceRoom extends Room {
   }
 
   private hereTown(): NextTown {
-    return { name: this.road.course.name, by: this.players.get(this.home ?? "")?.name ?? botOf(this.home ?? "")?.name ?? "" };
+    const from = this.home ?? "";
+    return { name: this.road.course.name, by: this.players.get(from)?.name ?? botOf(from)?.name ?? "", from };
   }
 
   private cup(): Cup | null {
     if (this.mode !== "cup") return null;
-    const line = this.queue.map(({ name, by }) => ({ name, by }));
+    const line = this.queue.map(({ name, by, from }) => ({ name, by, from }));
     if (this.run.length) return { round: this.run.length, towns: this.cupOver ? [...this.run] : [...this.run, ...line], home: this.home, over: this.cupOver };
-    return { round: 0, towns: [this.hereTown(), ...line, ...this.spare().map(({ name, dog }) => ({ name, by: dog }))], home: this.home, over: false };
+    return { round: 0, towns: [this.hereTown(), ...line, ...this.spare().map(({ name, dog, from }) => ({ name, by: dog, from }))], home: this.home, over: false };
   }
 
   /** The bots for this race, each in a place nobody else wants. */
@@ -460,7 +480,7 @@ export class RaceRoom extends Room {
       taken.add(slot);
       const id = botId(bot);
       const before = this.bots.find((b) => b.id === id);
-      return { id, name: bot.name, slot, ready: true, here: true, bot: true, points: before?.points ?? 0, won: before?.won ?? 0 };
+      return { id, name: bot.name, slot, ready: true, here: true, bot: true, points: before?.points ?? 0, won: before?.won ?? 0, getup: dressUp(bot.name) };
     });
   }
 
@@ -498,7 +518,7 @@ export class RaceRoom extends Room {
       code: this.roomId,
       players: [...this.players.values(), ...this.bots],
       road: { fingerprint: this.road.course.fingerprint, town: this.town },
-      next: this.queue.map(({ name, by }) => ({ name, by })),
+      next: this.queue.map(({ name, by, from }) => ({ name, by, from })),
       mode: this.mode,
       rules: this.rules,
       host: this.host,
