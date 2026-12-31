@@ -8,32 +8,13 @@ import { TOYS } from "./bay";
 import { Batch, PAINT } from "./kit";
 import { Ball, Cone, Drum, Hoop, Lump } from "./lowpoly";
 import { ground as height } from "./relief";
-
-type Shape = (batch: Batch, tint: number) => void;
+import { Stamps, type Shape } from "./stamps";
 
 const HALF = Math.PI / 2;
 const STEEL = "#aeb9cc";
 const PANEL = 2.4; // metres of fence in one piece, to follow the hills
-const TINTS = 6; // colours each thing comes in
 
 const pick = (list: readonly string[], tint: number) => list[Math.floor(Math.abs(tint) * list.length) % list.length]!;
-
-/** Makes a shape once, then hands out copies of it. */
-class Stamps {
-  private readonly made = new Map<string, THREE.BufferGeometry>();
-
-  put(batch: Batch, key: string, shape: Shape, tint: number, frame: THREE.Matrix4): void {
-    const nth = Math.floor(Math.abs(tint % 1) * TINTS);
-    const name = `${key} ${nth}`;
-    let geo = this.made.get(name);
-    if (!geo) {
-      const own = new Batch(nth + 5);
-      shape(own, (nth + 0.5) / TINTS);
-      this.made.set(name, (geo = own.geometry()));
-    }
-    batch.give(geo.clone().applyMatrix4(frame));
-  }
-}
 
 // --- Fences ---------------------------------------------------------------------------------
 // One panel each, from x = 0 to PANEL. Thin things are flat cards seen from both sides.

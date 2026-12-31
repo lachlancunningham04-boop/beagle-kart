@@ -1,16 +1,19 @@
 // Every regional building side by side, to look at while drawing them. Only there with
 // `npm run dev`, at /lineup.html?show=queenslander,fibro,terrace. It isn't in the build.
+// Shops take turns at what's in `sells=bakery,butcher,pub`, and `strip` is a row of plain ones, eight metres each.
 // Landmarks work too, and `look=90` turns them round. Big things are named like `mango040012`,
 // for the shape, its look, base, hat and height, and `rows=5` stands them in rows, `wide` times their height apart.
 
 import * as THREE from "three";
-import { COATS, figure, type Building, type Kind, type Style } from "@beagle/town";
-import { putUp } from "./scene/buildings";
+import { COATS, Names, figure, geo as maths, type Building, type Kind, type Style } from "@beagle/town";
+import { putUp, type Stall } from "./scene/buildings";
 import { Batch } from "./scene/kit";
 import { modelOf } from "./scene/landmarks";
 import { LITTLE, TALL, pole } from "./scene/works";
+import { signs, type Sign } from "./scene/signs";
 import { sky } from "./scene/sky";
 import { painted } from "./scene/skins";
+import { wares } from "./scene/wares";
 
 const query = new URLSearchParams(location.search);
 const SIZES: Partial<Record<Style, [kind: Kind, w: number, d: number, levels: number, name: string]>> = {
@@ -77,6 +80,11 @@ let tall = 0;
 const spots: Array<[x: number, name: string]> = [];
 const row = new THREE.Group();
 const material = painted();
+const names = new Names(new maths.Dice(seed), (query.get("in") ?? "australia,new-south-wales").split(","));
+const sells = query.get("sells")?.split(",") ?? ["bakery", "seafood", "pub", "cafe"];
+let sold = 0;
+const hanging: Sign[] = [];
+const stalls: Stall[] = [];
 for (const [i, piece] of show.entries()) {
   const [what, paint] = piece.split("~");
   if (rows > 1) {
@@ -116,15 +124,17 @@ for (const [i, piece] of show.entries()) {
     continue;
   }
   const style = piece as Style;
-  const [kind, w, d, levels, name] = SIZES[style]!;
+  const [kind, w, d, levels, name] = piece === "strip" ? (["shop", sells.length * 8, 9, 1, ""] as const) : SIZES[style]!;
   const coat = COATS[style] ?? {};
   const of = (list: string[] | undefined, other: string) => (list ? list[seed % list.length]! : other);
   const b: Building = {
-    kind, style, turn: 0, parts: [[x + w / 2, d / 2, w, d]], levels, floor: 0.2 + (coat.lift ?? 0), low: 0,
+    kind, ...(piece !== "strip" && { style }), turn: 0, parts: [[x + w / 2, d / 2, w, d]], levels, floor: 0.2 + (coat.lift ?? 0), low: 0,
     roof: of(coat.roofs, "#dfe3ec"), wall: of(coat.walls, "#ffe1d0"), trim: ["#3f8f8a", "#d9483b", "#2f6fb0", "#f0a030"][seed % 4]!, seed, near: true,
-    fronts: [[0, 0, 6, /^(shop|market)$/.test(kind) || style === "hotel" ? Array(style === "mall" ? 1 : Math.max(1, Math.round(w / 8))).fill(0) : []]],
+    fronts: [[0, 0, 6, /^(shop|market|pub)$/.test(kind) || style === "hotel" ? Array.from({ length: style === "mall" ? 1 : Math.max(1, Math.round(w / 8)) }, () => names.sign(sells[sold++ % sells.length])) : []]],
   };
-  const { geo } = putUp(b, () => 0);
+  const { geo, signs: hung, stalls: open } = putUp(b, () => 0, names.list);
+  for (const { row, x, y, up, facing, width } of hung) hanging.push({ row, frame: new THREE.Matrix4().makeRotationY(facing + Math.PI / 2).setPosition(x, up, -y), size: [width, Math.max(1, width / 6)], up: 0, out: 0.2 });
+  stalls.push(...open);
   const mesh = new THREE.Mesh(geo!, material);
   mesh.castShadow = mesh.receiveShadow = true;
   row.add(mesh);
@@ -133,6 +143,14 @@ for (const [i, piece] of show.entries()) {
   tall = Math.max(tall, geo!.boundingBox?.max.y ?? (geo!.computeBoundingBox(), geo!.boundingBox!.max.y));
 }
 const wide = x - 6;
+if (stalls.length) {
+  const batch = new Batch(3);
+  hanging.push(...wares(batch, stalls, names.list, () => 0.03));
+  const goods = new THREE.Mesh(batch.geometry(), material);
+  goods.castShadow = goods.receiveShadow = true;
+  row.add(goods);
+}
+if (hanging.length) row.add(signs(hanging, names.list));
 row.position.x = -wide / 2;
 scene.add(row);
 
@@ -146,6 +164,7 @@ const back = Math.max(far, tall * 2.6);
 if (tall > 40) Object.assign(sun.shadow.camera, { left: -130, right: 130, top: 130, bottom: -90, far: 700 });
 camera.position.set(-back * 0.22, back * 0.2 + 1.5, back);
 camera.lookAt(0, Math.max(3.4, tall * 0.42), 0);
+if (query.has("close")) camera.position.set(-6, 4, wide * 0.95 + 5), camera.lookAt(0, 2.6, 0);
 if (rows > 1) {
   const deep = (rows - 1) * tall * 2;
   camera.position.set(0, deep * 0.5 + tall, tall * 1.5);

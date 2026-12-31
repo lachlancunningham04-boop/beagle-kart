@@ -160,6 +160,11 @@ export type Span =
   /** The end of a tunnel nobody races through. `turn` is the way you'd come out, and the hill goes back `deep` metres. */
   | { sort: "mouth"; face: Face; carries: Carries; x: number; y: number; turn: number; wide: number; deep: number };
 
+/** What a shop sells, as far as anybody going past can tell. */
+export type Trade =
+  | "bread" | "meat" | "coffee" | "dinner" | "chips" | "sweets" | "pub" | "bottles" | "corner" | "fish" | "chemist" | "hair" | "secondhand"
+  | "books" | "records" | "toys" | "clothes" | "hardware" | "sports" | "home" | "cars" | "office" | "pets" | "post" | "flowers";
+
 /** What goes round a garden. The last three are for round the back. */
 export type Fence = "picket" | "brick" | "lace" | "mesh" | "rail" | "hedge" | "render" | "drystone" | "paling" | "sheet" | "wire";
 
@@ -199,7 +204,7 @@ export interface TownFile {
   crowds: Array<[s: number, side: 1 | -1, count: number]>;
   gates: Array<[s: number, paint: string]>; // coloured posts over the road
   bunting: number[];
-  names: Array<{ text: string; board: string }>; // all made up
+  names: Array<{ text: string; board: string; sells?: Trade; chalk?: number[] }>; // all made up. `chalk` is the rows that go on the board outside
   famous?: Array<[name: string, x: number, y: number]>; // real ones and our own big thing, only ever for the map and the menus and never for a sign
   landmarks?: Array<[what: string, x: number, y: number, up: number, turn: number]>; // what everybody knows it by, the one it's best known for first. See icons.ts and bigthings.ts
   marks: number; // how good a lap it is, out of 100

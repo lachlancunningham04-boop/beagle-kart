@@ -411,14 +411,14 @@ export class Local extends Yard {
   private trade(top: number, face: (wall: Wall, h: number, gap: number, names: number[]) => void, skin: Skin = "plaster"): void {
     const { b } = this;
     this.each((w, d, n) => {
-      const h = 4.1 + (b.levels - 1) * 3.2 - n * 0.13;
+      const h = this.shopHigh(n);
       this.body(w, d, h, skin);
       this.flatRoof(w, d, h, n);
       for (const wall of this.walls(n)) {
         const front = this.front(wall);
         for (let level = front ? 1 : 0; level < b.levels; level++) this.windows(wall, 2 + level * 3.2, 1.25, 1.55, front ? 2.5 : 4.2, !!front && b.near);
         if (!front) continue;
-        this.shopfront(wall, 0, front[3], false);
+        this.shopfront(wall, 0, front[3], false, front[2]);
         face(wall, h + top, front[2], front[3]);
       }
     });

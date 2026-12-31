@@ -195,6 +195,9 @@ const TASMANIA: Layer = {
   ],
 };
 
+/** Nobody has looked into how they build there yet. They do have their own word for a potato cake. */
+const SOUTH_AUSTRALIA: Layer = { id: "south-australia", covers: (lat, lon) => lat < -26 && lon > 129 && lon < 141, kit: {} };
+
 const WORLD: Layer[] = [
   {
     id: "australasia",
@@ -209,7 +212,7 @@ const WORLD: Layer[] = [
           // As cool and wet as England, and still all gum trees. The oaks are in the streets.
           grows: { green: { wild: ["gum", "gum2", "gum", "gum2", "oak"], street: ["oak", "gum2", "birch"], beach: ["pine"] } },
         },
-        within: [QUEENSLAND, TASMANIA, VICTORIA, NEW_SOUTH_WALES],
+        within: [QUEENSLAND, TASMANIA, VICTORIA, NEW_SOUTH_WALES, SOUTH_AUSTRALIA],
       },
     ],
   },

@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import type { Road } from "@beagle/kart";
+import { SLATE } from "@beagle/town";
 import { dimmed } from "./hours";
 import { Batch, PAINT, besideRoad, paintedTexture } from "./kit";
 import { Drum } from "./lowpoly";
@@ -33,17 +34,19 @@ export interface Sign {
 /** `row` in each sign counts down `shops`, then the van's. */
 export function signs(list: Sign[], shops: ReadonlyArray<{ text: string; board: string }> = SHOPS): THREE.Mesh {
   const rows = [...shops.map((s) => ({ ...s, ink: PAINT.white as string })), { text: "HOT CHIPS", board: PAINT.white, ink: PAINT.red as string }];
-  // About a dozen to a column, side by side when there are more.
-  const columns = Math.ceil(rows.length / 14);
+  // About a dozen to a column, side by side when there are more. Lots get taller columns, since
+  // some phones won't take anything wider than 4096.
+  const high = rows.length > 56 ? 2048 : 1024;
+  const columns = Math.ceil(rows.length / (high / 73));
   const deep = Math.ceil(rows.length / columns);
-  const tall = 1024 / deep;
-  const map = paintedTexture(512 * columns, 1024, (g) => {
+  const tall = high / deep;
+  const map = paintedTexture(512 * columns, high, (g) => {
     rows.forEach((sign, k) => {
       const i = k % deep;
       g.setTransform(1, 0, 0, 1, Math.floor(k / deep) * 512, 0);
       g.fillStyle = sign.board;
       g.fillRect(0, i * tall, 512, tall);
-      g.fillStyle = "rgba(255,255,255,.28)"; // a shiny top half
+      g.fillStyle = sign.board === SLATE ? "rgba(0,0,0,0)" : "rgba(255,255,255,.28)"; // a shiny top half, except on a blackboard
       g.fillRect(0, i * tall, 512, tall * 0.44);
       g.fillStyle = sign.ink;
       g.strokeStyle = sign.ink === PAINT.white ? "rgba(30,40,90,.35)" : "rgba(0,0,0,0)";

@@ -6,7 +6,7 @@ import type { Road } from "@beagle/kart";
 import { geo, type Paint, type Spot as Put, type TownFile } from "@beagle/town";
 import { blimp, crowd, gulls } from "./alive";
 import { BOATS, CARS, TOYS, instanced, type Scenery } from "./bay";
-import { putUp } from "./buildings";
+import { putUp, type Stall } from "./buildings";
 import { bushland } from "./bushland";
 import { picture } from "./canvas";
 import { apartFrom, garden } from "./garden";
@@ -29,6 +29,7 @@ import { spans } from "./spans";
 import { banner, bumpPaint, bunting, fences, gateway, halfWidth, roadPaint, tarmac, type Bay } from "./street";
 import * as town from "./town";
 import { bends, colours, missed, props, railOf, surroundings } from "./trackside";
+import { wares } from "./wares";
 import { LAMP_HIGH } from "./works";
 
 const SKYLINE = 6; // storeys from which a building can be seen over the others
@@ -60,8 +61,10 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   const high = new Batch(17);
   const small = new Batch(13);
   const names: Sign[] = [];
+  const open: Stall[] = [];
   for (const [i, building] of file.buildings.entries()) {
-    const { geo: shape, signs: hung, pots } = putUp(building, height);
+    const { geo: shape, signs: hung, pots, stalls } = putUp(building, height, file.names);
+    open.push(...stalls);
     if (shape) (building.levels > SKYLINE ? high : big).give(shape);
     for (const { row, x, y, up, facing, width } of hung) {
       names.push({ row, frame: new THREE.Matrix4().makeRotationY(facing + Math.PI / 2).setPosition(x, up, -y), size: [width, Math.max(1, width / 6)], up: 0, out: 0.2 });
@@ -94,6 +97,7 @@ export async function buildTown(road: Road, file: TownFile, kit: Models["kit"]):
   furniture(big, small, things, file.region);
   fencing(big, small, file.fences ?? []);
   belongings(small, things);
+  names.push(...wares(small, open, file.names));
   litter(small, things, look);
   await breathe();
   const blocks = big.blocks(75);

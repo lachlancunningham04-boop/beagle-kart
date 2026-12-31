@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { STEP_HZ, Road, dogDrives, lineUp, placings, stepRace, unfair } from "@beagle/kart";
 import { courseFingerprint } from "@beagle/protocol";
 import { describe, expect, test } from "vitest";
-import { GROWS, LANDMARKS, bigThing, figure, knownFor, nameOf, titleOf, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Famed, type Grid, type Survey } from "../src/index";
+import { GROWS, LANDMARKS, Names, bigThing, figure, knownFor, nameOf, titleOf, downtownOf, environmentOf, heart, winterOf, geo, planTown, regionFile, regionOf, survey, worship, type Facts, type Famed, type Grid, type Survey } from "../src/index";
 import { cornersOf } from "../src/buildings";
 import { kerbed } from "../src/kerbs";
 import { Mask } from "../src/mask";
@@ -417,6 +417,26 @@ describe("environments", () => {
       expect(walks.reduce((sum, line) => sum + geo.lengthOf(line), 0)).toBeGreaterThan(1000);
       for (const line of walks) for (const [x, y] of line) expect(road.gap(x, y)).toBeGreaterThan(3);
     }
+  });
+
+  test("a shop's sign says what goes in its window, and what's on the board out the front", { timeout: 30_000 }, () => {
+    const file = planTown(towns["temora"]!, towns["temora"]!.laps[0]!);
+    const hung = file.buildings.filter((b) => b.kind === "shop").flatMap((b) => b.fronts.flatMap(([, , , signs]) => signs));
+    expect(hung.length).toBeGreaterThan(20);
+    const trades = new Set(hung.map((row) => file.names[row]!.sells));
+    expect(trades.size).toBeGreaterThan(8);
+    for (const row of hung) for (const line of file.names[row]!.chalk ?? []) expect(file.names[line]!.text).toMatch(/^[A-Z$0-9 ]+$/);
+  });
+
+  test("a potato in batter goes by its local name", () => {
+    const chalked = (...path: string[]) => {
+      const names = new Names(new geo.Dice(1), path);
+      return names.list[names.sign("fast_food")]!.chalk!.map((row) => names.list[row]!.text);
+    };
+    expect(chalked("australasia", "australia", "new-south-wales")).toContain("POTATO SCALLOPS");
+    expect(chalked("australasia", "australia", "victoria", "melbourne")).toContain("POTATO CAKES");
+    expect(regionOf([-34.93, 138.6]).path).toContain("south-australia");
+    expect(chalked("europe")).toContain("HOT CHIPS");
   });
 
   test("the lap is made of what the map says the street is", { timeout: 30_000 }, () => {

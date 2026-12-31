@@ -3,7 +3,7 @@
 // the world, and local.ts has what isn't.
 
 import * as THREE from "three";
-import type { Building } from "@beagle/town";
+import type { Building, TownFile, Trade } from "@beagle/town";
 import { PAINT, seeded } from "./kit";
 import { skinLayer, skinMetres, type Skin } from "./skins";
 
@@ -24,6 +24,25 @@ export interface Pot {
   up: number;
   big: number;
 }
+
+/** The front of a shop, for wares.ts to put things outside of. */
+export interface Stall {
+  row: number; // which name
+  sells: Trade;
+  x: number; // the middle of it, at the wall
+  y: number;
+  up: number; // the floor inside
+  facing: number;
+  wide: number;
+  room: number; // metres out to the road
+  big: number; // which end the big one goes over, 0 for none
+  seed: number;
+}
+
+/** These have something enormous over the awning. */
+const HUNG = new Set<Trade>([
+  "bread", "meat", "coffee", "dinner", "chips", "sweets", "bottles", "corner", "fish", "chemist", "hair", "secondhand", "books", "records", "toys", "clothes", "hardware", "sports", "home", "cars", "pets", "post", "flowers",
+]);
 
 export const { cos, sin, floor, max, min, round, hypot } = Math;
 
@@ -179,11 +198,12 @@ export const spread = (length: number, every: number): number[] => {
 export class Yard {
   readonly signs: Hung[] = [];
   readonly pots: Pot[] = [];
+  readonly stalls: Stall[] = [];
   protected readonly heap = new Heap();
   protected readonly random: () => number;
   private readonly centres: Array<readonly [number, number]>; // of the parts, in the building's own axes
 
-  constructor(protected readonly b: Building, protected readonly ground: (x: number, y: number) => number) {
+  constructor(protected readonly b: Building, protected readonly ground: (x: number, y: number) => number, protected readonly names: TownFile["names"] = []) {
     this.random = seeded(b.seed);
     const [c, s] = [cos(b.turn), sin(b.turn)];
     this.centres = b.parts.map(([x, y]) => [x * c + y * s, y * c - x * s]);
@@ -288,27 +308,58 @@ export class Yard {
     this.pots.push({ x, y, up: this.ground(x, y), big });
   }
 
-  /** The ground floor of a shop: glass, a striped awning and a sign over it. */
-  protected shopfront(wall: Wall, gap: number, names: number[], awning: boolean): void {
+  /** How high the walls of a shop go. One floor on its own needs room over the awning for a sign. */
+  protected shopHigh(n: number): number {
+    const { levels } = this.b;
+    return (levels > 1 ? 4.1 + (levels - 1) * 3.2 : 4.75) - n * 0.13;
+  }
+
+  /** The ground floor of a shop: a door, a window with what they sell in it, an awning and a sign over it. */
+  protected shopfront(wall: Wall, gap: number, names: number[], awning: boolean, room = gap): void {
     const { heap, b } = this;
     const count = max(1, names.length);
     const wide = wall.length / count;
     for (let i = 0; i < count; i++) {
       const t = (i + 0.5) * wide - wall.length / 2;
       if (!this.bare(wall, t)) continue;
-      heap.panel(wall, t, 1.42, 0.06, wide - 0.7, 2.5, PAINT.white, "shopfront", max(1, round(wide / 3)));
-      heap.shelf(wall, t, 0, 0, wide - 0.5, 0.16, 0.42, b.trim);
+      const row = names[i];
+      const { sells, board = b.trim } = (row !== undefined && this.names[row]) || {};
+      const glass = wide - 0.7;
+      const skin: Skin = sells ? `show-${sells}` : "shopfront";
+      if (sells && glass > 2.6) {
+        // The door is in the middle when there's room for a window either side, and otherwise at one end.
+        const lean = glass > 5.4 && (b.seed + i) % 3 ? 0 : (b.seed + i) % 2 ? 1 : -1;
+        const door = lean * (glass / 2 - 0.6);
+        for (const side of lean ? [-lean] : [-1, 1]) {
+          const w = lean ? glass - 1.35 : glass / 2 - 0.7;
+          const mid = t + side * (lean ? 0.65 : glass / 4 + 0.3);
+          heap.panel(wall, mid, 1.42, 0.06, w, 2.5, PAINT.white, skin, max(1, round(w / 3)));
+          heap.shelf(wall, mid, 0, 0, w + 0.1, 0.16, 0.42, sells === "pub" ? "#2f8a5c" : board, "glaze");
+        }
+        heap.panel(wall, t + door, 1.22, 0.05, 1.15, 2.44, PAINT.white, "shopdoor");
+        heap.panel(wall, t + door, 2.56, 0.05, 1.15, 0.24, board, "plain");
+      } else {
+        heap.panel(wall, t, 1.42, 0.06, glass, 2.5, PAINT.white, skin, max(1, round(wide / 3)));
+        heap.shelf(wall, t, 0, 0, wide - 0.5, 0.16, 0.42, b.trim);
+      }
       if (awning) {
-        const bands = b.near ? max(4, round(wide / 0.75)) : 1;
+        const bands = b.near ? max(4, round(wide / 0.75)) | 1 : 1;
         const band = (wide - 0.3) / bands;
         const reach = min(2.3, max(0.8, gap - 1.9));
         for (let k = 0; k < bands; k++) {
-          heap.shelf(wall, t + (k + 0.5 - bands / 2) * band, 2.95, 0, band, reach, 0.14, k % 2 ? PAINT.white : b.trim, "plain", 0.55);
+          heap.shelf(wall, t + (k + 0.5 - bands / 2) * band, 2.95, 0, band, reach, 0.14, k % 2 ? PAINT.white : board, "plain", 0.55);
         }
       }
-      const name = names[i];
-      if (name !== undefined) this.hang(wall, name, t, 3.62, min(wide - 0.5, 6.4));
-      if (b.near && gap > 3.2) for (const side of [-1, 1]) this.pot(wall, t + side * (wide / 2 - 0.75), 0.6, 0.48);
+      if (row === undefined) continue;
+      // Something big stands over the end of the awning, and the sign makes way for it.
+      const side = (b.seed + i) % 2 ? 1 : -1;
+      const big = b.near && !!sells && HUNG.has(sells) && wide > 5.4 && room > 2.2;
+      this.hang(wall, row, big ? t - side * 0.9 : t, 3.62, min(wide - (big ? 2.4 : 0.5), 6.4));
+      if (b.near && sells) {
+        const [x, y] = this.world(wall, t, 0);
+        const [nx, ny] = wall.normal;
+        this.stalls.push({ row, sells, x, y, up: b.floor, facing: Math.atan2(ny, nx) + b.turn, wide, room, big: big ? side : 0, seed: b.seed + i * 7 });
+      } else if (b.near && gap > 3.2) for (const end of [-1, 1]) this.pot(wall, t + end * (wide / 2 - 0.75), 0.6, 0.48);
     }
   }
 

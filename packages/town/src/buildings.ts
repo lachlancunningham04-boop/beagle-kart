@@ -379,7 +379,10 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
       if (!looks.length) kind = size > 90 ? "hall" : "shed";
       for (const { wall, gap, ours } of looks) {
         const count = kind === "pub" || cinema ? 1 : Math.max(1, Math.round(wall.wide / 7.5));
-        face(wall, gap, Array.from({ length: count }, () => names.sign(sells.length ? sells[fronts.length % sells.length] : kind === "pub" ? "pub" : "")));
+        // Everybody known to be in there gets a window, and whoever has the rest of the wall could be anyone.
+        const first = fronts.length;
+        const whose = (k: number) => (sells.length ? (k < sells.length ? sells[(first + k) % sells.length] : "") : kind === "pub" ? "pub" : "");
+        face(wall, gap, Array.from({ length: count }, (_, k) => names.sign(whose(k))));
         if (ours && gap < 7) onRoad = onRoad === null ? wall.s : onRoad;
       }
     }

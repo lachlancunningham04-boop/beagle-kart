@@ -4,13 +4,13 @@
 // its own ways of building, which are in local.ts, and anything big or useful is in tall.ts.
 
 import type * as THREE from "three";
-import type { Building } from "@beagle/town";
+import type { Building, TownFile } from "@beagle/town";
 import { PAINT } from "./kit";
 import type { Skin } from "./skins";
 import { Tall } from "./tall";
-import { floor, max, min, round, spread, type Hung, type Pot } from "./yard";
+import { floor, max, min, round, spread, type Hung, type Pot, type Stall } from "./yard";
 
-export type { Hung, Pot };
+export type { Hung, Pot, Stall };
 
 class Builder extends Tall {
   build(): THREE.BufferGeometry | null {
@@ -25,7 +25,7 @@ class Builder extends Tall {
   shop(): void {
     const { b } = this;
     this.each((w, d, n) => {
-      const h = 4.1 + (b.levels - 1) * 3.2 - n * 0.13;
+      const h = this.shopHigh(n);
       this.body(w, d, h, "plaster");
       this.flatRoof(w, d, h, n);
       for (const wall of this.walls(n)) {
@@ -55,7 +55,7 @@ class Builder extends Tall {
         if (!front) continue;
         const [, , gap, names] = front;
         const reach = min(2.5, gap - 1.7);
-        this.shopfront(wall, 0, names.length ? names.slice(0, 1) : [], false);
+        this.shopfront(wall, 0, names.length ? names.slice(0, 1) : [], false, gap);
         if (reach < 0.9) continue;
         const wide = wall.length + (n ? 0 : 0.3);
         heap.shelf(wall, 0, 3.05, 0, wide, reach, 0.22, PAINT.white, "plank");
@@ -324,9 +324,8 @@ class Builder extends Tall {
   }
 }
 
-export function putUp(b: Building, ground: (x: number, y: number) => number): { geo: THREE.BufferGeometry | null; signs: Hung[]; pots: Pot[] } {
-  const builder = new Builder(b, ground);
+export function putUp(b: Building, ground: (x: number, y: number) => number, names?: TownFile["names"]): { geo: THREE.BufferGeometry | null; signs: Hung[]; pots: Pot[]; stalls: Stall[] } {
+  const builder = new Builder(b, ground, names);
   const geo = builder.build();
-  return { geo, signs: builder.signs, pots: builder.pots };
+  return { geo, signs: builder.signs, pots: builder.pots, stalls: builder.stalls };
 }
-

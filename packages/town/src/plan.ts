@@ -27,7 +27,7 @@ export function planTown(all: Survey, lap: Lap): TownFile {
   const survey = known.length ? without(all, known) : all;
   const site = known.length ? new Site(survey, lap) : bare;
   for (const { shapes } of known) for (const shape of shapes) site.solid.fill([shape]), site.taken.fill([shape]);
-  const names = new Names(new Dice(site.dice.roll() * 2 ** 31));
+  const names = new Names(new Dice(site.dice.roll() * 2 ** 31), region?.path);
   const laid = lay(site);
   const bumps = calm(site, laid);
   const buildings = putBuildings(site, names, laid.stations);

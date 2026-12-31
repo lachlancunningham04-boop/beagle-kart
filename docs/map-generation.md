@@ -21,6 +21,17 @@ Everything up to the finished file happens on one person's phone or laptop.
 Steps 2 and 3 took 1.85 s in the middle and 6.8 s at worst over 140 laps in 35 towns, on our
 server. A zipped town is about 100 to 172 KB. Nobody has timed it on a phone.
 
+What the plan puts in, besides the buildings themselves:
+
+- **Footpaths** (`footpaths.ts`): the ones on the map, then one on each side of any other street with
+  houses, with a kerb and a nature strip.
+- **Homes** (`homes.ts`): a front fence that suits the region and the age of the house, and what's in the
+  yard: letterbox, bins, washing, a car in the drive.
+- **Plants** (`growth.ts`): chosen by climate and region, thick in woods, long grass on plains, rows in paddocks.
+- **Shops** (`names.ts`): each sign has a trade (`sells`) and what's chalked on its board (`chalk`), in that
+  state's words. The page draws the window (`scene/displays.ts`) and what's outside (`scene/wares.ts`) from the trade.
+  A new kind of shop needs a line in `names.ts` and one in each of those two.
+
 ## Rules
 
 - The same facts always give the same town. No clock and no `Math.random` in `packages/town`.

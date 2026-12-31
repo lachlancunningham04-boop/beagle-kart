@@ -10,7 +10,7 @@ Lachlan's list from 31 December 2026, in their own words. Tick things off as the
 - [ ] More dynamic buildings
 - [x] Better foliage (done: 18 new plants, chosen by where the town is)
 - [ ] Culturally significant local details
-- [ ] Houses that feel lived in, with actual town artefacts that are from real life regardless if it isnt significant can be as local as how a pub looks or how a fish and chips shop looks like and more detail
+- [x] Houses that feel lived in, with actual town artefacts that are from real life regardless if it isnt significant can be as local as how a pub looks or how a fish and chips shop looks like and more detail (done: gardens, washing and letterboxes at home, and shops with what they sell in the window, out the front and over the awning)
 - [x] More foilage with thicker bush, forests Savannah's etc (done: woods have undergrowth and tall trees, dry plains have long grass and spinifex, and farms have rows of crops)
 
 ## 2. Race courses

@@ -9,6 +9,7 @@ import { sun } from "./sun";
 import { picked, seeded } from "./kit";
 import { grain } from "./grain";
 import { racer, shaded } from "./shade";
+import { WINDOWS } from "./displays";
 import type { Look } from "./looks";
 import tilesUrl from "../../../../art/kit/tiles.webp?url";
 
@@ -348,6 +349,38 @@ const SKINS = {
       g.fillRect(0, 0, 1.2, SIZE);
     },
   },
+  glaze: {
+    // Shiny tiles, two hands high, with the light on each one.
+    metres: 0.8,
+    draw(g, random) {
+      fill(g, "#d8d2cf");
+      for (let row = 0; row < 4; row++) for (let i = -1; i < 3; i++) slab(g, ["#ffffff", "#f4f2f1", "#eceaea"][Math.floor(random() * 3)]!, i * 32 + (row % 2) * 16 + 1, row * 16 + 1, 30, 14, 1.5, 0.3);
+    },
+  },
+  shopdoor: {
+    // Most of it glass, with a bar to push and a sign that says come in.
+    metres: 1.2,
+    draw(g) {
+      fill(g, "#ffffff");
+      const fade = g.createLinearGradient(0, 6, 0, 58);
+      fade.addColorStop(0, "#3f86cc");
+      fade.addColorStop(1, "#9fdcf8");
+      g.fillStyle = fade;
+      g.fillRect(9, 5, 46, 50);
+      sunk(g, 9, 5, 46, 50);
+      g.fillStyle = "#e8a200";
+      g.fillRect(9, 33, 46, 3);
+      g.fillStyle = "#f4483f";
+      g.beginPath();
+      g.roundRect(20, 14, 24, 11, 2);
+      g.fill();
+      g.fillStyle = "#ffffff";
+      g.font = "bold 8px 'Titan One', 'Arial Black', sans-serif";
+      g.textAlign = "center";
+      g.fillText("OPEN", 32, 22.4, 20);
+    },
+  },
+  ...WINDOWS, // shop windows, in displays.ts. They stay together, see `wear`
   duco: { metres: 4, draw: (g) => fill(g, "#fff") }, // car paint. The shine is done in `wear`
   // From here down are towers: one tile is one window wide and one storey high, and at night each
   // tile is somebody's own light. Keep them last, see `wear`.
@@ -495,6 +528,9 @@ const SHEEN = /* glsl */ `
     outgoingLight += directionalLights[0].color * gleam * through * (0.13 * pow(spot, 18.0) + 0.5 * gleam * pow(spot, 160.0));
   #endif`;
 
+const SHOWN = Object.keys(WINDOWS).map((name) => skinLayer(name as Skin));
+/** A shop window, whichever shop. */
+const shown = `step(${(Math.min(...SHOWN) - 0.5).toFixed(1)}, vSkin.z) * step(vSkin.z, ${(Math.max(...SHOWN) + 0.5).toFixed(1)})`;
 const is = (skin: Skin) => `step(abs(vSkin.z - ${skinLayer(skin).toFixed(1)} - 0.12), 0.4)`;
 
 /**
@@ -568,10 +604,13 @@ function wear(shader: Shader, shine?: number, deep = false): void {
        float door = step(0.44, pane.y) * step(0.52, pane.x) * step(pane.x, 0.9);
        lit *= mix(1.0, door, 1.0 - step(0.5, abs(vSkin.z - ${skinLayer("balcony").toFixed(1)})));
        float home = max(lit, step(0.1, vSkin.z - floor(vSkin.z + 0.5))) * smoothstep(0.04, 0.3, worn.b - worn.r);
-       totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * lamps;`,
+       totalEmissiveRadiance += vec3(0.95, 0.5, 0.11) * (0.75 + worn.g * 0.4) * home * lamps;
+       // Shops leave theirs on all night. Not the frame, which is the white bit.
+       float shown = ${shown};
+       totalEmissiveRadiance += worn * vec3(1.0, 0.82, 0.6) * shown * lamps * 0.75;`,
     )
     // Only the blue parts of a wall are glass.
-    .replace("#include <opaque_fragment>", `float gleam = ${shine === undefined ? `max(smoothstep(0.06, 0.3, worn.b - worn.r) * (1.0 - home * lamps), 0.7 * ${is("duco")} * smoothstep(0.03, 0.2, max(vColor.r, max(vColor.g, vColor.b))))` : shine.toFixed(2)};\n${SHEEN}\n#include <opaque_fragment>`);
+    .replace("#include <opaque_fragment>", `float gleam = ${shine === undefined ? `max(max(smoothstep(0.06, 0.3, worn.b - worn.r) * (1.0 - shown) * (1.0 - home * lamps), max(0.3 * shown * (1.0 - lamps), 0.35 * ${is("glaze")})), 0.7 * ${is("duco")} * smoothstep(0.03, 0.2, max(vColor.r, max(vColor.g, vColor.b))))` : shine.toFixed(2)};\n${SHEEN}\n#include <opaque_fragment>`);
 }
 
 /** Snow on whatever faces up. */
