@@ -2,12 +2,12 @@
 // and the balls and mud that come out of them. The rules for all of it are in packages/kart.
 
 import { PAD, extras, type Road } from "@beagle/kart";
-import type { RaceState } from "@beagle/protocol";
+import type { Loose, RaceState } from "@beagle/protocol";
 import * as THREE from "three";
 import { dimmed } from "./hours";
 import { Batch, PAINT, paintedTexture, toWorld } from "./kit";
 import { Ball, Hoop, Pill } from "./lowpoly";
-import { climb, under } from "./relief";
+import { beneath, climb, under } from "./relief";
 import { glossy } from "./skins";
 
 const POOL = 12; // of each, more than are ever loose at once
@@ -79,10 +79,10 @@ export class Party {
       for (let i = 0; i < POOL; i++) {
         const l = loose[i];
         if (!l) mesh.setMatrixAt(i, gone);
-        else if (kind === "mud") mesh.setMatrixAt(i, lying(l.x, l.y, l.s, l.untilTick));
+        else if (kind === "mud") mesh.setMatrixAt(i, lying(l.x, l.y, l.s, l.untilTick, l.fork));
         else {
-          const up = under(l.x, l.y, l.s) + BALL + Math.abs(Math.sin(time * 9)) * 0.7;
-          turn.setFromEuler(lean.set(0, this.road.facing(l.x, l.y, l.s), -time * 24));
+          const up = beneath(l) + BALL + Math.abs(Math.sin(time * 9)) * 0.7;
+          turn.setFromEuler(lean.set(0, facing(this.road, l), -time * 24));
           mesh.setMatrixAt(i, spot.compose(toWorld(l.x, l.y, up), turn, one));
         }
       }
@@ -91,10 +91,16 @@ export class Party {
   }
 }
 
+/** Which way the road goes there, whichever one it's on. */
+export function facing(road: Road, { x, y, s, fork }: Pick<Loose, "x" | "y" | "s" | "fork">): number {
+  const way = road.forks[fork - 1];
+  return way ? way.road.at(way.inner(s)).heading : road.facing(x, y, s);
+}
+
 /** Flat on the road there, whichever way it slopes. */
-function lying(x: number, y: number, s: number, heading: number): THREE.Matrix4 {
-  turn.setFromEuler(lean.set(0, heading, climb(x, y, heading, s)));
-  return spot.compose(toWorld(x, y, under(x, y, s) + 0.045), turn, one);
+function lying(x: number, y: number, s: number, heading: number, fork = 0): THREE.Matrix4 {
+  turn.setFromEuler(lean.set(0, heading, climb(x, y, heading, s, fork)));
+  return spot.compose(toWorld(x, y, under(x, y, s, fork) + 0.045), turn, one);
 }
 
 const flat = (long: number, wide: number) => new THREE.PlaneGeometry(long, wide).rotateX(-Math.PI / 2);

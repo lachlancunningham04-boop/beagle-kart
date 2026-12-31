@@ -42,7 +42,7 @@ function ours(road: Road, s: number): Run {
     at(d, [across, out, up]) {
       const [l, r] = [road.edge(road.wrap(s + d), 1, out), road.edge(road.wrap(s + d), -1, out)];
       const t = (across + 1) / 2;
-      return new THREE.Vector3(r.x + (l.x - r.x) * t, rise(s + d) + up, -(r.y + (l.y - r.y) * t));
+      return new THREE.Vector3(r.x + (l.x - r.x) * t, rise(s + d, road) + up, -(r.y + (l.y - r.y) * t));
     },
   };
 }

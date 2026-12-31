@@ -5,7 +5,7 @@ import type { Road } from "@beagle/kart";
 import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
 import { paintedTexture, seeded, toWorld } from "./kit";
-import { ground, under } from "./relief";
+import { beneath, ground, under } from "./relief";
 import { outdoors } from "./weather";
 
 const SIZE = 0.66;
@@ -92,7 +92,7 @@ export class Boxes {
     for (const kart of karts) {
       if (kart.speed < 2) continue;
       const [c, s] = [Math.cos(kart.heading + kart.slip), Math.sin(kart.heading + kart.slip)];
-      const floor = under(kart.x, kart.y, kart.s);
+      const floor = beneath(kart);
       for (const b of stack.boxes) {
         const [dx, dy] = [b.at.x - kart.x, -b.at.z - kart.y];
         const [ahead, left] = [dx * c + dy * s, dy * c - dx * s];

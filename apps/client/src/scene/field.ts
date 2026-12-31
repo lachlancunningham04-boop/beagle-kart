@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { height, wrapAngle } from "@beagle/kart";
 import { KartModel } from "./kart";
 import { PAINT, paintedTexture, toWorld } from "./kit";
-import { under } from "./relief";
+import { beneath } from "./relief";
 
 export interface Driver {
   id: string;
@@ -95,7 +95,7 @@ export class Field {
       howl.left -= dt;
       if (!kart || howl.left <= 0) this.hush(id);
       else {
-        howl.bubble.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + height(kart) + (id === myId ? 3.3 : 4.4)));
+        howl.bubble.position.copy(toWorld(kart.x, kart.y, beneath(kart) + height(kart) + (id === myId ? 3.3 : 4.4)));
         const pop = Math.min(1, (SAID - howl.left) * 9, howl.left * 6) * (0.62 + Math.min(80, eye.distanceTo(howl.bubble.position)) * 0.028);
         howl.bubble.scale.set(pop * 4, pop, 1);
       }
@@ -112,7 +112,7 @@ export class Field {
       const hidden = Math.hypot(spot.x - eye.x, spot.z - eye.z) < 3.4 || (mine !== undefined && kart !== mine && blocks(kart, mine, eye));
       if (hidden) entry.model.root.visible = false; // or it's all we'd see
       if (!entry.tag) continue;
-      entry.tag.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + height(kart) + 3.5));
+      entry.tag.position.copy(toWorld(kart.x, kart.y, beneath(kart) + height(kart) + 3.5));
       // Grows a little with distance, so a name up the road can still be read.
       const away = eye.distanceTo(entry.tag.position);
       entry.tag.visible = named && away > 4 && !hidden; // a kart right behind us would fill the screen with its name

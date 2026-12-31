@@ -213,7 +213,7 @@ export function besideRoad(road: Road, s: number, lateral: number, up = 0): THRE
   const out = Math.abs(lateral) - road.at(s).width / 2;
   const p = out > 0 ? road.edge(s, lateral < 0 ? -1 : 1, out) : road.beside(s, lateral);
   const facing = p.heading + (lateral < 0 ? Math.PI : 0);
-  return new THREE.Matrix4().makeRotationY(facing).setPosition(toWorld(p.x, p.y, rise(s) + up));
+  return new THREE.Matrix4().makeRotationY(facing).setPosition(toWorld(p.x, p.y, rise(s, road) + up));
 }
 
 export interface RibbonEdge {
@@ -236,7 +236,7 @@ export function ribbon(
     const s = from + ((to - from) * i) / count;
     const at = ({ lateral, up }: RibbonEdge) => {
       const p = road.beside(s, lateral);
-      return new THREE.Vector3(p.x, rise(s) + up, -p.y);
+      return new THREE.Vector3(p.x, rise(s, road) + up, -p.y);
     };
     return [at(left(s)), at(right(s)), s / repeat];
   });
@@ -251,7 +251,7 @@ export function skirting(road: Road, side: 1 | -1, from: number, to: number, nea
   for (let s = from; ; s = Math.min(to, road.next(s, side, near[0], step))) {
     const [a, b] = [near, far].map(([out, up]) => {
       const p = road.edge(s, side, out);
-      return new THREE.Vector3(p.x, rise(s) + (typeof up === "number" ? up : up(s)), -p.y);
+      return new THREE.Vector3(p.x, rise(s, road) + (typeof up === "number" ? up : up(s)), -p.y);
     }) as [THREE.Vector3, THREE.Vector3];
     if (last) along += last.distanceTo(a) / repeat;
     last = a;

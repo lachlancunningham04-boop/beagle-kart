@@ -15,7 +15,7 @@ import { coloursOf } from "./livery";
 import { Drum } from "./lowpoly";
 import { paintjob } from "./paintjob";
 import { PixelModel } from "./pixels";
-import { climb, hop, under } from "./relief";
+import { beneath, climb, hop } from "./relief";
 import { raced, racer } from "./shade";
 import { Scarf } from "./scarf";
 import { painted, polished } from "./skins";
@@ -211,10 +211,10 @@ export class KartModel {
   update(kart: KartState, steering: number | null, time: number, dt: number, towards: number | null = null): void {
     const facing = kart.heading + kart.slip;
     const up = height(kart);
-    this.root.position.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + Math.max(up, hop(kart.s))));
+    this.root.position.copy(toWorld(kart.x, kart.y, beneath(kart) + Math.max(up, (kart.fork ? 0 : hop(kart.s)))));
     // Twice round and back to where it was pointing, quick at first.
     const left = spinning(kart) ? (kart.dizzy - FEEL.dizzyFor + FEEL.spinFor) / FEEL.spinFor : 0;
-    this.frame.rotation.set(0, facing + left * left * Math.PI * 4, up > 0 ? this.nose : climb(kart.x, kart.y, facing, kart.s));
+    this.frame.rotation.set(0, facing + left * left * Math.PI * 4, up > 0 ? this.nose : climb(kart.x, kart.y, facing, kart.s, kart.fork));
     this.stars.visible = kart.dizzy > 0;
     this.stars.rotation.y = time * 5;
     this.stars.children.forEach((star, i) => (star.position.y = Math.sin(time * 7 + i * 2) * 0.09));

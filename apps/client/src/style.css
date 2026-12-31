@@ -254,6 +254,7 @@ kbd {
 /* Roads are drawn in pixels, so a long lap is as easy to read as a short one. */
 .kerb,
 .road,
+.under,
 .lap,
 .flag {
   vector-effect: non-scaling-stroke;
@@ -313,6 +314,16 @@ kbd {
 .view .road {
   stroke: #8d97ad;
   stroke-width: 7;
+}
+
+/* A tunnel. */
+.under {
+  stroke-dasharray: 5 4;
+}
+
+.view .under {
+  stroke: #fff;
+  stroke-width: 4;
 }
 
 .view .lap {
@@ -943,6 +954,12 @@ input::placeholder {
   stroke: var(--red);
 }
 
+.spot .under {
+  stroke: var(--navy);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
 .spot b {
   display: block;
   font: 400 24px/1.1 var(--chunky);
@@ -1085,6 +1102,11 @@ input::placeholder {
   stroke: var(--navy);
   stroke-width: 8;
   stroke-linecap: round;
+}
+
+.map .under {
+  stroke: var(--navy);
+  stroke-width: 3;
 }
 
 .map .road {

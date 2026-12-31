@@ -2,7 +2,7 @@ import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
 import { FEEL, height, wrapAngle } from "@beagle/kart";
 import { toWorld } from "./kit";
-import { under } from "./relief";
+import { beneath, below, hemmed, under } from "./relief";
 
 const FOLLOW = 0.18; // seconds it runs behind the kart into a corner
 const SETTLE = 0.12; // and over a bump
@@ -33,6 +33,7 @@ export class ChaseCamera {
   private lean = 0;
   private floor = 0;
   private lift = 0;
+  private deep = 0; // 1 in a tunnel
   /** How much of a rush we are in, from 0 to 1, for smearing the edges of the picture. */
   rush = 0;
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -65,7 +66,7 @@ export class ChaseCamera {
   }
 
   update(kart: KartState, time: number, dt: number): void {
-    const ground = under(kart.x, kart.y, kart.s);
+    const ground = beneath(kart);
     if (this.heading === null) {
       this.heading = kart.heading;
       this.floor = ground;
@@ -91,9 +92,15 @@ export class ChaseCamera {
     const spot = (along: number, lift: number) => {
       const x = kart.x + Math.cos(this.heading!) * along;
       const y = kart.y + Math.sin(this.heading!) * along;
-      return toWorld(x, y, under(x, y, kart.s) + late + lift);
+      return toWorld(x, y, under(x, y, kart.s, kart.fork) + late + lift);
     };
-    const eye = spot(-back, up);
+    this.deep += (Number(below(kart)) - this.deep) * (1 - Math.exp(-dt * 3));
+    const eye = spot(-back, up * (1 - 0.28 * this.deep)); // there's a roof down there
+    if (below(kart)) {
+      const [x, y] = hemmed(kart, eye.x, -eye.z);
+      eye.x += (x - eye.x) * this.deep;
+      eye.z += (-y - eye.z) * this.deep;
+    }
     const aim = spot(5, tall ? 1.5 : 1.35);
     if (!this.calm) {
       eye.y += Math.sin(time * 61) * this.shake * 0.11;
@@ -140,7 +147,7 @@ export class ChaseCamera {
     const away = (tall ? 8.6 : whole ? 8.4 : 7) + (mate ? 3 : 0);
     const x = mate ? (kart.x + mate.x) / 2 : kart.x;
     const y = mate ? (kart.y + mate.y) / 2 : kart.y;
-    const floor = under(kart.x, kart.y, kart.s);
+    const floor = beneath(kart);
     const centre = toWorld(x, y, floor + (tall ? 2.95 : whole ? 1.35 : 2.15));
     this.camera.position.copy(
       toWorld(x + Math.cos(angle) * away, y + Math.sin(angle) * away, floor + (tall ? 3.4 : 3)),

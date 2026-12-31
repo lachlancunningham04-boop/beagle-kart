@@ -5,7 +5,7 @@ import { progress, wrapAngle, type Road } from "@beagle/kart";
 import type { KartState, RaceState } from "@beagle/protocol";
 import * as THREE from "three";
 import { toWorld } from "./kit";
-import { ground, under } from "./relief";
+import { beneath, ground, under } from "./relief";
 
 const DROP = 1.7; // seconds for Otto to come down out of the sky
 const HIGH = 85; // metres up he starts
@@ -20,7 +20,7 @@ const ease = (t: number) => {
   const k = Math.min(1, Math.max(0, t));
   return k * k * (3 - 2 * k);
 };
-const place = (kart: KartState, up: number) => toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + up);
+const place = (kart: KartState, up: number) => toWorld(kart.x, kart.y, beneath(kart) + up);
 
 export class Reel {
   private shot: Shot = "grid";

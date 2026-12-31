@@ -1,4 +1,4 @@
-import { BOTS, DT, Road, STEP_HZ, botId, dogDrives, extras, height, hopping, lineUp, nextCut, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
+import { BOTS, DT, Road, STEP_HZ, aside, botId, dogDrives, extras, height, hopping, lineUp, nextCut, placings, progress, wrapAngle, type Controls } from "@beagle/kart";
 import { HOWLS, PLAIN, dressUp, type FromServer, type KartState, type RaceState, type Yard } from "@beagle/protocol";
 import type { TownFile } from "@beagle/town";
 import * as THREE from "three";
@@ -30,7 +30,7 @@ import { PAINT, seeded, toWorld } from "./scene/kit";
 import { lookOf } from "./scene/looks";
 import { loadKit, loadModels } from "./scene/models";
 import { Park, YARD_BOX, strays } from "./scene/park";
-import { Party } from "./scene/party";
+import { Party, facing } from "./scene/party";
 import { bake, shadeWith, type Shade } from "./scene/shade";
 import { Space } from "./scene/space";
 import { aim, turnSun } from "./scene/sun";
@@ -40,7 +40,7 @@ import { Puffs } from "./scene/puffs";
 import { Skids } from "./scene/skids";
 import { Reel } from "./scene/reel";
 import { portrait, type Sight, type View } from "./scene/portrait";
-import { layOut, rise, stand, under } from "./scene/relief";
+import { beneath, layOut, rise, stand } from "./scene/relief";
 import { ScentTrail } from "./scene/scent";
 import { Spotter, watching } from "./scene/spotting";
 import { air, forecast, nextWeather, savedWeather, weather, type Weather } from "./scene/weather";
@@ -454,7 +454,7 @@ function tick(): void {
   const overhead = race.state.karts.find((k) => k.id !== kart.id && hopping(k) && Math.hypot(k.x - kart.x, k.y - kart.y) < 1.6);
   if (overhead && !squashed) hud.shout("Mind your head!");
   squashed = overhead !== undefined;
-  const backwards = !road.detourAt(kart.x, kart.y, kart.s) && kart.speed > 2 && Math.cos(kart.heading - road.facing(kart.x, kart.y, kart.s)) < -0.3;
+  const backwards = !road.detourAt(kart.x, kart.y, kart.s) && kart.speed > 2 && Math.cos(kart.heading - facing(road, kart)) < -0.3;
   astray = backwards ? astray + 1 : 0;
   if (astray % (2 * STEP_HZ) === STEP_HZ) hud.shout("Wrong way!");
   if (mode === "race" && kart.outTick >= 0) hud.shout("Knocked out!");
@@ -471,10 +471,17 @@ function landed(kart: KartState): void {
   if (muck) lens.hit(muck, 2);
 }
 
+/** Out past the edge of whichever road it's on. */
+function offRoad(kart: KartState): boolean {
+  const k = { ...kart };
+  return aside(k, road, (on) => on.gap(k.x, k.y, k.s)) > 0;
+}
+
 /** What the wheels are throwing about here, if it's anything. */
 function underfoot(kart: KartState): Muck | null {
-  const off = road.gap(kart.x, kart.y, kart.s) > 0;
-  const dirt = made?.surfaces?.some(([from, to, of]) => of === "dirt" && kart.s >= from && kart.s < to) ?? false;
+  const off = offRoad(kart);
+  const way = road.forks[kart.fork - 1];
+  const dirt = way ? way.kind === "mine" : (made?.surfaces?.some(([from, to, of]) => of === "dirt" && kart.s >= from && kart.s < to) ?? false);
   if (!dirt && !(off && road.isSoft(kart.s))) return null;
   if (air.wet.value > 0.5) return "mud";
   return dirt || look.grassy.length < 3 ? "sand" : "leaves";
@@ -491,7 +498,7 @@ function spatter(kart: KartState, dt: number): void {
     const far = dx * c + dy * s;
     return k !== kart && k.speed > 9 && far > 1 && far < 11 && Math.abs(dy * c - dx * s) < 2.6;
   });
-  const off = road.gap(kart.x, kart.y, kart.s) > 0;
+  const off = offRoad(kart);
   lens.drip(muck, (off ? 1.1 : 0.12) + (ahead ? 1.7 : 0) + (kart.driftDir !== 0 ? 0.3 : 0), dt);
 }
 
@@ -560,7 +567,7 @@ function thump(kart: KartState): void {
   sound.yip();
   for (let i = 0; i < 26; i++) {
     const way = (i / 26) * Math.PI * 2;
-    at.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 0.3));
+    at.copy(toWorld(kart.x, kart.y, beneath(kart) + 0.3));
     push.set(Math.cos(way) * 9, 1 + Math.random() * 1.5, Math.sin(way) * 9);
     puffs.puff(at, push, i % 3 ? SMOKE : DUST, 0.6, 2.4, 0.9, 0.6);
   }
@@ -571,7 +578,7 @@ function puffUp(kart: KartState): void {
   const paint = underfoot(kart) ? DUST : SMOKE;
   for (let i = 0; i < 10; i++) {
     const way = (i / 10) * Math.PI * 2;
-    at.copy(toWorld(kart.x, kart.y, under(kart.x, kart.y, kart.s) + 0.2));
+    at.copy(toWorld(kart.x, kart.y, beneath(kart) + 0.2));
     push.copy(toWorld(Math.cos(kart.heading), Math.sin(kart.heading))).multiplyScalar(kart.speed * 0.5);
     push.x += Math.cos(way) * 4;
     push.y = 0.7;
@@ -581,7 +588,7 @@ function puffUp(kart: KartState): void {
 }
 
 function trails(kart: KartState, dt: number): void {
-  const onVerge = road.gap(kart.x, kart.y, kart.s) > 0 && kart.speed > 4;
+  const onVerge = offRoad(kart) && kart.speed > 4;
   const turbo = kart.turbo > 0;
   const boosting = turbo || kart.boostLeft > 0;
   const splashing = air.wet.value > 0.5 && kart.speed > 8;
@@ -594,7 +601,7 @@ function trails(kart: KartState, dt: number): void {
   if (kart.driftDir === 0 && !onVerge && !boosting && !splashing && !revving && !dirty) return;
   let due = (smoke.get(kart.id) ?? 0) + dt * (kart.id === race.myId ? 42 : 24);
   const facing = kart.heading + kart.slip;
-  const floor = under(kart.x, kart.y, kart.s) + up;
+  const floor = beneath(kart) + up;
   for (; due > 1; due--) {
     const side = Math.random() < 0.5 ? -1 : 1;
     const x = kart.x - Math.cos(facing) * 1 - Math.sin(facing) * side * 0.7;
@@ -768,7 +775,7 @@ function spaceSound(on: Intro, space: Space, dt: number): void {
 
 /** Whichever kart's nearest the camera, going by. */
 function trackside(on: Intro, dt: number): void {
-  const far = (k: KartState) => chase.camera.position.distanceTo(toWorld(k.x, k.y, under(k.x, k.y, k.s) + (k.id === race.myId ? on.reel.lift : 0)));
+  const far = (k: KartState) => chase.camera.position.distanceTo(toWorld(k.x, k.y, beneath(k) + (k.id === race.myId ? on.reel.lift : 0)));
   const kart = shown.reduce((a, b) => (far(b) < far(a) ? b : a));
   const away = far(kart);
   const { ear } = on;

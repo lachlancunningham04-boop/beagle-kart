@@ -5,7 +5,7 @@ import type { KartState } from "@beagle/protocol";
 import * as THREE from "three";
 import { spinningUp } from "./kart";
 import { toWorld } from "./kit";
-import { rise } from "./relief";
+import { beneath } from "./relief";
 import { AXLES, TRACK } from "./ute";
 
 const MOST = 700; // pieces of mark
@@ -67,7 +67,7 @@ export class Skids {
     const facing = kart.heading + kart.slip;
     const [c, s] = [Math.cos(facing), Math.sin(facing)];
     const [gx, gy] = [Math.sin(kart.heading) * WIDE, Math.cos(kart.heading) * WIDE];
-    const up = rise(kart.s) + 0.05;
+    const up = beneath(kart) + 0.05;
     const now = TYRES.map((side): [THREE.Vector3, THREE.Vector3] => {
       const [x, y] = [kart.x + c * Math.min(...AXLES) - s * side, kart.y + s * Math.min(...AXLES) + c * side];
       return [toWorld(x - gx, y + gy, up), toWorld(x + gx, y - gy, up)];
