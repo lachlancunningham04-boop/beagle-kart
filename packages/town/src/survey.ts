@@ -74,11 +74,16 @@ export function survey(found: Facts, id: string): Survey {
     water: (x, y) => water.at(x, y),
     wet: sea,
     height: land,
+    down: "drain",
+    ways: [],
     landmarks: [...(sea ? [{ what: "sea", worth: 9, near: (x: number, y: number) => seaward(x, y) > -90 }] : []), ...landmarks(facts, wet.filter((a) => !salt.at(...middle(a.rings[0]!))))],
   };
   const streets = outdoors(raceable(facts.ways, facts.areas), built);
   sights.landmarks.push(...levels(facts.ways, streets), ...icons(facts));
   const ways = [...streets, ...shortCuts(facts, streets, water, built)];
+  sights.ways = ways;
+  const environment = environmentOf(facts, sea);
+  sights.down = environment === "snow" ? "ice" : environment === "outback" || environment === "desert" ? "mine" : shops.length > 90 ? "drain" : environment === "bush" ? "mine" : "cave";
   const { side = Infinity } = facts;
   const near = sights.landmarks.filter((l) => l.worth > 2).map((l) => l.near);
   const closed = side < 1200 ? everyLap(ways, near, downtown.main, side * 0.6) : [];
@@ -87,7 +92,7 @@ export function survey(found: Facts, id: string): Survey {
   const laps = bestLaps(closed, under, rounds, sights, facts.name, id, 4, false, side);
   // A town with one road, or not many ways round it, gets a race from one end to the other.
   if (laps.length < 4) laps.push(...bestLaps(everySprint(ways, downtown.main, laps.length ? 12 : 24), under, rounds, sights, facts.name, id, 4 - laps.length, true, side));
-  return { facts, environment: environmentOf(facts, sea), shops, sea, water, seaward, land, downtown, laps };
+  return { facts, environment, shops, sea, water, seaward, land, downtown, laps };
 }
 
 /** Things that make one lap more fun to look at than another, a little way off either side. */

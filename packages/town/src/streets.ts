@@ -182,7 +182,7 @@ export function roundabouts(ways: Way[]): Roundabout[] {
   });
 }
 
-interface Edge {
+export interface Edge {
   from: number;
   to: number;
   line: Point[];
@@ -190,7 +190,7 @@ interface Edge {
 }
 
 /** Junctions and the raceable ways between them, with every dead end trimmed off unless they're wanted. */
-function network(ways: Way[], reach: number, ended = false): Edge[] {
+export function network(ways: Way[], reach: number, ended = false): Edge[] {
   const at = new Map<number, Point>();
   const links = new Map<number, Set<number>>();
   const link = (a: number, b: number) => links.set(a, (links.get(a) ?? new Set()).add(b));

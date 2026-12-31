@@ -187,6 +187,7 @@ export interface TownFile {
   bumps?: Array<[s: number, what: Bump]>; // round the lap
   box: Box; // the part built in detail
   road: number[]; // heights, evenly spaced round the lap
+  forks?: number[][]; // and down each of the other ways round
   near: Grid;
   far: Grid;
   /** Metres out from the waterline, below 0 on land. Only there if there is sea. */

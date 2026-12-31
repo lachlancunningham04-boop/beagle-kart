@@ -39,6 +39,7 @@ export function planTown(all: Survey, lap: Lap): TownFile {
   const others = (survey.facts.famous ?? []).filter(({ at }) => !ours.some((o) => Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < 70));
   const signposts = [...ours, ...others].filter(({ at }, i) => (!i && ours.length) || holds(site.box, ...at)).slice(0, 14).map(({ name, at }): [string, number, number] => [name, round(at[0]), round(at[1])]);
   const { hills, ...dressing } = dress(site, buildings, laid);
+  for (const arm of site.arms) if (arm.deep) arm.dig(site.road, site.up, site.ground); // last, so it's under everything
   const start = site.road.at(site.start);
   return {
     version: 1,
@@ -52,6 +53,7 @@ export function planTown(all: Survey, lap: Lap): TownFile {
     bumps,
     box: site.box,
     road: site.heights,
+    ...(site.arms.length && { forks: site.arms.map((a) => a.heights) }),
     near: site.near,
     far: site.far,
     shore: survey.sea ? { near: makeGrid(site.box, 5, survey.seaward), far: makeGrid([-EDGE, -EDGE, EDGE, EDGE], 40, survey.seaward) } : null,

@@ -57,7 +57,7 @@ export function calm(site: Site, { stands, over, busy, raised }: Laid): NonNulla
   const add = (s: number, what: Bump) => {
     if (Math.abs(road.between(site.start, s)) < CLEAR || bumps.some(([other]) => Math.abs(road.between(other, s)) < SPREAD)) return;
     if (road.rings.some((r) => Math.abs(road.between(r.from + r.span / 2, s)) < r.span / 2 + 9)) return;
-    if (site.spanned(s, 6)) return;
+    if (site.spanned(s, 6) || [-8, 0, 8].some((d) => road.isOpen(road.wrap(s + d)))) return;
     if (site.creeks.length && site.lines.near(...at(s), 4)) return; // there's a bridge or a railway here already
     bumps.push([round(road.wrap(s)), what]);
   };
@@ -156,7 +156,7 @@ export function calm(site: Site, { stands, over, busy, raised }: Laid): NonNulla
   for (const [s, what] of bumps) {
     if (what === "zebra" || what === "rumble" || what === "mound") continue;
     const p = site.beside(road.wrap(s - 9), 1, 1.9);
-    if (solid.near(p.x, p.y, 0.5) || busy.at(p.x, p.y)) continue;
+    if (solid.near(p.x, p.y, 0.5) || busy.at(p.x, p.y) || road.opens(p.x, p.y, s - 9)) continue;
     stands.push(["bumpsign", p.x, p.y, p.heading - Math.PI / 2, 1, what === "raised" ? 1 : 0]);
     taken.disc(p.x, p.y, 0.6);
   }

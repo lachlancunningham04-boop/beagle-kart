@@ -1,6 +1,7 @@
 export * from "./bigthings";
 export * from "./downtown";
 export * from "./environment";
+export * from "./forks";
 export * from "./gather";
 export * from "./icons";
 export * from "./landmarks";

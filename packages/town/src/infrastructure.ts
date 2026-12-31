@@ -127,6 +127,7 @@ export function lay(site: Site): Laid {
     lines.gaps.push([round(site.road.wrap(s)), side, round(reach), "rail"]);
     if (gates) for (const way of [1, -1]) {
       const p = site.beside(site.road.wrap(s - way * (reach + 1.7)), side, 2);
+      if (site.gap(p.x, p.y).gap < 1.5) continue;
       put("crossing", p.x, p.y, facing(p.heading + (way > 0 ? Math.PI : 0)), side * way); // the arm is on the road's side
       busy.disc(p.x, p.y, 1);
       taken.disc(p.x, p.y, 1);
@@ -336,7 +337,7 @@ export function lay(site: Site): Laid {
       });
       lines.wires.push({ line: line.map(dot), high: big ? 17 : 8.6 });
       for (const [i, [x, y]] of line.entries()) {
-        if (!holds(box, x, y, -2) || built.at(x, y) || tar.at(x, y)) continue;
+        if (!holds(box, x, y, -2) || built.at(x, y) || tar.at(x, y) || site.gap(x, y).gap < 2) continue;
         const [a, b] = [line[Math.max(0, i - 1)]!, line[Math.min(line.length - 1, i + 1)]!];
         if (stands.some((q) => q[0] === (big ? "pylon" : "powerpole") && Math.hypot(q[1] - x, q[2] - y) < 3)) continue;
         put(big ? "pylon" : "powerpole", x, y, Math.atan2(b[1] - a[1], b[0] - a[0]));
@@ -542,7 +543,7 @@ export function furnish(site: Site, laid: Laid, buildings: Building[], bays: Rea
     lit.push(s);
     for (const side of [1, -1] as const) {
       const p = site.beside(s, side, 2);
-      put("lights", [p.x, p.y], 0.4, facing(p.heading + Math.PI), side);
+      if (site.gap(p.x, p.y).gap > 1.5) put("lights", [p.x, p.y], 0.4, facing(p.heading + Math.PI), side);
     }
   }
 

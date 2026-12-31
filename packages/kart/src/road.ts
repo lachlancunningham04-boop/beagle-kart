@@ -251,6 +251,11 @@ export class Road {
     return this.beyond(s).length > 0;
   }
 
+  /** Whether somewhere's in the middle of another way to go, so there's no fence there. */
+  opens(x: number, y: number, near: number): boolean {
+    return this.beyond(near).some(([road, s]) => !road.fence(x, y, s, 0.3));
+  }
+
   /** What's in the way with no fork to go down. */
   fence(x: number, y: number, near: number, body: number): Wall | null {
     const spot = this.nearest(x, y, near);

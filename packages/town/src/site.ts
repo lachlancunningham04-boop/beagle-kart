@@ -1,4 +1,5 @@
 import type { Road } from "@beagle/kart";
+import { Arm } from "./arms";
 import { Dice, away, clamp, ease, holds, inside, makeGrid, readGrid, round } from "./geo";
 import type { Lap } from "./lap";
 import { Mask } from "./mask";
@@ -34,6 +35,7 @@ export class Site {
   readonly start: number;
   readonly kit: Kit; // how things are done round here
   readonly reaches: Reach[]; // where the lap is on a bridge or in a tunnel
+  readonly arms: Arm[]; // the other ways round
   readonly base: number; // what counts as height 0, in metres above the sea
   private readonly pieces: Array<[x: number, y: number, dx: number, dy: number, long: number, s: number]> = [];
   private readonly bank: Float32Array; // metres to the nearest creek, for every square of `lines`
@@ -52,8 +54,9 @@ export class Site {
       this.pieces.push([ax, ay, bx - ax, by - ay, long, along]);
       along += long;
     }
-    const xs = lap.course.centreline.map((p) => p[0]);
-    const ys = lap.course.centreline.map((p) => p[1]);
+    this.arms = this.road.forks.map((way) => new Arm(way));
+    const all = [lap.course.centreline, ...(lap.course.forks ?? []).map((f) => f.path)].flat();
+    const [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])];
     const snap = (v: number, way: 1 | -1) => clamp(way * Math.ceil((way * v + ROOM) / FAR_CELL) * FAR_CELL, -EDGE, EDGE);
     this.box = [snap(Math.min(...xs), -1), snap(Math.min(...ys), -1), snap(Math.max(...xs), 1), snap(Math.max(...ys), 1)];
     this.solid = new Mask(this.box, 1);
@@ -76,6 +79,7 @@ export class Site {
     this.heights = profile(raw.map((v) => v - this.base), this.each(count), lap.course.closed, survey.sea ? 0.9 : -Infinity);
     this.reaches = reaches(survey, lap, this.road, (x, y) => this.lines.at(x, y), this.heights, this.base);
     this.level();
+    for (const arm of this.arms) if (!arm.deep) arm.street(this.road, this.up, (x, y) => Math.max(survey.land(x, y) - this.base, survey.sea ? 0.9 : -Infinity));
     this.near = makeGrid(this.box, CELL, this.lie);
     this.far = makeGrid([-EDGE, -EDGE, EDGE, EDGE], FAR_CELL, this.lie);
   }
@@ -143,8 +147,17 @@ export class Site {
     }
   }
 
-  /** Metres from the edge of the road or of its rough, less than 0 on it, and where along it that is. */
+  /** Metres from the edge of the road, of its rough or of another way round, less than 0 on it, and where along the lap that is. */
   gap(x: number, y: number): { gap: number; s: number; side: 1 | -1 } {
+    let near = this.lapGap(x, y);
+    for (const arm of this.arms) {
+      const found = arm.gap(x, y, near.gap);
+      if (found) near = { gap: found.gap, s: arm.way.outer(found.along), side: found.side };
+    }
+    return near;
+  }
+
+  private lapGap(x: number, y: number): { gap: number; s: number; side: 1 | -1 } {
     let [least, s, side]: [number, number, 1 | -1] = [Infinity, 0, 1];
     for (const [ax, ay, dx, dy, long, along] of this.closeTo(x, y)) {
       const t = clamp(((x - ax) * dx + (y - ay) * dy) / (long * long), 0, 1);
@@ -212,9 +225,19 @@ export class Site {
   /** The land with a bed cut for the road and a beach run down into the water. */
   private lie = (x: number, y: number): number => {
     const { survey, base, beach } = this;
-    const { gap, s } = this.gap(x, y);
-    const out = gap - VERGE;
-    const bed = this.up(s) - 0.16;
+    const { gap, s } = this.lapGap(x, y);
+    let out = gap - VERGE;
+    let bed = this.up(s) - 0.16;
+    // Two roads side by side share the ground between them, and the closer one has more say.
+    let say = 1 / (Math.max(0, out) + 0.4) ** 2;
+    for (const arm of this.arms) {
+      const found = arm.deep ? null : arm.gap(x, y, 40);
+      if (!found) continue;
+      const more = 1 / (Math.max(0, found.gap - VERGE) + 0.4) ** 2;
+      bed = (bed * say + (arm.up(found.along) - 0.16) * more) / (say + more);
+      say += more;
+      out = Math.min(out, found.gap - VERGE);
+    }
     let up = survey.land(x, y) - base;
     if (survey.sea) up = Math.max(up, 0.15);
     up = bed + (up - bed) * ease(7, 25, out);

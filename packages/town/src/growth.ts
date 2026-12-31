@@ -309,12 +309,12 @@ export function dress(site: Site, buildings: Building[], { raised }: Laid): Pick
   const { road, lap, start, solid, dice, survey } = site;
   const { corners } = lap;
   /** Room to put something over the road, or up beside it. */
-  const sky = (s: number, room = 8) => !site.spanned(s, room) && raised.under.every(([at, reach]) => Math.abs(road.between(at, s)) > reach + room);
+  const sky = (s: number, room = 8) => !site.spanned(s, room) && !road.isOpen(road.wrap(s)) && raised.under.every(([at, reach]) => Math.abs(road.between(at, s)) > reach + room);
   const standing = (s: number, side: 1 | -1, count: number) => {
     if (site.spanned(s, count + 2)) return false;
     for (let i = -count; i <= count; i++) {
       const p = site.beside(s + i, side, 2.1);
-      if (solid.near(p.x, p.y, 0.7)) return false;
+      if (solid.near(p.x, p.y, 0.7) || road.opens(p.x, p.y, road.wrap(s + i))) return false;
     }
     return true;
   };

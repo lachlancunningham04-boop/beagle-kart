@@ -3,6 +3,7 @@
 
 import { Road, firstCorner, recovers, unfair } from "@beagle/kart";
 import { courseFingerprint, type CourseFile, type Round, type Soft } from "@beagle/protocol";
+import { forksOf, type Lie } from "./forks";
 import { away, clamp, ease, lerp, peak, round, simplify, turned } from "./geo";
 import { SLIMMEST, onFoot, surfaceOf, widthOf, type Roundabout, type Underfoot } from "./streets";
 import type { Point, Way } from "./types";
@@ -348,6 +349,8 @@ export interface Sights {
   built(x: number, y: number): boolean; // a building in the way
   height(x: number, y: number): number;
   landmarks: Landmark[];
+  down: Lie["down"]; // what it's like underneath
+  ways: Way[]; // everything there is to race on
 }
 
 /** Something worth driving past. */
@@ -617,6 +620,14 @@ function build(loop: Loop, line: number, id: string, name: string, rings: Throug
   return { ...file, fingerprint: courseFingerprint(file) };
 }
 
+/** How wide a street can be before it's into somebody's front room. */
+function roomAt(x: number, y: number, h: number, most: number, { built, water }: Pick<Sights, "built" | "water">): number {
+  for (let out = 2; out < most / 2 + 1.8; out += 0.5) {
+    if ([1, -1].some((side) => { const at: Point = [x - Math.sin(h) * out * side, y + Math.cos(h) * out * side]; return built(...at) || water(...at); })) return Math.max(SLIMMEST, 2 * (out - 2.3));
+  }
+  return most;
+}
+
 /**
  * The best few laps in town, or sprints if they're `open`, the best one first and no two of them
  * much alike. The ones that stay inside a `square` this many metres across get in first.
@@ -664,9 +675,20 @@ export function bestLaps(streets: Point[][], ground: Underfoot, rounds: Roundabo
     const flip = (there?.good ?? -Infinity) > (here?.good ?? -Infinity);
     const way = flip ? other : loop;
     const { line } = (flip ? there : here)!;
-    const course = build(way, line, id, name, (flip ? theirs : ours).filter((r) => !onGrid(way, r, line)), sights);
-    const road = new Road(course);
+    let course = build(way, line, id, name, (flip ? theirs : ours).filter((r) => !onGrid(way, r, line)), sights);
+    let road = new Road(course);
     if (!anyhow && unfair(road).length) return;
+    const forks = forksOf(course, road, {
+      ...sights,
+      under: (s) => way.under(s + line - LEAD_IN),
+      follow: (street) => smooth(street, ground, [], true),
+      wide: (x, y, h) => roomAt(x, y, h, roadWidth(ground.at(x, y, h)), sights),
+    });
+    if (forks.length) {
+      course = { ...course, forks };
+      course.fingerprint = courseFingerprint(course);
+      road = new Road(course);
+    }
     const own = (s: number) => (open ? s - line + LEAD_IN : (((s - line + LEAD_IN) % way.length) + way.length) % way.length);
     out.push({
       course,
