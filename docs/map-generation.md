@@ -71,3 +71,30 @@ Smaller things:
 - [ ] In the middle of a city the opening can't always see the main landmark, so it shows the next one
   (Sydney Tower at Dawes Point, the Big Boat in Hobart). The card and trophy still have the main one
 - [ ] A town built before the generator got better stays as it was until it is built again
+
+## Nelson Bay street review
+
+Run `npm ci` and `npm run dev` from the project root. Open the printed local URL with
+`/?review=nelson-bay` for the revised route or `/?review=nelson-bay&original` for the baseline.
+These development-only snapshots use the same 1,550 m centreline and do not replace saved maps.
+For a new generation, use the maker. The built-in hand-authored course and existing saved files stay unchanged.
+
+The planner still reserves a wide envelope to fit bends. For a paved street the final road uses
+width, lanes or road-class defaults, with a 6.5 m passing target before local clearance checks,
+start-grid allowances and smoothing. Footpaths and dirt keep their race allowances. A different
+course fingerprint reseeds decoration, so guessed businesses, colours and trees can change too.
+Valid Overture hex roof and facade colours replace guesses when available. Hills retain zoom 14
+coverage, filling missing samples from zoom 12. A gap with no valid neighbours stops the build.
+
+Generate reference links for any exported TownFile with
+`npx tsx tools/street-review.ts tools/reference/nelson-bay.json 30 > views.csv`.
+The coordinates are east/north offsets converted back to longitude and latitude. Headings are
+clockwise from north. Check the panorama's actual road, date and camera position before comparing.
+Google blocked automated panorama access during this review. No Street View imagery is bundled.
+The saved data has no usable width tags on the main Nelson Bay street classes. Treat widths as estimates.
+
+## Local survey data
+
+The maker worker applies nearby surveyed terrain after gather and before the preview and survey.
+The same pass serves background builds. See [the importer guide](../tools/lidar/README.md)
+for coverage, licence, test laps and how to add a classified point cloud.

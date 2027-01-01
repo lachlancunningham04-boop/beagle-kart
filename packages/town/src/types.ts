@@ -33,6 +33,8 @@ export interface Area {
 }
 
 export interface Outline {
+  roofColor?: string | undefined;
+  facadeColor?: string | undefined;
   shape: Point[];
   kind: string; // what it is used for, or ""
   height: number; // metres, 0 if nobody knows
@@ -52,6 +54,8 @@ export interface Famous {
 
 /** Everything the builder starts from. All of it real, none of it tidied. */
 export interface Facts {
+  surveyedGround?: boolean;
+  crowns?: Array<[number, number, number]>; // estimated canopy peaks and heights, in metres
   name: string;
   where: [lat: number, lon: number];
   side?: number; // of the square somebody drew, in metres

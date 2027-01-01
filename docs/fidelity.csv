@@ -1,0 +1,5 @@
+town,outlines,height,floors,height_or_floors,road_km,width_pct,width_or_lanes_pct,tested,iou_p10,iou_median,below_80_pct
+Nelson Bay,751,723,4,725,18.15,0.00,0.00,736,0.946,0.980,0.41
+Palm Cove,552,313,1,314,9.91,0.00,0.00,508,0.941,0.976,0.39
+Temora,1349,1272,1,1273,25.58,1.51,1.51,1290,0.947,0.983,0.23
+Walhalla,92,5,0,5,3.58,0.00,21.16,75,0.923,0.977,0.00

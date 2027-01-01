@@ -437,6 +437,9 @@ export function putBuildings(site: Site, names: Names, stations: Set<Outline>): 
       near,
       fronts: on || !steps.length ? fronts : steps,
     };
+    // Apply after the usual rolls so one known roof never changes its neighbours.
+    if (outline.roofColor) done.roof = outline.roofColor;
+    if (outline.facadeColor) done.wall = outline.facadeColor;
     out.push(done);
     for (const p of parts) {
       solid.fill([cornersOf(p, turn)]);

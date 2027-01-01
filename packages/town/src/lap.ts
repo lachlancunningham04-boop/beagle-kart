@@ -493,7 +493,11 @@ function build(loop: Loop, line: number, id: string, name: string, rings: Throug
   const sizes = Array.from({ length: points }, (_, i) => {
     const s = (i * long) / count;
     const [x, y, h] = pose(s);
-    let wide = Math.min(BROADEST, roadWidth(loop.under(s + shift)));
+    // Keep the generous planning envelope for bends and separation. Use the
+    // street itself for driving and kerb placement, leaving room to pass.
+    const way = loop.under(s + shift);
+    const street = way && !loose(way) && !onFoot(way);
+    let wide = Math.min(BROADEST, street ? Math.max(6.5, widthOf(way)) : roadWidth(way));
     if (rings.some((r) => { const past = s + shift - r.from + 14; const along = open ? past : ((past % long) + long) % long; return along >= 0 && along < r.to - r.from + 28; })) wide = Math.min(wide, MOUTH);
     // No wider than it can be without folding over on the inside of a bend, or going through a wall.
     for (const d of [-10, -5, 0, 5, 10]) wide = Math.min(wide, 2 * (1 / Math.max(1e-6, Math.abs(loop.bend(s + shift + d))) - 3.2));
